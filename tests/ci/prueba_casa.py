@@ -155,6 +155,21 @@ def unidad():
     chk(all(av.codigo_trabajo(t, q) == c for (t, q), c in casos.items()), "cada trabajo fallido tiene su aviso",
         {k: av.codigo_trabajo(*k) for k in casos})
     chk("Por qué suele pasar" in av.texto("OCT-EQ-04", equipo="PC-1"), "el correo/Telegram también dice por qué suele pasar")
+    # «Tu caso»: según el motivo real, cuál es la causa y su arreglo primero; el motivo no sale repetido
+    f = av.ficha("OCT-EQ-04", equipo="PC-1", detalle="Fatal: unable to save snapshot: no space left on device")
+    chk(f["tu_caso"] and "sitio" in f["tu_caso"]["causa"] and f["pasos"][0].startswith("Libera espacio"),
+        "«Tu caso»: sin sitio → su arreglo el primero", f)
+    chk(not any("no space left" in p for p in f["pasos"]) and "no space left" in f["dato"],
+        "el motivo real va aparte, no repetido en los pasos", f["pasos"])
+    t = av.texto("OCT-EQ-04", equipo="PC-1", detalle="dial tcp 10.0.0.1:8000: connection refused")
+    chk("Tu caso: se perdió la conexión" in t and t.count("connection refused") == 1, "en el correo también, una sola vez", t)
+    chk(av.tu_caso("algo rarísimo que no conocemos") is None and av.ficha("OCT-EQ-04", detalle="xyz")["tu_caso"] is None,
+        "si el motivo no lo deja claro, no se inventa nada (salen las causas de siempre)")
+    a._aa.rendido = lambda c: False
+    m = a._aa.mensaje_resultado(dict(av.ficha("OCT-EQ-04", equipo="PC-1", detalle="x"), equipo="PC-1", detalle="x"),
+                                False, "repository is already locked by PID 12", "c")
+    chk("Tu caso: el almacén de copias estaba bloqueado" in m and m.count("already locked") == 1,
+        "«no he podido»: dice tu caso según lo que pasó al repetirlo", m)
     # cada aviso que se puede arreglar tiene su arreglo: solo si no tiene riesgo, o con permiso (botón «Solucionar»)
     fuente = (Path(__file__).resolve().parents[2] / "lib" / "admin_panel.py").read_text(encoding="utf-8")
     sin = [f"{c} ({v['accion']})" for c, v in av.CATALOGO.items() if v.get("accion") and not (

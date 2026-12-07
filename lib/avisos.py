@@ -524,6 +524,53 @@ def codigo_trabajo(tipo: str, que: str = "") -> str | None:
     return _TRABAJO_CODIGO.get(tipo, "OCT-EQ-04")
 
 
+# «Tu caso»: según el motivo REAL que dio el equipo (o el servidor), cuál de las causas es la suya y qué hacer primero.
+# Solo se dice si el motivo lo deja claro; si no, se enseñan las causas de siempre. Nada se inventa.
+_TU_CASO = [
+    (r"no space|espacio insuficiente|not enough space|disk full|disco lleno|enospc|quota exceeded|sin sitio",
+     "no hay sitio libre en el disco",
+     "Libera espacio (vacía la papelera, borra descargas o temporales) o amplía el disco, y pulsa «Solucionar»."),
+    (r"ya hay una copia en curso|already running",
+     "ya había otra copia en marcha en ese equipo",
+     "No hace falta hacer nada: espera a que termine la que está en marcha (si lleva horas, pulsa «Solucionar» para desatascarla)."),
+    (r"parecía colgado|se paró a mano",
+     "se paró porque parecía colgado",
+     "Pulsa «Solucionar» para empezarla otra vez: lo ya copiado no se pierde."),
+    (r"repository is already locked|unable to create lock|almac[eé]n.*bloquead|\block\b",
+     "el almacén de copias estaba bloqueado por otra tarea",
+     "Espera unos minutos y pulsa «Solucionar»; si sigue, mira el aviso del almacén (OCT-ALM-01)."),
+    (r"wrong password|contraseña incorrecta|authentication failed|access denied for user|password authentication|login failed|invalid credentials|\b401\b",
+     "el usuario o la contraseña no son correctos",
+     "Pon bien el usuario y la contraseña (si han cambiado) y pulsa «Solucionar»."),
+    (r"permission denied|acceso denegado|access is denied|operation not permitted",
+     "OCTOPUS no tuvo permiso para leer o escribir algo",
+     "Comprueba que el agente de OCTOPUS sigue instalado como administrador (reinstálalo desde la ficha del equipo si hace falta)."),
+    (r"being used by another process|en uso por otro proceso|resource busy|sharing violation",
+     "un archivo estaba abierto por otro programa",
+     "Cierra el programa que lo tiene abierto (o deja que la copia lo intente de nuevo cuando no se use)."),
+    (r"restic no encontrado|not found: restic|falta .*junto al agente|no such file or directory: .restic",
+     "falta una pieza de OCTOPUS en el equipo",
+     "Reinstala el agente desde la ficha del equipo («Instalador»): no se pierde ninguna copia."),
+    (r"timed? ?out|tiempo de espera|connection (refused|reset)|no route to host|network is unreachable|urlopen|"
+     r"se perdi[oó] la conexi[oó]n|no se puede contactar|sin conexi[oó]n|no contest[oó]|name or service not known|"
+     r"temporary failure in name resolution|getaddrinfo",
+     "se perdió la conexión entre el equipo y el servidor",
+     "Comprueba que el equipo tiene red y que el servidor de OCTOPUS está encendido; después pulsa «Solucionar»."),
+]
+
+
+def tu_caso(motivo: str) -> dict | None:
+    """{'causa': ..., 'paso': ...} si el motivo real deja claro qué ha pasado; None si no."""
+    import re as _re
+    m = (motivo or "").lower()
+    if not m:
+        return None
+    for patron, causa, paso in _TU_CASO:
+        if _re.search(patron, m):
+            return {"causa": causa, "paso": paso}
+    return None
+
+
 def ficha(codigo: str, **datos) -> dict:
     """El aviso completo y ya rellenado para un caso concreto."""
     c = dict(CATALOGO.get(codigo) or {"nivel": "atencion", "titulo": codigo, "por_que": "", "pasos": [], "accion": None})
@@ -536,12 +583,20 @@ def ficha(codigo: str, **datos) -> dict:
             return t.format(**datos)
         except (KeyError, IndexError, ValueError):
             return t
-    pasos = [rellenar(p) for p in c.get("pasos", [])]
-    if not datos["detalle"]:
-        pasos = [p for p in pasos if not p.rstrip().endswith(":")]
+    # los pasos «Detalle: {detalle}» no son pasos: el dato real va aparte (así no sale repetido en los mensajes)
+    pasos, dato = [], ""
+    for p in c.get("pasos", []):
+        if p.rstrip().endswith("{detalle}") and ":" in p:
+            if datos["detalle"]:
+                dato = rellenar(p)
+            continue
+        pasos.append(rellenar(p))
+    caso = tu_caso(str(datos["detalle"]))
+    if caso:     # su arreglo, lo primero
+        pasos = [caso["paso"]] + [p for p in pasos if p != caso["paso"]]
     return {"codigo": codigo, "nivel": c["nivel"], "titulo": rellenar(c["titulo"]), "por_que": c.get("por_que", ""),
             "causas": list(c.get("causas", [])), "pasos": pasos, "accion": c.get("accion"),
-            "boton": c.get("boton", "Solucionar"), "enlace": c.get("enlace")}
+            "boton": c.get("boton", "Solucionar"), "enlace": c.get("enlace"), "dato": dato, "tu_caso": caso}
 
 
 def ficha_guia(codigo: str) -> dict:
@@ -592,7 +647,11 @@ def texto(codigo: str, **datos) -> str:
     """El aviso en texto plano (correo, Telegram, registro)."""
     f = ficha(codigo, **datos)
     lineas = [f"[{codigo}] {f['titulo']}", f"Por qué importa: {f['por_que']}"]
-    if f["causas"]:
+    if f["dato"]:
+        lineas.append(f"Qué ha pasado: {f['dato']}")
+    if f["tu_caso"]:
+        lineas.append(f"Tu caso: {f['tu_caso']['causa']}.")
+    elif f["causas"]:
         lineas.append("Por qué suele pasar: " + " / ".join(f["causas"]))
     lineas.append("Qué hacer:")
     lineas += [f"  {i}. {p}" for i, p in enumerate(f["pasos"], 1)]

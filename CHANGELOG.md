@@ -39,6 +39,9 @@ instalan versiones con esa firma. Lo más nuevo, arriba.
 - **Los avisos no desaparecen antes de tiempo:** al pulsar «Solucionar» (o mientras OCTOPUS lo arregla solo), el
   aviso sigue ahí con «🔄 Arreglándose ahora» y solo se quita cuando de verdad sale bien. Si algo se queda colgado,
   el botón sigue disponible: lo para en el equipo y lo empieza otra vez (lo ya copiado no se pierde).
+- **«Tu caso»:** si el motivo real del fallo lo deja claro (sin sitio, sin conexión, contraseña mala, archivo en
+  uso, almacén bloqueado…), el aviso dice cuál es tu causa y pone su arreglo el primero. Si no está claro, enseña las
+  causas de siempre: nunca se inventa nada. El motivo ya no sale repetido.
 - README con todo lo de la 3.1.0.
 
 ## 3.1.0 - 2026-11-15 (rescate, arranque por red y despliegue)

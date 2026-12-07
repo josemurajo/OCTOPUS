@@ -265,6 +265,8 @@ def _lineas_aviso(a: dict) -> list[str]:
     det = str(a.get("detalle") or "").strip()
     if det and det not in a["titulo"]:
         lineas.append(f"Qué ha pasado: {det}")
+    if a.get("tu_caso"):
+        lineas.append(f"Tu caso: {a['tu_caso']['causa']}.")
     if a.get("por_que"):
         lineas.append(f"Por qué importa: {a['por_que']}")
     return lineas
@@ -319,11 +321,22 @@ def mensaje_resultado(a: dict, ok: bool, detalle: str, clave: str, panel: str = 
         lineas = [f"❌ No he podido arreglarlo solo: {cab}",
                   f"Qué he intentado: {como}.",
                   f"Por qué no he podido: {detalle or 'falló sin dar motivo'}."]
+        caso = None
+        try:
+            import avisos as _av
+            caso = _av.tu_caso(detalle)
+        except Exception:
+            pass
         causas = a.get("causas") or []
-        if causas:
+        if caso:
+            lineas.append(f"Tu caso: {caso['causa']}.")
+        elif causas:
             lineas.append("Por qué suele pasar: " + " / ".join(causas))
         lineas.append("Cómo lo arreglas tú:")
-        lineas += _pasos(a)
+        pasos = list(a.get("pasos") or [])
+        if caso:
+            pasos = [caso["paso"]] + [p for p in pasos if p != caso["paso"]]
+        lineas += [f"  {i}. {p}" for i, p in enumerate(pasos, 1)]
         if rendido(clave):
             lineas.append("Ya no lo intentaré más solo (lo he probado varias veces).")
             if panel:
