@@ -3,7 +3,7 @@
 Cada versión publicada va firmada por José Murillo Rajo. Los servidores se actualizan solos (o desde el panel) y solo
 instalan versiones con esa firma. Lo más nuevo, arriba.
 
-## 3.1.1 - en preparación
+## 3.1.1 - 2026-12-07 (avisos que explican y arreglan, monitorización completa, web)
 
 - **Avisos más claros:** cada aviso dice ahora también **por qué suele pasar**, además de qué pasa y cómo se
   arregla (en el panel, en el correo y en Telegram).
