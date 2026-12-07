@@ -35,6 +35,7 @@ a ataques (ransomware) y un panel web pensado para personas que no son técnicas
 
 | Para… | Mira |
 |---|---|
+| Ver qué es en un minuto | **[la web de OCTOPUS](https://josemurajo.github.io/OCTOPUS/)** (está en `docs/`) |
 | Instalarlo en una empresa | **[PRODUCCION.md](PRODUCCION.md)** |
 | Probarlo con máquinas virtuales | **[maquinas/](maquinas/)** (laboratorio con su README) |
 | **Algo falla: qué ha pasado y cómo se arregla** | **[SOLUCIONES.md](SOLUCIONES.md)** (busca el código del aviso, p. ej. `OCT-EQ-04`) |

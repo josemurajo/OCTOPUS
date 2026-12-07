@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OCTOPUS · copias de seguridad que se comprueban solas</title>
+<meta name="description" content="Copias de seguridad gratis y libres para casa y pymes: se hacen solas, se comprueban solas cada semana y te dicen qué hacer si algo falla.">
+<style>
+:root { --fondo: #f6f7f9; --tarjeta: #fff; --texto: #1d2733; --suave: #5b6876; --linea: #e2e6eb; --acento: #2f5fd0;
+        --acento-suave: #e8eefc; --ok: #1e7a46; --radio: 14px; }
+@media (prefers-color-scheme: dark) {
+  :root { --fondo: #12161c; --tarjeta: #1a2029; --texto: #e7ebf0; --suave: #a3aebb; --linea: #2b3440; --acento: #7ea2ff;
+          --acento-suave: #1f2a44; --ok: #5ccf8d; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--fondo); color: var(--texto); }
+a { color: var(--acento); }
+.ancho { max-width: 1040px; margin: 0 auto; padding: 0 16px; }
+header { padding: 20px 0; }
+header .ancho { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.marca { display: flex; gap: 10px; align-items: center; font-weight: 700; font-size: 20px; color: var(--texto); text-decoration: none; }
+.marca span { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: var(--acento); color: #fff; }
+.hero { padding: 40px 0 28px; }
+.hero h1 { font-size: clamp(30px, 5vw, 48px); line-height: 1.12; margin: 0 0 16px; letter-spacing: -.01em; max-width: 820px; }
+.hero p { font-size: 19px; color: var(--suave); max-width: 720px; margin: 0 0 24px; }
+.botones { display: flex; gap: 12px; flex-wrap: wrap; }
+.btn { display: inline-block; padding: 12px 20px; border-radius: 10px; font-weight: 600; text-decoration: none; border: 1px solid var(--linea); color: var(--texto); background: var(--tarjeta); }
+.btn.principal { background: var(--acento); border-color: var(--acento); color: #fff; }
+.hero .aviso-pruebas { margin: 18px 0 0; font-size: 15px; color: var(--suave); }
+.rejilla { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); margin: 28px 0; }
+.tarjeta { background: var(--tarjeta); border: 1px solid var(--linea); border-radius: var(--radio); padding: 20px; }
+.tarjeta h3 { margin: 0 0 6px; font-size: 18px; }
+.tarjeta p { margin: 0; color: var(--suave); font-size: 16px; }
+h2 { font-size: 28px; margin: 48px 0 8px; }
+.sub { color: var(--suave); margin: 0 0 16px; max-width: 760px; }
+figure { margin: 18px 0 8px; }
+figure img { width: 100%; height: auto; border-radius: var(--radio); border: 1px solid var(--linea); display: block; }
+figcaption { font-size: 14px; color: var(--suave); margin-top: 6px; }
+.pasos { counter-reset: p; list-style: none; padding: 0; display: grid; gap: 12px; }
+.pasos li { counter-increment: p; background: var(--tarjeta); border: 1px solid var(--linea); border-radius: var(--radio); padding: 16px 16px 16px 60px; position: relative; }
+.pasos li::before { content: counter(p); position: absolute; left: 16px; top: 14px; width: 30px; height: 30px; border-radius: 50%; background: var(--acento-suave); color: var(--acento); display: grid; place-items: center; font-weight: 700; }
+code { background: var(--acento-suave); padding: 2px 6px; border-radius: 6px; font-size: 15px; }
+.honesto { background: var(--tarjeta); border: 1px solid var(--linea); border-left: 4px solid var(--acento); border-radius: var(--radio); padding: 18px 20px; }
+.honesto ul { margin: 6px 0 0; padding-left: 20px; }
+footer { margin: 56px 0 32px; color: var(--suave); font-size: 15px; }
+</style>
+</head>
+<body>
+<header><div class="ancho">
+  <a class="marca" href="#"><span>O</span>OCTOPUS</a>
+  <a href="https://github.com/josemurajo/OCTOPUS">Código en GitHub</a>
+</div></header>
+
+<main class="ancho">
+<section class="hero">
+  <h1>Copias de seguridad que se comprueban solas.</h1>
+  <p>OCTOPUS copia los ordenadores de tu casa o de tu empresa cada día, <strong>comprueba cada semana que esas copias
+    se pueden recuperar de verdad</strong> y, si algo falla, te dice qué ha pasado y cómo se arregla. En español,
+    para gente que no es técnica. Gratis y libre.</p>
+  <div class="botones">
+    <a class="btn principal" href="https://github.com/josemurajo/OCTOPUS#instalar-en-dos-minutos">Instalarlo</a>
+    <a class="btn" href="https://github.com/josemurajo/OCTOPUS/blob/main/SOLUCIONES.md">Qué hacer si algo falla</a>
+  </div>
+  <p class="aviso-pruebas">Proyecto nuevo, de una sola persona. Buscamos gente que lo pruebe y nos cuente dónde falla.</p>
+</section>
+
+<div class="rejilla">
+  <div class="tarjeta"><h3>Se comprueban solas</h3><p>Cada semana recupera de verdad unos archivos de cada equipo y
+    mira que son iguales. Casi tres de cada cuatro pymes no lo comprueban casi nunca.</p></div>
+  <div class="tarjeta"><h3>Nadie las puede borrar</h3><p>Los equipos pueden guardar copias, pero no borrarlas. Si un
+    virus entra en un ordenador, no puede destruir sus copias.</p></div>
+  <div class="tarjeta"><h3>Si te atacan, reacciona</h3><p>Si un equipo empieza a cifrar archivos en masa, lo aísla de la
+    red, guarda pruebas, recupera la última copia limpia y te avisa.</p></div>
+  <div class="tarjeta"><h3>No molesta</h3><p>Si estás jugando o usando el ordenador a fondo, la copia se pone en «no
+    molestar» y sigue cuando lo dejas. Si se corta por un apagón, sigue sola donde se quedó.</p></div>
+  <div class="tarjeta"><h3>Te dice qué hacer</h3><p>Cada aviso dice qué ha pasado, por qué suele pasar y cómo se
+    arregla. Lo que no tiene riesgo lo arregla solo; lo demás, con un botón y preguntándote antes.</p></div>
+  <div class="tarjeta"><h3>Tuyo y abierto</h3><p>Las copias van cifradas y se guardan donde tú digas (un disco, un NAS,
+    tu servidor). Formato abierto: se pueden abrir sin OCTOPUS con tu kit de recuperación.</p></div>
+</div>
+
+<h2>Así se ve</h2>
+<p class="sub">Pantallas de ejemplo, con datos de prueba.</p>
+<figure><img src="img/avisos.png" alt="Pantalla de avisos: cada aviso dice qué pasa, por qué importa, por qué suele pasar y cómo se arregla" loading="lazy">
+  <figcaption>Avisos: qué pasa, por qué suele pasar y cómo se arregla.</figcaption></figure>
+<figure><img src="img/monitorizacion.png" alt="Monitorización de un equipo con «¿Por qué va lento?» explicado en frases" loading="lazy">
+  <figcaption>Monitorización (opcional): «¿Por qué va lento?» explicado en frases.</figcaption></figure>
+
+<h2>Qué más hace</h2>
+<div class="rejilla">
+  <div class="tarjeta"><h3>Equipos</h3><p>Windows, Linux y Mac. Copia diaria de carpetas y, si quieres, del equipo
+    entero.</p></div>
+  <div class="tarjeta"><h3>Bases de datos y máquinas virtuales</h3><p>SQL Server, MySQL/MariaDB y PostgreSQL;
+    Hyper-V, KVM, Proxmox y VirtualBox (en pruebas).</p></div>
+  <div class="tarjeta"><h3>Rescate</h3><p>Un pendrive (o arranque por red) para cuando un ordenador ya no enciende:
+    deja un Linux como estaba o saca los archivos. Imagen de disco para Windows (en pruebas).</p></div>
+</div>
+
+<h2>Instalarlo</h2>
+<ol class="pasos">
+  <li>En un ordenador que esté siempre encendido (vale uno viejo, un mini PC o un NAS): <code>sudo bash instalar_servidor.sh</code>.
+    En Windows y Mac, doble clic en su instalador. <a href="https://github.com/josemurajo/OCTOPUS#instalar-en-dos-minutos">Más detalles</a>.</li>
+  <li>Abre el panel en el navegador, elige «casa» o «empresa» y cambia la contraseña.</li>
+  <li>Pulsa «Proteger este ordenador» o «Añadir equipo». Desde ahí, se hace solo.</li>
+</ol>
+
+<h2>Sin letra pequeña</h2>
+<div class="honesto">
+  <ul>
+    <li><strong>Gratis y libre</strong> (licencia AGPL-3.0): puedes usarlo, mirarlo y cambiarlo, también en tu empresa.</li>
+    <li><strong>Es nuevo.</strong> Cada cambio se prueba solo en Windows, Linux y Mac, pero lo marcado «en pruebas» aún
+      no se ha usado en suficientes ordenadores reales.</li>
+    <li><strong>Ningún sistema de copias es infalible.</strong> Guarda tu kit de recuperación fuera del servidor y
+      mira los avisos.</li>
+  </ul>
+</div>
+
+<h2>¿Lo pruebas?</h2>
+<p class="sub">Si lo instalas, cuéntanos cómo te ha ido, sobre todo lo que no se entienda o falle:
+  <a href="https://github.com/josemurajo/OCTOPUS/issues">abre una incidencia en GitHub</a> o usa «Enviar sugerencia o
+  problema» dentro del propio panel.</p>
+</main>
+
+<footer class="ancho">OCTOPUS Zero-Touch · creado por José Murillo Rajo · software libre (AGPL-3.0) ·
+  <a href="https://github.com/josemurajo/OCTOPUS">GitHub</a></footer>
+</body>
+</html>

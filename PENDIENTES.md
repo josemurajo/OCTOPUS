@@ -1,7 +1,7 @@
 # OCTOPUS Zero-Touch v2 - PENDIENTES
 
 Lista de cosas por hacer. `[ ]` = pendiente, `[x]` = hecho.
-Actualizado: 22/10/2026 (versión 3.0.0 lista para firmar)
+Actualizado: 07/12/2026 (versión 3.1.1 lista para firmar)
 
 ## ✅ PARA SALIR A PRODUCCIÓN (22/10/2026) — el programa está listo; solo faltan cosas tuyas
 
@@ -12,7 +12,13 @@ Lo tuyo, en orden. Todo es gratis.
    quien lo tenga podría mandar mensajes con el bot. Se cambia cuando quieras (@BotFather → `/revoke`).
 3. ✅ Imagen para NAS pública (comprobado 13/11: se descarga sin cuenta).
 4. ✅ Versión 3.0.0 firmada y publicada (22/10).
-5. 🟠 **Descripción y temas del repositorio** (1 min): rueda ⚙ junto a «About» en GitHub.
+5. ✅ Descripción del repositorio puesta. 🟠 Falta (1 min): en «About» → rueda ⚙, poner como web
+   `https://josemurajo.github.io/OCTOPUS/` y unos temas (backup, ransomware, self-hosted, restic, spanish).
+5b. 🟠 **Encender la web** (1 min, gratis): GitHub → Settings → Pages → «Deploy from a branch» → `main` y `/docs`
+   → Save. Sale en `https://josemurajo.github.io/OCTOPUS/` (la página está en `docs/index.html`).
+5c. 🟠 **Firmar la 3.1.1** (doble clic en `FIRMAR_VERSION.bat` y pegar la firma en el chat).
+5d. 🟠 **Pruebas reales con el portátil que se puede borrar** (rescate, arranque por red, imagen de disco, VirtualBox).
+   Después, buscar 10 personas que lo prueben (r/selfhosted, Mediavida) antes de anunciarlo a lo grande.
 6. 🟠 **Antes de vender o anunciarlo**:
    - asesor legal: José decide no hacerlo por ahora (13/11); lo mirará cuando la app esté terminada;
    - comprobar que la marca «OCTOPUS» está libre en la OEPM (https://www.oepm.es, consulta gratis).

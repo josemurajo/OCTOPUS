@@ -43,6 +43,7 @@ instalan versiones con esa firma. Lo más nuevo, arriba.
   uso, almacén bloqueado…), el aviso dice cuál es tu causa y pone su arreglo el primero. Si no está claro, enseña las
   causas de siempre: nunca se inventa nada. El motivo ya no sale repetido.
 - README con todo lo de la 3.1.0.
+- **Web sencilla** del proyecto (`docs/`, para GitHub Pages) con pantallas de ejemplo.
 
 ## 3.1.0 - 2026-11-15 (rescate, arranque por red y despliegue)
 
