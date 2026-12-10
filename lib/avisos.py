@@ -217,6 +217,16 @@ CATALOGO: dict[str, dict] = {
         "pasos": ["Pulsa «Solucionar» para intentar enviarlos otra vez.",
                   "Si no hay ningún destino de soporte configurado, se quedan guardados en el servidor."],
         "accion": "reenviar_sugerencias", "boton": "Reintentar el envío"},
+    "OCT-TG-01": {
+        "nivel": "problema", "titulo": "Los avisos no llegan a Telegram",
+        "por_que": "Si pasa algo grave no te enterarás por Telegram (por correo sí, si lo tienes puesto).",
+        "pasos": ["En Telegram, abre tu bot y pulsa «Iniciar» (o escríbele /start): un bot no puede escribirte "
+                  "hasta que tú le hablas primero.",
+                  "En Ajustes → Telegram comprueba el «Chat ID» (es un número; en un grupo empieza por -) y, si "
+                  "creaste el bot de nuevo, pega su token nuevo.",
+                  "Pulsa «Solucionar» para mandar un mensaje de prueba: si llega, este aviso se quita solo.",
+                  "Detalle: {detalle}"],
+        "accion": "probar_telegram", "boton": "Enviar una prueba a Telegram", "enlace": "config_telegram"},
 }
 
 
@@ -473,6 +483,10 @@ CAUSAS = {
     "OCT-KIT-01": ["Nadie ha pulsado todavía «Descargar el kit» en Ajustes."],
     "OCT-ACT-01": ["Las actualizaciones automáticas están en pausa o la de esta noche no se pudo instalar."],
     "OCT-SUG-01": ["No había Internet o no hay ningún destino de soporte configurado."],
+    "OCT-TG-01": ["Nunca le has escrito al bot: Telegram no le deja escribirte hasta que pulsas «Iniciar».",
+                  "El Chat ID está mal, o el bot no está en ese grupo.",
+                  "El token del bot ha cambiado (se creó otro o se revocó en @BotFather).",
+                  "El servidor no tiene Internet o tiene bloqueado Telegram."],
     "OCT-COMP-01": ["No había sitio libre en el servidor.", "El equipo se apagó o perdió la red a mitad (tarda horas)."],
     "OCT-BD-01": ["Ha cambiado la contraseña del usuario de la base de datos.", "El motor de la base de datos estaba parado.",
                   "No había sitio libre en el equipo para el volcado."],
@@ -527,6 +541,16 @@ def codigo_trabajo(tipo: str, que: str = "") -> str | None:
 # «Tu caso»: según el motivo REAL que dio el equipo (o el servidor), cuál de las causas es la suya y qué hacer primero.
 # Solo se dice si el motivo lo deja claro; si no, se enseñan las causas de siempre. Nada se inventa.
 _TU_CASO = [
+    # Telegram (van primero: sus errores en inglés se parecen a otros)
+    (r"bot can.t initiate conversation|bot was blocked by the user|user is deactivated",
+     "el bot no puede escribirte porque no le has hablado nunca (o lo has bloqueado)",
+     "En Telegram abre tu bot y pulsa «Iniciar» (o desbloquéalo); después pulsa «Solucionar»."),
+    (r"chat not found|chat_id is empty|peer_id_invalid",
+     "el Chat ID no es correcto (o el bot no está en ese grupo)",
+     "Pon el Chat ID bien en Ajustes → Telegram (en un grupo empieza por -) y pulsa «Solucionar»."),
+    (r"error 401.*unauthorized|error 404.*not found|^unauthorized",
+     "el token del bot no es válido (se cambió o se revocó)",
+     "Pide el token en @BotFather, pégalo en Ajustes → Telegram y pulsa «Solucionar»."),
     (r"no space|espacio insuficiente|not enough space|disk full|disco lleno|enospc|quota exceeded|sin sitio",
      "no hay sitio libre en el disco",
      "Libera espacio (vacía la papelera, borra descargas o temporales) o amplía el disco, y pulsa «Solucionar»."),
@@ -614,7 +638,7 @@ def guia_markdown() -> str:
               ("OCT-NUBE", "Copia de Microsoft 365 y Google"), ("OCT-MON", "Monitorización"),
               ("OCT-SEN", "Ataques"), ("OCT-ALM", "Almacén de copias"), ("OCT-DISCO", "Almacén de copias"),
               ("OCT-SRV", "Servidor"), ("OCT-CERT", "Servidor"), ("OCT-KIT", "Servidor"), ("OCT-ACT", "Servidor"),
-              ("OCT-SUG", "Servidor"), ("OCT-RED", "Arranque por red"), ("OCT-RES", "USB de rescate"),
+              ("OCT-SUG", "Servidor"), ("OCT-TG", "Avisos por Telegram"), ("OCT-RED", "Arranque por red"), ("OCT-RES", "USB de rescate"),
               ("OCT-DESP", "Desplegar en varios equipos"), ("OCT-LOGIN", "Entrar en el panel"),
               ("OCT-2FA", "Entrar en el panel")]
     out = ["# Qué hacer si algo falla", "",

@@ -3,6 +3,13 @@
 Cada versión publicada va firmada por José Murillo Rajo. Los servidores se actualizan solos (o desde el panel) y solo
 instalan versiones con esa firma. Lo más nuevo, arriba.
 
+## Próxima versión (en el taller)
+
+- **Telegram:** los avisos largos (o varios a la vez) se mandan en varios mensajes; antes Telegram los rechazaba
+  por pasar de 4.096 letras y solo llegaban por correo. Si Telegram falla sale el aviso **OCT-TG-01** con la causa
+  (no le has escrito al bot, Chat ID mal, token cambiado, sin Internet) y el botón «Enviar una prueba a Telegram»,
+  que se reintenta solo y quita el aviso cuando vuelve a ir. Los errores ya nunca enseñan el token del bot.
+
 ## 3.1.1 - 2026-12-07 (avisos que explican y arreglan, monitorización completa, web)
 
 - **Avisos más claros:** cada aviso dice ahora también **por qué suele pasar**, además de qué pasa y cómo se

@@ -729,6 +729,27 @@ En el panel, este aviso tiene el botón **«Solucionar»**.
 
 En el panel, este aviso tiene el botón **«Solucionar»**.
 
+## Avisos por Telegram
+
+### OCT-TG-01 · Los avisos no llegan a Telegram
+
+**Qué pasa / por qué importa:** Si pasa algo grave no te enterarás por Telegram (por correo sí, si lo tienes puesto).
+
+**Por qué suele pasar:**
+
+- Nunca le has escrito al bot: Telegram no le deja escribirte hasta que pulsas «Iniciar».
+- El Chat ID está mal, o el bot no está en ese grupo.
+- El token del bot ha cambiado (se creó otro o se revocó en @BotFather).
+- El servidor no tiene Internet o tiene bloqueado Telegram.
+
+**Cómo se arregla:**
+
+1. En Telegram, abre tu bot y pulsa «Iniciar» (o escríbele /start): un bot no puede escribirte hasta que tú le hablas primero.
+2. En Ajustes → Telegram comprueba el «Chat ID» (es un número; en un grupo empieza por -) y, si creaste el bot de nuevo, pega su token nuevo.
+3. Pulsa «Solucionar» para mandar un mensaje de prueba: si llega, este aviso se quita solo.
+
+En el panel, este aviso tiene el botón **«Solucionar»**.
+
 ## Arranque por red
 
 ### OCT-RED-01 · El arranque por red no se ha podido encender

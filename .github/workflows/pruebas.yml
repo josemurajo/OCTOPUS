@@ -45,6 +45,8 @@ jobs:
         run: python tests/ci/prueba_discreto.py
       - name: Copias cortadas o fallidas (se repiten solas)
         run: python tests/ci/prueba_reintentos.py
+      - name: Avisos por Telegram (largos, sin token, aviso si fallan)
+        run: python tests/ci/prueba_telegram.py
 
       - name: restic y rest-server
         run: |

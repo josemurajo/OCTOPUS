@@ -1631,6 +1631,14 @@ def _avisos(lista):
             kit_bajado = True
         if not kit_bajado:
             avisos.append(_aviso('OCT-KIT-01', None, None, sol))
+        try:   # Telegram encendido pero el último envío falló (el correo puede ir bien: son cosas distintas)
+            import telegram_integration as _tgm
+            tg = _tgm.leer_estado()
+            if (tg and not tg.get('ok') and config_manager.get_config('telegram_enabled')
+                    and telegram_integration.is_configured()):
+                avisos.append(_aviso('OCT-TG-01', None, None, sol, detalle=tg.get('error', '')))
+        except Exception:
+            pass
         try:
             import sugerencias as _sug
             if _sug.pendientes(Path(DB_FILE)) and _sug.hay_destino(_mant.leer_env()):
@@ -1738,6 +1746,14 @@ def _ejecutar_arreglo(codigo, accion, row, uid, usuario, al_terminar=None):
         _guardar_solucion(codigo, None, 'ok' if ok else 'error', det)
         _fin_ok(ok, det)
         return det, 'success' if ok else 'error'
+
+    if accion == 'probar_telegram':
+        r = telegram_integration.test_connection()
+        det = ('Mensaje de prueba enviado a Telegram: ya funciona.' if r.get('success')
+               else f'Telegram sigue sin aceptar el mensaje: {r.get("error", "")}')
+        _guardar_solucion(codigo, None, 'ok' if r.get('success') else 'error', det)
+        _fin_ok(bool(r.get('success')), det)
+        return det, 'success' if r.get('success') else 'error'
 
     if accion == 'reenviar_sugerencias':
         import sugerencias as _sug

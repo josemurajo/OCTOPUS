@@ -39,6 +39,8 @@ POLITICA: dict[str, dict] = {
                             "como": "hacer ahora el mantenimiento que no se hizo por la noche"},
     "renovar_certificado": {"auto": True, "cada": 24 * 3600, "madrugada": True,  # el panel se reinicia unos segundos
                             "como": "emitir un certificado nuevo con la misma autoridad (los equipos lo aceptan solos)"},
+    "probar_telegram": {"auto": True, "cada": 3 * 3600,   # si ya lo arreglaste, el aviso se quita solo
+                        "como": "mandar un mensaje de prueba a Telegram"},
     "reenviar_sugerencias": {"auto": True, "cada": 24 * 3600, "como": "volver a enviar las sugerencias al soporte"},
     # ---- lo de cada equipo que se añadió después
     "copia_completa_equipo": {"auto": True, "cada": 6 * 3600, "equipo_conectado": True,
