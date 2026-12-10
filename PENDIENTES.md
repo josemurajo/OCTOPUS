@@ -333,6 +333,16 @@ Limpieza
 
 ## 7. Más ideas para después
 
+- [ ] **Máquinas en la nube y modo mixto** (estudio del 10/12/2026; detalle en la carpeta `propuestas` de Claude).
+      Ya cubierto: copia fuera de la nube del cliente, almacén «solo añadir», Object Lock, prueba de recuperación,
+      un solo panel (equipos, VMs, BD, Microsoft 365/Google). Falta, de más útil a menos (todo gratis):
+      1. Unir fácil una máquina de la nube con el servidor de la oficina (asistente con WireGuard).
+      2. «Recuperar en otra nube / otro VPS»: guía + botón (modo rescate → volcar copia), arreglando cloud-init.
+      3. Aviso de coste al recuperar (AWS/Azure 100 GB/mes gratis y luego ~0,09 €/GB; Oracle 10 TB; R2 0).
+      4. Mostrar dónde está cada copia (país / UE), por RGPD y NIS2.
+      5. Apuntar el tiempo real de recuperación en cada prueba.
+      6. Usar las fotos del proveedor (Hetzner, AWS...) como capa rápida extra.
+      Lo más sencillo: 3, 4 y 5.
 - [x] **Bloqueo por tiempo en el almacén externo** (Object Lock): probado en GitHub con un almacén compatible S3
       (MinIO). OCTOPUS envía sus copias, un "atacante" con las claves intenta borrarlo todo y no puede borrar nada,
       y las copias se recuperan. Explicado en PRODUCCION.md cómo activarlo en S3 / Backblaze / Wasabi.
