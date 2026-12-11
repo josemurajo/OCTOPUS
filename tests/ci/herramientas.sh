@@ -16,7 +16,11 @@ case "$(uname -m)" in arm64|aarch64) ARQ=arm64 ;; *) ARQ=amd64 ;; esac
 U=https://github.com/restic
 if [ "$SO" = windows ]; then
   curl -fsSL -o r.zip "$U/restic/releases/download/v$RESTIC/restic_${RESTIC}_windows_${ARQ}.zip"
-  unzip -oq r.zip && mv -f restic_*_windows_*.exe restic.exe && rm -f r.zip
+  # unzip no viene siempre en las máquinas Windows de GitHub: si falta, se abre con Python o PowerShell
+  if command -v unzip >/dev/null; then unzip -oq r.zip
+  elif command -v python >/dev/null; then python -m zipfile -e r.zip .
+  else powershell -NoProfile -Command "Expand-Archive -Force r.zip ."; fi
+  mv -f restic_*_windows_*.exe restic.exe && rm -f r.zip
   # rest-server para Windows se publica como .tar.gz (no .zip)
   curl -fsSL -o s.tgz "$U/rest-server/releases/download/v$REST/rest-server_${REST}_windows_${ARQ}.tar.gz"
   mkdir -p rs && tar -xzf s.tgz -C rs
