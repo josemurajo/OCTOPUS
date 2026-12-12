@@ -74,6 +74,12 @@ FUNCIONES: list[dict] = [
      "explica": "Que un equipo copie DIRECTAMENTE a otro sitio (otro disco, una carpeta de red, un NAS o un S3) en lugar "
                 "de al servidor OCTOPUS, o además. Para servidores enormes o sucursales con su NAS: los datos no pasan "
                 "por OCTOPUS, que solo manda, vigila y avisa. Se elige en la ficha de cada equipo."},
+    {"clave": "donde_y_coste", "grupo": "copias", "nivel": "basico", "defecto": True, "en_pruebas": True,
+     "nombre": "Dónde están tus copias, cuánto cuesta y cuánto tarda recuperarlas",
+     "explica": "En la ficha de cada equipo y en Inicio: en qué país están sus copias (y si es dentro de la UE, por el "
+                "RGPD), cuánto te cobraría tu nube por sacar los datos si un día tienes que recuperarlo todo (muchas "
+                "cobran por sacar mucho de golpe), y cuánto tardaría recuperar el equipo entero, medido en la prueba "
+                "de recuperación de cada semana. Solo mira la dirección del almacén: no se conecta a nada."},
     {"clave": "icono_usuario", "grupo": "equipos", "nivel": "basico", "defecto": False,
      "nombre": "Icono «OCTOPUS te protege» junto al reloj (Windows)",
      "explica": "Un pulpo pequeño junto al reloj de los Windows protegidos: verde si todo va bien, y al pasar el ratón "

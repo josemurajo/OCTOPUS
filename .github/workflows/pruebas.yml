@@ -56,6 +56,8 @@ jobs:
       - name: Copias de máquinas virtuales (hipervisores simulados, copias y recuperación de verdad con restic)
         if: matrix.so != 'windows'
         run: python tests/ci/prueba_vms.py
+      - name: Dónde están las copias, cuánto cuesta y cuánto tarda recuperarlas (con restic de verdad)
+        run: python tests/ci/prueba_ubicacion.py
       - name: Monitorización en el panel (avisos nuevos, por qué va lento, el propio servidor)
         if: runner.os == 'Linux'
         run: python tests/ci/prueba_monitor_panel.py

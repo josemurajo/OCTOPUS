@@ -26,6 +26,7 @@ que haya (copias, etc.) y responde. El servidor **nunca entra** en los equipos: 
 | `lib/casa.py` + `templates/bienvenida.html`, `casa.html` | «¿casa o empresa?», modo casa: proteger este ordenador, elegir el disco de las copias y pasarlas |
 | `agentes/octopus_discreto.py` | modo discreto: la copia va despacio o en «no molestar» si el usuario juega o usa el equipo a fondo |
 | `lib/destinos.py` + `templates/destino.html` | destinos de copia: un equipo copia directo a otra carpeta, NAS o S3 (OCTOPUS manda y vigila) |
+| `lib/ubicacion.py` | dónde están las copias (país/UE), lo que cobra cada nube por sacar datos y cuánto tarda recuperar un equipo (función `donde_y_coste`) |
 | `DATOS_DEL_AUTOR.txt` | el nombre y los correos públicos de José (privacidad, seguridad): el panel los lee de aquí |
 | `CHANGELOG.md`, `PUBLICAR_VERSION.md`, `CLAUDE.md` | lista de cambios por versión, guía de José para firmar, reglas del proyecto para quien lo mantiene |
 | `maquinas/` (al lado) | El laboratorio de pruebas con máquinas virtuales |

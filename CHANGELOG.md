@@ -5,6 +5,12 @@ instalan versiones con esa firma. Lo más nuevo, arriba.
 
 ## Próxima versión (en el taller)
 
+- **Dónde están tus copias, cuánto cuesta y cuánto tarda recuperarlas** (en pruebas, Ajustes → Funciones): en la
+  ficha de cada equipo y en Inicio sale en qué país está cada copia (servidor, destino propio y almacén externo), con
+  la marca «Fuera de la UE» si sale de la Unión Europea (RGPD/NIS2), y lo que cobraría tu nube por sacar los datos
+  (Amazon, Azure, Google, Backblaze, Wasabi, Cloudflare R2, Oracle, DigitalOcean, Hetzner; si no conoce la tarifa, lo
+  dice). La prueba de recuperación semanal mide ahora lo que ocupa cada equipo y la velocidad, y dice cuánto tardaría
+  recuperarlo entero. No se conecta a nada: solo mira la dirección del almacén.
 - **Telegram:** los avisos largos (o varios a la vez) se mandan en varios mensajes; antes Telegram los rechazaba
   por pasar de 4.096 letras y solo llegaban por correo. Si Telegram falla sale el aviso **OCT-TG-01** con la causa
   (no le has escrito al bot, Chat ID mal, token cambiado, sin Internet) y el botón «Enviar una prueba a Telegram»,

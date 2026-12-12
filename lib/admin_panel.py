@@ -2004,6 +2004,32 @@ def _iniciar_autoarreglo():
             threading.Thread(target=_autoarreglo_bucle, daemon=True, name='vigilante').start()
 
 
+def _ubicacion_equipo(row, prueba):
+    """Dónde están las copias de un equipo, cuánto costaría recuperarlo entero y cuánto tardaría (función
+    «donde_y_coste»). Lista de sitios: el servidor (si copia allí), su destino propio y el almacén externo."""
+    if not _fun.activa('donde_y_coste'):
+        return None
+    import mantenimiento as _mant
+    import ubicacion as _ub
+    notas = agentes.notas_equipo(row)
+    import destinos as _des
+    tam = (prueba or {}).get('bytes_total')
+    sitios = []
+    if not _des.en_lugar(notas):
+        sitios.append(('Servidor OCTOPUS', _ub.donde('octopus')))
+        externo = _mant.leer_env().get('OFFSITE_RESTIC_REPOSITORY')
+        if externo:
+            sitios.append(('Almacén externo', _ub.donde(externo)))
+    if _des.activo(notas):
+        sitios.append(('Su destino propio', _ub.de_destino(notas.get('destino'))))
+    filas = []
+    for nombre, info in sitios:
+        filas.append({'nombre': nombre, 'lugar': _ub.texto_lugar(info), 'ue': info.get('ue'), 'red': info.get('en_red'),
+                      'coste': _ub.coste_recuperar(info, tam)['texto'] if tam and not info.get('en_red') else ''})
+    return {'sitios': filas, 'tiempo': _ub.estimar_recuperacion(prueba), 'tamano': _ub.tamano(tam) if tam else '',
+            'fecha_precios': _ub.PRECIOS_FECHA}
+
+
 def _semaforo_321(lista):
     """Regla de oro de las copias: 3 copias de los datos, en 2 soportes distintos, 1 fuera de la oficina."""
     import mantenimiento as _mant
@@ -2029,7 +2055,19 @@ def _semaforo_321(lista):
          'texto': 'Hay copia fuera de la oficina (con bloqueo por tiempo, ni un atacante puede borrarla).'
          if externo_ok else falta_ext},
     ]
-    return {'luces': luces, 'ok': all(l['ok'] for l in luces)}
+    externo_info = None
+    if externo and _fun.activa('donde_y_coste'):
+        try:
+            import ubicacion as _ub
+            info = _ub.donde(env.get('OFFSITE_RESTIC_REPOSITORY'))
+            ruta, _ = _mant.repo_local(env)
+            tam = _ub.tamano_carpeta(ruta)
+            externo_info = {'lugar': _ub.texto_lugar(info), 'ue': info.get('ue'),
+                            'coste': _ub.coste_recuperar(info, tam, tam)['texto'] if tam else '',
+                            'fecha_precios': _ub.PRECIOS_FECHA}
+        except Exception:
+            externo_info = None
+    return {'luces': luces, 'ok': all(l['ok'] for l in luces), 'externo': externo_info}
 
 
 @app.route('/inicio')
@@ -2121,6 +2159,7 @@ def equipo(system_id):
     return render_template('equipo.html', vm_de=vm_de.get(row['id']), vm_dentro=vm_dentro.get(row['id'], []),
                            solo_vms=agentes.solo_vms(row), monitor_activa=_mon.activa(system_id), monitor_estado=_mon.estado(system_id), s=row, est=est, copias=copias, trabajos=agentes.trabajos_de(row['id'], 5),
                            prueba=_mant.leer_pruebas().get(row['hostname'].lower()),
+                           ubic=_ubicacion_equipo(row, _mant.leer_pruebas().get(row['hostname'].lower())),
                            horas_sin_copia=agentes.horas_sin_copia(row),
                            horas_propias=agentes.notas_equipo(row).get('horas_sin_copia'),
                            completa_activa=bool(agentes.notas_equipo(row).get('copia_completa')),

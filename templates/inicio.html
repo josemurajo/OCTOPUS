@@ -45,7 +45,13 @@
   <div class="semaforo">
     {% for l in semaforo.luces %}
     <div class="luz {{ 'ok' if l.ok else 'mal' }}"><span class="num">{{ l.n }}</span>
-      <div><strong>{{ l.titulo }}</strong> <span class="small">{{ '✓' if l.ok else '—' }}</span><p class="small muted">{{ l.texto }}</p></div></div>
+      <div><strong>{{ l.titulo }}</strong> <span class="small">{{ '✓' if l.ok else '—' }}</span><p class="small muted">{{ l.texto }}</p>
+        {%- if l.n == '1' and semaforo.externo %}
+        <p class="small" style="margin-top:4px">📍 Está en: {{ semaforo.externo.lugar }}
+          {%- if semaforo.externo.ue == false %} <span class="pill atencion" title="Con datos personales, el RGPD pide garantías si salen de la UE">Fuera de la UE</span>{% endif %}</p>
+        {%- if semaforo.externo.coste %}<p class="small muted">💶 {{ semaforo.externo.coste }}
+          <span title="Precios orientativos de {{ semaforo.externo.fecha_precios }}: compruébalos en tu proveedor">ⓘ</span></p>{% endif %}
+        {%- endif %}</div></div>
     {% endfor %}
   </div>
 </div>

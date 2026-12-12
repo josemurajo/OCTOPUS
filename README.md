@@ -12,6 +12,8 @@ a ataques (ransomware) y un panel web pensado para personas que no son técnicas
   forense, restaura la última copia limpia y avisa.
 - **Prueba de recuperación semanal**: OCTOPUS recupera de verdad unos archivos de cada equipo para comprobar
   que las copias sirven.
+- **Dónde están tus copias** (en pruebas): en qué país está cada copia (y si es dentro de la UE), cuánto te cobraría
+  tu nube por sacar los datos si tienes que recuperarlo todo, y cuánto tardaría recuperar cada equipo entero.
 - **Avisos** por correo y Telegram, siempre con "qué hacer". **Informe mensual** para imprimir o enviar.
 - **Kit de recuperación**: las claves para abrir las copias aunque se pierda el servidor.
 - **Copia completa del equipo** (opcional): todo el disco, para reconstruir un equipo entero.

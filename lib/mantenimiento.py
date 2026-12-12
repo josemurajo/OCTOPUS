@@ -448,13 +448,20 @@ def probar_equipo(env: dict, host: str, muestra: int = 5) -> dict:
     if not candidatos:
         return fin(False, "La ultima copia no tiene archivos que se puedan probar")
     elegidos = random.sample(candidatos, min(muestra, len(candidatos)))
+    # para medir la velocidad de verdad hace falta recuperar algo de tamaño: se añaden archivos hasta unos 64 MB
+    resto = [c for c in candidatos if c not in elegidos]
+    random.shuffle(resto)
+    while resto and sum(t for _, t in elegidos) < 64 * 2**20 and len(elegidos) < muestra + 20:
+        elegidos.append(resto.pop())
     res["total"] = len(elegidos)
     tmp = tempfile.mkdtemp(prefix="octopus_prueba_")
     try:
         cmd = [restic_bin(), "restore", ultima["id"], "--no-lock", "--target", tmp, "--verify"]
         for ruta, _ in elegidos:
             cmd += ["--include", ruta]
+        t0 = time.time()
         r = run(cmd, env=e, timeout=3600)
+        segundos_restore = max(time.time() - t0, 0.5)
         bien = 0
         mal = []
         for ruta, tam in elegidos:
@@ -468,6 +475,14 @@ def probar_equipo(env: dict, host: str, muestra: int = 5) -> dict:
             motivo = (r.stderr or r.stdout or "").strip().splitlines()[-1:] or [""]
             return fin(False, f"Se recuperaron {bien} de {len(elegidos)} archivos. "
                               f"Fallaron: {', '.join(mal[:3]) or motivo[0][:200]}")
+        # cuánto tardaría recuperar el equipo entero: lo que ocupa esa copia / la velocidad medida
+        res["velocidad"] = round(sum(t for _, t in elegidos) / segundos_restore)
+        st = run([restic_bin(), "stats", "--json", "--no-lock", "--mode", "restore-size", ultima["id"]],
+                 env=e, timeout=1800)
+        try:
+            res["bytes_total"] = int(json.loads(st.stdout or "{}").get("total_size") or 0)
+        except (ValueError, TypeError):
+            pass
         return fin(True, f"Recuperados y comprobados {bien} archivos de la copia del {dia}")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

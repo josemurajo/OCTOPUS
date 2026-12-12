@@ -82,6 +82,17 @@
           <span title="{{ prueba.detalle }}">{{ prueba.fecha | hace }}</span>
           {%- if not prueba.ok %}<br><span class="small muted">{{ prueba.detalle }}</span>{% endif %}
         {%- else %}<span class="muted">Todavía no se ha hecho (se hace sola cada semana)</span>{% endif %}</dd>
+      {%- if ubic %}
+      <dt>Dónde están sus copias</dt><dd>
+        {%- for x in ubic.sitios %}<div>{{ x.nombre }}: {{ x.lugar }}
+          {%- if x.ue == false %} <span class="pill atencion" title="Con datos personales, el RGPD pide garantías si salen de la UE">Fuera de la UE</span>{% endif %}
+          {%- if x.coste %}<br><span class="small muted">💶 {{ x.coste }}
+            <span title="Precios orientativos de {{ ubic.fecha_precios }}: compruébalos en tu proveedor">ⓘ</span></span>{% endif %}</div>
+        {%- endfor %}</dd>
+      <dt>Recuperarlo entero</dt><dd>
+        {%- if ubic.tiempo %}{{ ubic.tiempo }}<br><span class="small muted">Desde el servidor; por la red puede tardar algo más.</span>
+        {%- else %}<span class="muted">Se sabrá tras la próxima prueba de recuperación</span>{% endif %}</dd>
+      {%- endif %}
       <dt>Aviso sin copia</dt><dd>si pasa más de {% if horas_sin_copia < 48 %}{{ horas_sin_copia | int }} horas{% else %}{{ (horas_sin_copia / 24) | int }} días{% endif %}</dd>
     </dl>
   </div>
