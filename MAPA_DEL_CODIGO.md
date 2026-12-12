@@ -28,6 +28,7 @@ que haya (copias, etc.) y responde. El servidor **nunca entra** en los equipos: 
 | `lib/destinos.py` + `templates/destino.html` | destinos de copia: un equipo copia directo a otra carpeta, NAS o S3 (OCTOPUS manda y vigila) |
 | `lib/ubicacion.py` | dónde están las copias (país/UE), lo que cobra cada nube por sacar datos y cuánto tarda recuperar un equipo (función `donde_y_coste`) |
 | `lib/tunel.py` + `herramientas/tunel_servidor.sh` | equipos en la nube: túnel WireGuard (claves, configuraciones; el script del servidor lo activa) (función `tunel_nube`) |
+| `lib/indice.py` | índice de archivos de cada copia: buscar y explorar al momento (lo usa `lib/agentes.py`; la noche lo mantiene) |
 | `DATOS_DEL_AUTOR.txt` | el nombre y los correos públicos de José (privacidad, seguridad): el panel los lee de aquí |
 | `CHANGELOG.md`, `PUBLICAR_VERSION.md`, `CLAUDE.md` | lista de cambios por versión, guía de José para firmar, reglas del proyecto para quien lo mantiene |
 | `maquinas/` (al lado) | El laboratorio de pruebas con máquinas virtuales |

@@ -5,6 +5,13 @@ instalan versiones con esa firma. Lo más nuevo, arriba.
 
 ## Próxima versión (en el taller)
 
+- **Buscar y explorar al momento**: cada copia guarda una vez su lista de archivos (índice comprimido; una copia no
+  cambia nunca). Buscar un archivo o abrir una carpeta lee esa lista en vez de recorrer la copia con restic: en la
+  prueba, de 0,55 s a 0,01 s, con exactamente los mismos resultados (y la diferencia crece con el tamaño). Si falta un
+  índice se busca como siempre y se prepara solo para la próxima vez; la noche prepara los de las últimas copias.
+- **Mantenimiento nocturno más corto**: la limpieza de copias antiguas marca lo que sobra en cada grupo y limpia el
+  almacén una sola vez (antes, hasta seis «prune» cada noche); el almacén de copias y el de cuarentena se comprueban a
+  la vez.
 - **Levantar un equipo en otra nube o VPS** (en pruebas, modo experto): botón «☁️ Levantar en otra nube» en la ficha.
   Asistente de 4 pasos que dice en cuál estás: crear la máquina nueva en cualquier proveedor, darla de alta (mismas
   carpetas y cliente, con su túnel si se usa; los datos se comprueban antes de crear nada), instalar OCTOPUS y, cuando

@@ -163,7 +163,9 @@ def retencion(env: dict) -> dict:
     if not repo or not os.path.isdir(repo):
         return {"ok": False, "detalle": "No se encuentra el almacen en disco"}
     p = politica(env)
-    cmd = [restic_bin(), "forget", "--prune", "--group-by", "host,paths", "--keep-last", "3",
+    # cada grupo solo marca lo que sobra (forget) y al final se limpia el almacén UNA vez (prune): limpiar es lo que
+    # tarda, y antes se hacía hasta seis veces cada noche
+    cmd = [restic_bin(), "forget", "--group-by", "host,paths", "--keep-last", "3",
            "--keep-daily", str(p["daily"]), "--keep-weekly", str(p["weekly"]), "--keep-monthly", str(p["monthly"]),
            "--json"]
     r = run(cmd, env=restic_env(repo, pwd))
@@ -184,7 +186,7 @@ def retencion(env: dict) -> dict:
         except Exception:
             pass
         # copias completas del equipo (opcionales, ocupan mucho): solo las 2 ultimas y una al mes durante 3 meses
-        rc = run([restic_bin(), "forget", "--prune", "--tag", "completa", "--group-by", "host",
+        rc = run([restic_bin(), "forget", "--tag", "completa", "--group-by", "host",
                   "--keep-last", "2", "--keep-monthly", "3", "--json"], env=restic_env(repo, pwd))
         try:
             for grupo in json.loads((rc.stdout or "").strip().splitlines()[0] if rc.stdout.strip() else "[]"):
@@ -192,7 +194,7 @@ def retencion(env: dict) -> dict:
         except (ValueError, IndexError, AttributeError):
             pass
         # bases de datos (pueden ser cada hora): por cada una, las del último día, 14 diarias, 8 semanales y 12 mensuales
-        rb = run([restic_bin(), "forget", "--prune", "--tag", "bd", "--group-by", "host,tags", "--keep-within", "1d",
+        rb = run([restic_bin(), "forget", "--tag", "bd", "--group-by", "host,tags", "--keep-within", "1d",
                   "--keep-daily", "14", "--keep-weekly", "8", "--keep-monthly", "12", "--json"], env=restic_env(repo, pwd))
         try:
             for grupo in json.loads((rb.stdout or "").strip().splitlines()[0] if rb.stdout.strip() else "[]"):
@@ -200,30 +202,38 @@ def retencion(env: dict) -> dict:
         except (ValueError, IndexError, AttributeError):
             pass
         # máquinas virtuales (ocupan mucho): por cada máquina, las 3 últimas, una por semana 4 semanas y una al mes 3 meses
-        rv = run([restic_bin(), "forget", "--prune", "--tag", "vm", "--group-by", "host,tags",
+        rv = run([restic_bin(), "forget", "--tag", "vm", "--group-by", "host,tags",
                   "--keep-last", "3", "--keep-weekly", "4", "--keep-monthly", "3", "--json"], env=restic_env(repo, pwd))
         try:
             for grupo in json.loads((rv.stdout or "").strip().splitlines()[0] if rv.stdout.strip() else "[]"):
                 borradas += len(grupo.get("remove") or [])
         except (ValueError, IndexError, AttributeError):
             pass
+        if borradas:   # solo si se ha quitado alguna copia hay algo que limpiar
+            rp = run([restic_bin(), "prune"], env=restic_env(repo, pwd))
+            if rp.returncode != 0:
+                ok = False
+                r = rp
     detalle = (f"Politica {p['nombre']}: {p['daily']} diarias, {p['weekly']} semanales, {p['monthly']} mensuales. "
                f"Copias antiguas borradas: {borradas}") if ok else (r.stderr or r.stdout)[-400:]
     return {"ok": ok, "detalle": detalle}
 
 
 def verificar(env: dict) -> dict:
-    res = []
-    for cuarentena in (False, True):
+    def uno(cuarentena):
         repo, pwd = repo_local(env, cuarentena)
         if not repo or not os.path.isdir(repo):
-            continue
+            return None
         cmd = [restic_bin(), "check"]
         if not cuarentena and datetime.now().weekday() == 6:  # domingos: lee tambien una muestra de los datos
             cmd.append("--read-data-subset=5%")
         r = run(cmd, env=restic_env(repo, pwd))
-        res.append({"repo": os.path.basename(repo), "ok": r.returncode == 0,
-                    "detalle": "" if r.returncode == 0 else (r.stderr or r.stdout)[-400:]})
+        return {"repo": os.path.basename(repo), "ok": r.returncode == 0,
+                "detalle": "" if r.returncode == 0 else (r.stderr or r.stdout)[-400:]}
+    # los dos almacenes (copias y cuarentena) son independientes: se comprueban a la vez
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=2) as ex:
+        res = [x for x in ex.map(uno, (False, True)) if x]
     if not res:
         return {"ok": False, "detalle": "No se encuentra el almacen en disco"}
     ok = all(x["ok"] for x in res)
@@ -578,7 +588,8 @@ def avisar(env: dict, texto: str) -> None:
 
 NOMBRES = {"retencion": "Limpieza de copias antiguas", "verificar": "Comprobacion del almacen",
            "autocopia": "Copia del propio servidor", "vigilar": "Vigilancia",
-           "probar": "Prueba de recuperacion", "copia_nube": "Copia de la nube (365/Google)", "informe": "Informe mensual"}
+           "probar": "Prueba de recuperacion", "copia_nube": "Copia de la nube (365/Google)", "informe": "Informe mensual",
+           "indices": "Indices para buscar al momento"}
 
 # Que hacer cuando falla cada tarea (va en el aviso por correo/Telegram y en el panel)
 QUE_HACER = {
@@ -589,6 +600,24 @@ QUE_HACER = {
     "probar": "Una copia no se ha podido recuperar bien. Haz una copia nueva de ese equipo y vuelve a probar "
               "desde su ficha en el panel ('Probar recuperacion ahora').",
 }
+
+
+def indices(env: dict) -> dict:
+    """Índices de archivos de las últimas copias de cada equipo (buscar y explorar al momento en el panel).
+    Si falla no pasa nada: el panel busca como siempre (con restic), solo que más despacio."""
+    repo, pwd = repo_local(env)
+    if not repo or not os.path.isdir(repo):
+        return {"ok": True, "detalle": "No hay almacén en disco: nada que preparar"}
+    e = restic_env(repo, pwd)
+    r = run([restic_bin(), "snapshots", "--json", "--no-lock"], env=e, timeout=600)
+    if r.returncode != 0:
+        return {"ok": True, "detalle": "No se ha podido leer la lista de copias: se prepararán al buscar"}
+    por_equipo: dict = {}
+    for c in sorted(json.loads(r.stdout or "[]") or [], key=lambda c: c.get("time") or "", reverse=True):
+        por_equipo.setdefault((c.get("hostname") or "").lower(), []).append(
+            {"id": c.get("short_id") or c.get("id", "")[:8], "tags": c.get("tags") or []})
+    import indice
+    return indice.mantener(por_equipo, restic_bin(), e, subprocess)
 
 
 def copia_nube(env: dict) -> dict:
@@ -624,7 +653,7 @@ def copia_nube(env: dict) -> dict:
 
 
 def retencion_nube(repo, pwd, p):
-    rn = run([restic_bin(), "forget", "--prune", "--tag", "nube", "--host", "octopus-nube",
+    rn = run([restic_bin(), "forget", "--tag", "nube", "--host", "octopus-nube",
               "--keep-last", "3", "--keep-daily", str(p["daily"]), "--keep-weekly", str(p["weekly"]),
               "--keep-monthly", str(p["monthly"]), "--json"], env=restic_env(repo, pwd))
     try:
@@ -645,7 +674,7 @@ def main(argv: list[str]) -> int:
         print(json.dumps(r, ensure_ascii=False))
         return 0 if r["ok"] else 1
     tareas = {"retencion": retencion, "verificar": verificar, "autocopia": autocopia, "vigilar": vigilar,
-              "probar": prueba_recuperacion, "copia_nube": copia_nube}
+              "probar": prueba_recuperacion, "copia_nube": copia_nube, "indices": indices}
     elegidas = list(tareas) if cmd == "todo" else [cmd]
     if any(t not in tareas for t in elegidas):
         print(__doc__)

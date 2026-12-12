@@ -392,18 +392,24 @@ def listar_en_servidor(system, snapshot, path):
     if not any(folder == b or folder.startswith(b.rstrip("/") + "/") for b in bases):
         return {"status": "error", "message": "Esa carpeta no forma parte de esta copia"}
     restic, env, subprocess = _restic_servidor()
-    r = subprocess.run([restic, "ls", "--json", "--no-lock", copia["id"], folder], env=env,
-                       capture_output=True, text=True, timeout=300)
-    if r.returncode != 0:
-        return {"status": "error", "message": (r.stderr or r.stdout)[-300:]}
+    import indice
+    nodos = indice.listar(copia["id"], folder)   # con índice: al momento
+    if nodos is None:
+        r = subprocess.run([restic, "ls", "--json", "--no-lock", copia["id"], folder], env=env,
+                           capture_output=True, text=True, timeout=300)
+        if r.returncode != 0:
+            return {"status": "error", "message": (r.stderr or r.stdout)[-300:]}
+        nodos = []
+        for line in (r.stdout or "").splitlines():
+            try:
+                node = json.loads(line)
+            except ValueError:
+                continue
+            if node.get("struct_type") == "node":
+                nodos.append(node)
+        indice.en_segundo_plano([copia["id"]], restic, env, subprocess)   # la próxima vez, al momento
     items = []
-    for line in (r.stdout or "").splitlines():
-        try:
-            node = json.loads(line)
-        except ValueError:
-            continue
-        if node.get("struct_type") != "node":
-            continue
+    for node in nodos:
         npath = node.get("path", "")
         if (npath.rsplit("/", 1)[0] or "/") != folder:
             continue
@@ -437,20 +443,24 @@ def buscar_en_servidor(system, texto, exacta=None, max_copias=None, max_rutas=40
         return {"status": "error", "message": "Este equipo todavía no tiene copias"}
     windows = (system["os_family"] or "").lower() == "windows"
     restic, env, subprocess = _restic_servidor()
-    cmd = [restic, "find", "--json", "--no-lock", "--ignore-case"]
-    for c in mias:
-        cmd += ["--snapshot", c["id"]]
-    cmd.append(f"*{texto}*")
-    try:
-        r = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=600)
-    except Exception as exc:
-        return {"status": "error", "message": f"No se pudo buscar: {exc}"}
-    if r.returncode != 0 and not (r.stdout or "").strip():
-        return {"status": "error", "message": (r.stderr or "No se pudo buscar")[-300:]}
-    try:
-        bloques = json.loads(r.stdout or "[]") or []
-    except ValueError:
-        bloques = []
+    import indice
+    bloques = indice.buscar([c["id"] for c in mias], texto)   # con índices: al momento
+    if bloques is None:
+        cmd = [restic, "find", "--json", "--no-lock", "--ignore-case"]
+        for c in mias:
+            cmd += ["--snapshot", c["id"]]
+        cmd.append(f"*{texto}*")
+        try:
+            r = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=600)
+        except Exception as exc:
+            return {"status": "error", "message": f"No se pudo buscar: {exc}"}
+        if r.returncode != 0 and not (r.stdout or "").strip():
+            return {"status": "error", "message": (r.stderr or "No se pudo buscar")[-300:]}
+        try:
+            bloques = json.loads(r.stdout or "[]") or []
+        except ValueError:
+            bloques = []
+        indice.en_segundo_plano([c["id"] for c in mias], restic, env, subprocess)   # la próxima vez, al momento
     por_ruta = {}
     for b in bloques:
         sid = str(b.get("snapshot", ""))

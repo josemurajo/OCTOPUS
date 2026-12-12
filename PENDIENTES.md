@@ -334,13 +334,13 @@ Limpieza
 - [ ] **Máquinas en la nube y modo mixto** (estudio del 10/12/2026; detalle en la carpeta `propuestas` de Claude).
       Ya cubierto: copia fuera de la nube del cliente, almacén «solo añadir», Object Lock, prueba de recuperación,
       un solo panel (equipos, VMs, BD, Microsoft 365/Google). Falta, de más útil a menos (todo gratis):
-      1. Unir fácil una máquina de la nube con el servidor de la oficina (asistente con WireGuard).
-      2. «Recuperar en otra nube / otro VPS»: guía + botón (modo rescate → volcar copia), arreglando cloud-init.
+      1. ✅ Hecho (12/12): equipos en la nube con túnel WireGuard (función «tunel_nube», en pruebas).
+      2. ✅ Hecho (12/12): asistente «Levantar en otra nube o VPS» (función «otra_nube», en pruebas).
       3. ✅ Hecho (12/12): aviso de coste al recuperar (función «donde_y_coste», en pruebas).
       4. ✅ Hecho (12/12): dónde está cada copia (país / UE).
       5. ✅ Hecho (12/12): cuánto tarda recuperar cada equipo, medido en la prueba semanal.
       6. Usar las fotos del proveedor (Hetzner, AWS...) como capa rápida extra.
-      Queda: 1, 2 y 6.
+      Queda: 6 (y probar 1 y 2 con una máquina de la nube de verdad).
 - [x] **Bloqueo por tiempo en el almacén externo** (Object Lock): probado en GitHub con un almacén compatible S3
       (MinIO). OCTOPUS envía sus copias, un "atacante" con las claves intenta borrarlo todo y no puede borrar nada,
       y las copias se recuperan. Explicado en PRODUCCION.md cómo activarlo en S3 / Backblaze / Wasabi.
@@ -548,8 +548,8 @@ fallidos y límite por IP, API interna cerrada, kit cifrado.
 - [ ] **Velocidad de las copias**: medir con equipos reales; ajustar compresión y paralelismo de restic
       (`--compression auto`, `--read-concurrency`, tamaño de paquete), primera copia más rápida, que no se copie dos
       veces lo mismo (ya deduplica), y que el límite de velocidad solo frene cuando haga falta.
-- [ ] **Velocidad de recuperación y de búsqueda** (asistente): caché de la lista de archivos de la última copia.
-- [ ] Mantenimiento nocturno más corto (limpieza y comprobación en paralelo cuando haya muchos equipos).
+- [x] **Velocidad de recuperación y de búsqueda**: índice de archivos por copia (12/12; 0,55 s → 0,01 s en la prueba).
+- [x] Mantenimiento nocturno más corto (12/12): un solo «prune» por noche y los dos almacenes se comprueban a la vez.
 - [ ] Probar el antes y el después con números (tiempos en el laboratorio) para no empeorar nada.
 
 ### 8.9 Buscar los equipos de la red y darlos de alta en grupo (la idea original) — HECHO en el panel (13/10); falta el modo consola bonito
