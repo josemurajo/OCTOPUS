@@ -12,11 +12,9 @@ Lo tuyo, en orden. Todo es gratis.
    quien lo tenga podría mandar mensajes con el bot. Se cambia cuando quieras (@BotFather → `/revoke`).
 3. ✅ Imagen para NAS pública (comprobado 13/11: se descarga sin cuenta).
 4. ✅ Versión 3.0.0 firmada y publicada (22/10).
-5. ✅ Descripción del repositorio puesta. 🟠 Falta (1 min): en «About» → rueda ⚙, poner como web
-   `https://josemurajo.github.io/OCTOPUS/` y unos temas (backup, ransomware, self-hosted, restic, spanish).
-5b. 🟠 **Encender la web** (1 min, gratis): GitHub → Settings → Pages → «Deploy from a branch» → `main` y `/docs`
-   → Save. Sale en `https://josemurajo.github.io/OCTOPUS/` (la página está en `docs/index.html`).
-5c. 🟠 **Firmar la 3.1.1** (doble clic en `FIRMAR_VERSION.bat` y pegar la firma en el chat).
+5. ✅ Descripción, web y temas del repositorio puestos (12/12/2026).
+5b. ✅ **Web encendida** (12/12/2026): `https://josemurajo.github.io/OCTOPUS/` (GitHub Pages desde `main` y `/docs`).
+5c. ✅ 3.1.1 y 3.1.2 firmadas y publicadas.
 5d. 🟠 **Pruebas reales con el portátil que se puede borrar** (rescate, arranque por red, imagen de disco, VirtualBox).
    Después, buscar 10 personas que lo prueben (r/selfhosted, Mediavida) antes de anunciarlo a lo grande.
 6. 🟠 **Antes de vender o anunciarlo**:
