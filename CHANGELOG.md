@@ -3,7 +3,7 @@
 Cada versión publicada va firmada por José Murillo Rajo. Los servidores se actualizan solos (o desde el panel) y solo
 instalan versiones con esa firma. Lo más nuevo, arriba.
 
-## Próxima versión (en el taller)
+## 3.1.2 - 2026-12-12 (Telegram que siempre llega, dónde están tus copias y cuánto cuesta recuperarlas)
 
 - **Dónde están tus copias, cuánto cuesta y cuánto tarda recuperarlas** (en pruebas, Ajustes → Funciones): en la
   ficha de cada equipo y en Inicio sale en qué país está cada copia (servidor, destino propio y almacén externo), con
