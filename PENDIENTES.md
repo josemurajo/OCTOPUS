@@ -1,7 +1,7 @@
 # OCTOPUS Zero-Touch v2 - PENDIENTES
 
 Lista de cosas por hacer. `[ ]` = pendiente, `[x]` = hecho.
-Actualizado: 07/12/2026 (versión 3.1.1 lista para firmar)
+Actualizado: 12/12/2026 (3.1.2 publicada; repaso: marcado todo lo que ya estaba hecho)
 
 ## ✅ PARA SALIR A PRODUCCIÓN (22/10/2026) — el programa está listo; solo faltan cosas tuyas
 
@@ -80,19 +80,19 @@ Motivo: quien entre en el panel con la contraseña puede descargar el kit de rec
 puede leer todas las copias de seguridad. Una contraseña sola no basta.
 No se hace hasta que José lo diga (al revisar el panel cada dos por tres sería molesta).
 
-- [ ] **2FA obligatoria al entrar** en el panel, con una app de autenticación (Google Authenticator,
+- [x] **2FA obligatoria al entrar** en el panel, con una app de autenticación (Google Authenticator,
       Microsoft Authenticator, Authy...): código de 6 dígitos que cambia cada 30 segundos (estándar TOTP).
-- [ ] **Primer acceso**: después de cambiar la contraseña de un solo uso, obligar a activar la 2FA
+- [x] **Primer acceso**: después de cambiar la contraseña de un solo uso, obligar a activar la 2FA
       (mostrar el código QR para escanearlo con la app y pedir un código para comprobar que funciona).
       No se puede usar el panel hasta que esté activada.
-- [ ] **Cambiar la contraseña** pide también el código de la app, además de la contraseña actual.
-- [ ] **Descargar el kit de recuperación** pide también el código de la app.
-- [ ] Códigos de emergencia de un solo uso (por si se pierde el móvil), que se enseñan una sola vez al activar la 2FA.
-- [ ] Forma de recuperar el acceso si se pierde el móvil y los códigos (desde la consola del servidor, por ejemplo
+- [x] **Cambiar la contraseña** pide también el código de la app, además de la contraseña actual.
+- [x] **Descargar el kit de recuperación** pide también el código de la app.
+- [x] Códigos de emergencia de un solo uso (por si se pierde el móvil), que se enseñan una sola vez al activar la 2FA.
+- [x] Forma de recuperar el acceso si se pierde el móvil y los códigos (desde la consola del servidor, por ejemplo
       `octopus.sh`, con acceso físico o SSH al servidor).
-- [ ] "¿Olvidaste tu contraseña?" (enlace por correo): al crear la contraseña nueva, pedir también el código
+- [x] "¿Olvidaste tu contraseña?" (enlace por correo): al crear la contraseña nueva, pedir también el código
       de la app. Si no, quien entre en el correo del admin se salta la 2FA.
-- [ ] Añadir las pruebas de la 2FA a `maquinas/scripts/pruebas_cerebro.sh`.
+- [x] Añadir las pruebas de la 2FA a `maquinas/scripts/pruebas_cerebro.sh`.
 
 ## 2. Monitorización de equipos — HECHO (14/10)
 
@@ -120,12 +120,12 @@ No se hace hasta que José lo diga (al revisar el panel cada dos por tres sería
 Idea: poder ver el estado de un equipo desde el panel, pero solo en los equipos donde se active.
 Si no se instala, ese equipo no se monitoriza.
 
-- [ ] **Nuevo apartado en la barra de arriba que se llame exactamente "Monitorizacion"** (junto a Inicio, Equipos, Recuperar archivos...).
-- [ ] Desde ese apartado, opción **"Instalar en un equipo"**: elegir el equipo y activarle la monitorización.
-- [ ] En ese apartado, lista de los equipos monitorizados; **al pinchar en uno se abre su monitorización**.
-- [ ] **En la ficha de cada equipo**, en el hueco libre a la derecha de "Datos del equipo", una tarjeta/pestaña
+- [x] **Nuevo apartado en la barra de arriba que se llame exactamente "Monitorizacion"** (junto a Inicio, Equipos, Recuperar archivos...).
+- [x] Desde ese apartado, opción **"Instalar en un equipo"**: elegir el equipo y activarle la monitorización.
+- [x] En ese apartado, lista de los equipos monitorizados; **al pinchar en uno se abre su monitorización**.
+- [x] **En la ficha de cada equipo**, en el hueco libre a la derecha de "Datos del equipo", una tarjeta/pestaña
       **"Monitorizacion"** para acceder a ese PC. Si el equipo no la tiene, botón "Activar monitorizacion".
-- [ ] Que sea opcional y se pueda quitar: nada se monitoriza si no se activa en ese equipo.
+- [x] Que sea opcional y se pueda quitar: nada se monitoriza si no se activa en ese equipo.
 - [ ] Por decidir: qué se muestra y si se puede acceder al equipo a distancia desde ahí. Lo que se suele esperar
       (herramientas tipo RMM): avisos cuando la CPU, la memoria o el disco pasan de un límite, si el equipo está
       encendido, estado de servicios, inventario (hardware, programas, versión del sistema), antivirus y actualizaciones.
@@ -412,13 +412,13 @@ Limpieza
       `~octopus_no_tocar.docx` en Windows). Si cambia o desaparece → incidente al momento (probado en local:
       aisló el equipo y restauró la copia limpia). Se acepta solo tras una recuperación legítima. No sale en el
       explorador ni en el buscador del panel. Se desactiva en Ajustes → Respuesta a ataques.
-- [ ] **Recuperar el equipo entero desde un USB** cuando no arranca: ver 8.10 (fase 1).
+- [x] **Recuperar el equipo entero desde un USB** cuando no arranca: hecho (8.10, fase 1), en pruebas.
 - [x] **Periodo de aprendizaje en equipos nuevos** (13/10, Ajustes → Funciones, encendido): los primeros 7 días
       (configurable en modo experto) la detección solo deja un incidente amarillo «Revísalo», sin aislar ni restaurar.
       Los archivos trampa actúan siempre.
 - [x] **Semáforo 3-2-1** en el inicio (v2.2), con lo que falta y cómo conseguirlo.
-- [ ] **Modo para técnicos con varias empresas** (varios clientes en un panel, cada uno ve solo lo suyo).
-- [ ] **Copia del correo y la nube** (Microsoft 365 / Google Workspace).
+- [x] **Modo para técnicos con varias empresas** (función «Modo multiempresa»).
+- [x] **Copia del correo y la nube** (Microsoft 365 / Google Workspace): hecho, en pruebas.
 
 ### 8.3 Usuarios guardados en otro sitio (lo que José describe: "acreditar gente", usuario/contraseña fuera de OCTOPUS)
 Se llama **servidor de identidad / inicio de sesión único (SSO)**, o **directorio de usuarios (LDAP / Active
@@ -438,7 +438,7 @@ usuario es quien dice ser?" y solo recibe un sí/no y su rol. Si roban el servid
 - [x] **Los usuarios locales siempre entran con lo suyo y no se pueden suplantar**: un usuario de la empresa con el
       mismo nombre que uno local NO entra (probado). Los de la empresa no tienen contraseña local ni «olvidé mi contraseña».
 - [x] Desactivado por defecto: quien no tenga nada de esto sigue entrando como ahora.
-- [ ] Falta: 2FA para el usuario local de emergencia (cuando José avise de la sección 1).
+- [x] 2FA para los usuarios locales (también el de emergencia): la de la sección 1.
 - Nota (13/10): las contraseñas locales de OCTOPUS ya se guardan solo como **hash bcrypt** (nunca en claro).
   El siguiente paso "sin secreto en la base de datos" son las **passkeys (WebAuthn)**: desafío-respuesta con
   clave pública; el servidor solo guarda el "candado" público (ver 8.4).
@@ -458,7 +458,7 @@ usuario es quien dice ser?" y solo recibe un sí/no y su rol. Si roban el servid
   - [x] Compatible con OpenID Connect, LDAP y RADIUS (ver arriba).
   - Prioridad: después de la 2FA y las passkeys.
 
-### 8.6 Botón "Enviar sugerencia o problema" — HECHO y LISTO; 🔴 <span style="color:red">**solo falta que José cree el bot y publique el buzón (15 min, guía en `proyecto/soporte/buzon/LEEME.md`)**</span> 🔴
+### 8.6 Botón "Enviar sugerencia o problema" — HECHO y LISTO; falta publicar el buzón en Cloudflare (el bot ya está)
 - [x] (13/10) **Buzón de OCTOPUS** (`proyecto/soporte/buzon/worker.js`, Cloudflare Workers gratis): todos los
       servidores envían ahí y el buzón lo reenvía al Telegram de José. El token del bot está solo en la cuenta de
       Cloudflare de José (no en los servidores de los clientes ni en GitHub). Limita tamaño y número de mensajes.
@@ -467,9 +467,8 @@ usuario es quien dice ser?" y solo recibe un sí/no y su rol. Si roban el servid
       Cada servidor manda un identificador anónimo (srv-xxxx) para saber si dos mensajes vienen del mismo.
 - [x] Botón **«Enviar una prueba al soporte»** (solo administradores) en la página de sugerencias.
 - [x] Una empresa que no quiera que salga nada: `SOPORTE_BUZON_URL=no`.
-- [ ] 🔴 <span style="color:red">**José: crear el bot con @BotFather, publicar el buzón en Cloudflare y darle a Claude la
-      dirección del buzón** (no es secreta) para ponerla en `BUZON_POR_DEFECTO`. Pasos exactos en
-      `proyecto/soporte/buzon/LEEME.md`.</span>
+- [ ] 🟠 **Bot creado (12/12). Falta publicar el buzón en Cloudflare**: José entra en Cloudflare desde el PC (navegador
+      de la app de Claude) y Claude hace el resto; el token y el chat los pega José. Pasos en `soporte/buzon/LEEME.md`.
 - [x] Enlace en el pie de todas las páginas y en Ajustes: formulario (qué es, qué pasa, correo para responder).
 - [x] Casilla "adjuntar diagnóstico" (sin contraseñas, claves ni nombres de archivos; equipos como equipo-1...).
 - [x] Se guarda siempre en el servidor; si no se puede enviar, se reintenta cada noche y con el botón Solucionar
@@ -609,13 +608,13 @@ consola). La idea original (ya hecha el 13/10, ver arriba):
       gráfico no necesitan ventana propia. Para instalar a mano en un servidor sin pantalla gráfica, el instalador
       puede usar un **menú en modo texto** (tipo whiptail/dialog: ventanitas con flechas y Enter dentro de la consola).
 
-### 8.10 Levantar equipos enteros y desplegar sistemas en masa (tipo FOG / Clonezilla) — preparado y apagado; fases por hacer
+### 8.10 Levantar equipos enteros y desplegar sistemas en masa (tipo FOG / Clonezilla) — HECHO (3.1.0), en pruebas; falta probarlo en PCs reales (portátil)
 - [x] (13/10) En Ajustes → Funciones: USB de rescate, imagen de disco, arranque por red y despliegue en masa, «En pruebas»
       y apagados. En la ficha de cada equipo, «Levantar el equipo entero» con sus botones; **en un Mac salen desactivados
       con el motivo** (Apple no deja clonar ni arrancar por red los Mac modernos; la alternativa es Apple Business
       Manager con un MDM y «Borrar contenidos y ajustes»). El arranque por red dice por qué no está disponible si el
       servidor es Mac o Windows. El botón de despliegue en masa sale en Equipos (modo experto) con su explicación.
-- [ ] Las fases de verdad (abajo). Necesitan probarse arrancando máquinas de verdad (VirtualBox del laboratorio, en
+- [ ] Probar las fases en PCs de verdad (el portátil que se puede borrar). Ya se probaron arrancando máquinas virtuales (VirtualBox del laboratorio, en
       modo EFI): en el entorno de Claude no hay virtualización para arrancar imágenes.
 **Módulo OPCIONAL**: se elige al instalar el servidor o se activa luego en Ajustes. Si no se activa no ocupa nada ni
 gasta recursos (pensado para servidores pequeños). Esfuerzo estimado: **grande (varias semanas)**, por fases.
@@ -641,17 +640,17 @@ Problemas a resolver:
   código dentro de OCTOPUS. Los de pago (Acronis, SCCM) no tienen código disponible: solo se puede copiar la idea.
 
 Fases:
-- [ ] **Fase 1 — USB de rescate de OCTOPUS**: el panel genera un pendrive (mini-Linux) que arranca el equipo roto, se
+- [x] **Fase 1 — USB de rescate de OCTOPUS** (hecho, en pruebas; falta probarlo en un PC real): el panel genera un pendrive (mini-Linux) que arranca el equipo roto, se
       conecta al servidor, deja elegir equipo y copia, y vuelca la imagen de disco. Funciona en cualquier red.
-- [ ] **Fase 2 — Copia «imagen de disco»** opcional por equipo (como la copia completa, pero del disco entero en bloque)
+- [x] **Fase 2 — Copia «imagen de disco»** (hecho, en pruebas; falta probarlo en un PC real) opcional por equipo (como la copia completa, pero del disco entero en bloque)
       para poder levantar el sistema tal cual estaba.
-- [ ] **Fase 3 — Arranque por red (PXE) desde el servidor**: el equipo arranca con F12/red y aparece en el panel como
+- [x] **Fase 3 — Arranque por red (PXE) desde el servidor** (hecho, en pruebas; falta probarlo en un PC real): el equipo arranca con F12/red y aparece en el panel como
       «equipo nuevo esperando» (por su MAC); desde ahí se elige qué imagen ponerle. Encendido a distancia
       (Wake-on-LAN) si la BIOS lo permite.
-- [ ] **Fase 4 — Despliegue en masa**: una imagen de referencia (Windows preparada con sysprep o Linux) a muchos
+- [x] **Fase 4 — Despliegue en masa** (hecho, en pruebas; falta probarlo en PCs reales): una imagen de referencia (Windows preparada con sysprep o Linux) a muchos
       equipos a la vez, con progreso de cada uno, avisos y banderines.
 
-### 8.11 Actualizar OCTOPUS a distancia, de forma segura — HECHO (13/10); 🔴 <span style="color:red">**falta que José cree su clave de publicación y firme la versión**</span> 🔴
+### 8.11 Actualizar OCTOPUS a distancia, de forma segura — HECHO (13/10); clave creada y versiones firmadas
 - [x] Busca versión nueva **sola cada 2 días** (`OCTOPUS_ACTUALIZACIONES_DIAS`) y con el botón **«Buscar actualizaciones»**
       (Ajustes → Actualizaciones). Si hay una nueva sale el aviso OCT-ACT-01.
 - [x] Botón **«Actualizar ahora»** (pide la contraseña, queda registrado): se hace desde cualquier PC con el panel.
@@ -667,11 +666,7 @@ Fases:
 - [x] **Botón «Poner en pausa las actualizaciones»** (y «Volver a actualizar solo») por si el cliente no quiere
       actualizar: en pausa sigue avisando de las versiones nuevas pero no instala nada solo. Queda en el registro.
 - [x] Linux (systemd) y Mac (LaunchAgent). Herramientas: `herramientas/crear_manifiesto.sh` y `herramientas/firmar_version.sh`.
-- [ ] 🔴 <span style="color:red">**José: crear la clave de publicación** (en tu PC, con Git Bash, dentro de la carpeta proyecto:
-      `bash herramientas/firmar_version.sh` → la primera vez crea la clave y deja la pública en
-      `install/firma_publicacion.pub`). Avisa a Claude para publicarla; luego, en cada versión, vuelves a ejecutar el
-      script para firmar. **La clave privada no se comparte con nadie, tampoco con Claude.** Hasta entonces, la
-      actualización a distancia está desactivada (por seguridad) y se actualiza a mano.</span>
+- [x] Clave de publicación creada por José; 3.1.1 y 3.1.2 firmadas y publicadas (la privada no sale de su PC).
 - [x] Laboratorio (13/10): batería completa 111/0 (buscar equipos, alta en grupo, actualizaciones, avisos que se
       arreglan solos). La de Windows por SSH, lanzada (ver 8.9).
 - [x] Servidores Windows: actualizador automático (`actualizador.ps1`, tarea «OCTOPUS Actualizador» cada 5 min), probado en GitHub.
