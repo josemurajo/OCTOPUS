@@ -338,11 +338,11 @@ Limpieza
       un solo panel (equipos, VMs, BD, Microsoft 365/Google). Falta, de más útil a menos (todo gratis):
       1. Unir fácil una máquina de la nube con el servidor de la oficina (asistente con WireGuard).
       2. «Recuperar en otra nube / otro VPS»: guía + botón (modo rescate → volcar copia), arreglando cloud-init.
-      3. Aviso de coste al recuperar (AWS/Azure 100 GB/mes gratis y luego ~0,09 €/GB; Oracle 10 TB; R2 0).
-      4. Mostrar dónde está cada copia (país / UE), por RGPD y NIS2.
-      5. Apuntar el tiempo real de recuperación en cada prueba.
+      3. ✅ Hecho (12/12): aviso de coste al recuperar (función «donde_y_coste», en pruebas).
+      4. ✅ Hecho (12/12): dónde está cada copia (país / UE).
+      5. ✅ Hecho (12/12): cuánto tarda recuperar cada equipo, medido en la prueba semanal.
       6. Usar las fotos del proveedor (Hetzner, AWS...) como capa rápida extra.
-      Lo más sencillo: 3, 4 y 5.
+      Queda: 1, 2 y 6.
 - [x] **Bloqueo por tiempo en el almacén externo** (Object Lock): probado en GitHub con un almacén compatible S3
       (MinIO). OCTOPUS envía sus copias, un "atacante" con las claves intenta borrarlo todo y no puede borrar nada,
       y las copias se recuperan. Explicado en PRODUCCION.md cómo activarlo en S3 / Backblaze / Wasabi.
