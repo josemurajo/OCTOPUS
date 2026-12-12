@@ -3,6 +3,15 @@
 Cada versión publicada va firmada por José Murillo Rajo. Los servidores se actualizan solos (o desde el panel) y solo
 instalan versiones con esa firma. Lo más nuevo, arriba.
 
+## Próxima versión (en el taller)
+
+- **Dos avisos nuevos** para «Dónde están tus copias» (función en pruebas):
+  - **OCT-UE-01**: hay copias fuera de la Unión Europea (almacén externo o destino de un equipo), con lo que dice el
+    RGPD y cómo pasarlas a una región europea. El botón «Lo sé, déjalo así» (pide confirmación) deja de avisar de esos
+    sitios, pero vuelve a avisar si aparece uno nuevo.
+  - **OCT-EQ-07**: la prueba de recuperación salió bien pero no se pudo medir cuánto tardaría recuperar el equipo
+    entero. El botón «Repetir la prueba» se intenta solo (no toca ninguna copia) y el aviso se quita al medir bien.
+
 ## 3.1.2 - 2026-12-12 (Telegram que siempre llega, dónde están tus copias y cuánto cuesta recuperarlas)
 
 - **Dónde están tus copias, cuánto cuesta y cuánto tarda recuperarlas** (en pruebas, Ajustes → Funciones): en la

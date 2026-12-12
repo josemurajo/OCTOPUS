@@ -160,6 +160,50 @@ chk((sem.get("externo") or {}).get("ue") is True and "Países Bajos" in sem["ext
 h = cl.get("/inicio").get_data(as_text=True)
 chk(cl.get("/inicio").status_code == 200, "Inicio se abre bien con almacén externo")
 m.leer_env = viejo_env
+
+
+def avisos_de(cod):
+    with ap.app.test_request_context():
+        return [a for a in ap._avisos(ap._equipos_con_estado()) if a["codigo"] == cod]
+
+
+# 6) OCT-UE-01: copias fuera de la UE; «Lo sé, déjalo así» lo calla, pero un sitio nuevo vuelve a avisar
+ue = avisos_de("OCT-UE-01")
+chk(len(ue) == 1 and "Destino de PC-PRUEBA: Estados Unidos" in str(ue[0]), "avisa de copias fuera de la UE", ue)
+chk(ue and ue[0].get("accion") == "aceptar_fuera_ue" and ap._aa.riesgo("aceptar_fuera_ue")
+    and not ap._aa.es_automatica("aceptar_fuera_ue"), "«Lo sé, déjalo así» pide permiso y nunca va solo")
+with ap.app.test_request_context():
+    msg, cat = ap._ejecutar_arreglo("OCT-UE-01", "aceptar_fuera_ue", None, 1, "admin")
+chk(cat == "success" and not avisos_de("OCT-UE-01"), "al aceptarlo, deja de avisar", msg)
+m.leer_env = lambda: {**viejo_env(), "OFFSITE_RESTIC_REPOSITORY": "s3:https://s3.us-west-2.amazonaws.com/c"}
+chk(len(avisos_de("OCT-UE-01")) == 1, "un sitio nuevo fuera de la UE vuelve a avisar")
+m.leer_env = lambda: {**viejo_env(), "OFFSITE_RESTIC_REPOSITORY": "s3:https://s3.eu-south-2.amazonaws.com/c"}
+chk(not avisos_de("OCT-UE-01"), "un almacén externo en España no avisa")
+m.leer_env = viejo_env
+
+# 7) OCT-EQ-07: la prueba salió bien pero no se pudo medir → aviso con botón «Repetir la prueba» (sin riesgo)
+m._guardar_prueba("PC-PRUEBA", {"ok": True, "fecha": "2026-12-12T10:00:00+01:00", "detalle": "bien",
+                                "medida_error": "Fatal: unable to create lock in backend: repository is already locked"})
+eq7 = avisos_de("OCT-EQ-07")
+chk(len(eq7) == 1 and (eq7[0].get("tu_caso") or {}).get("causa"), "avisa si no se pudo medir, con la causa de su caso", eq7)
+chk(ap._aa.es_automatica("repetir_prueba") and not ap._aa.riesgo("repetir_prueba"), "repetir la prueba va solo y sin riesgo")
+if shutil.which(restic) or Path(restic).is_file():
+    os.environ["RESTIC_REPOSITORY"] = "rest:https://x/octopus-backups"
+    os.environ["RESTIC_PASSWORD"] = "clave-de-prueba-123"
+    m.leer_env = lambda: {**viejo_env(), "RESTIC_REPOSITORY": "rest:https://x/octopus-backups",
+                          "RESTIC_PASSWORD": "clave-de-prueba-123"}
+    fin = []
+    with ap.app.test_request_context():
+        msg, cat = ap._ejecutar_arreglo("OCT-EQ-07", "repetir_prueba", fila, 1, "admin",
+                                        al_terminar=lambda ok, d: fin.append((ok, d)))
+    import time  # noqa: E402
+    for _ in range(120):
+        if fin:
+            break
+        time.sleep(0.5)
+    chk(fin and fin[0][0], "«Repetir la prueba» mide bien", fin or msg)
+    chk(not avisos_de("OCT-EQ-07"), "y el aviso desaparece solo")
+    m.leer_env = viejo_env
 ap.config_manager.set_config("donde_y_coste", False)
 with ap.app.test_request_context():
     chk(ap._ubicacion_equipo(fila, prueba) is None, "con la función apagada no se enseña nada")

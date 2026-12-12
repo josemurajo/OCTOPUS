@@ -482,7 +482,10 @@ def probar_equipo(env: dict, host: str, muestra: int = 5) -> dict:
         try:
             res["bytes_total"] = int(json.loads(st.stdout or "{}").get("total_size") or 0)
         except (ValueError, TypeError):
-            pass
+            res["bytes_total"] = 0
+        if st.returncode != 0 or not res["bytes_total"]:
+            # la prueba ha ido bien, pero no se sabe cuánto tardaría recuperarlo entero (aviso OCT-EQ-07)
+            res["medida_error"] = ((st.stderr or st.stdout or "").strip().splitlines() or ["restic no respondió"])[-1][:200]
         return fin(True, f"Recuperados y comprobados {bien} archivos de la copia del {dia}")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

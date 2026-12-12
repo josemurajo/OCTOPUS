@@ -94,6 +94,23 @@ En el panel, este aviso tiene el botón **«Solucionar»**.
 
 En el panel, este aviso tiene el botón **«Solucionar»**.
 
+### OCT-EQ-07 · No se ha podido medir cuánto tarda recuperar [equipo]
+
+**Qué pasa / por qué importa:** Las copias están bien (la prueba de recuperación ha salido bien), pero no sabrás cuánto tardarías en recuperar el equipo entero si un día hace falta.
+
+**Por qué suele pasar:**
+
+- El almacén estaba ocupado o bloqueado por otra tarea en ese momento.
+- Al servidor le faltaba espacio o memoria para contar la copia entera.
+- La copia tiene muchísimos archivos y contarlos tardó demasiado.
+
+**Cómo se arregla:**
+
+1. Pulsa «Solucionar»: se repite la prueba de recuperación (no toca ninguna copia).
+2. Si vuelve a pasar, mira si hay otro aviso del almacén (bloqueado o sin espacio) y arréglalo primero.
+
+En el panel, este aviso tiene el botón **«Solucionar»**.
+
 ### OCT-EQ-06 · La última copia de [equipo] se hizo durante un ataque
 
 **Qué pasa / por qué importa:** Esa copia puede contener archivos cifrados o dañados.
@@ -747,6 +764,24 @@ En el panel, este aviso tiene el botón **«Solucionar»**.
 1. En Telegram, abre tu bot y pulsa «Iniciar» (o escríbele /start): un bot no puede escribirte hasta que tú le hablas primero.
 2. En Ajustes → Telegram comprueba el «Chat ID» (es un número; en un grupo empieza por -) y, si creaste el bot de nuevo, pega su token nuevo.
 3. Pulsa «Solucionar» para mandar un mensaje de prueba: si llega, este aviso se quita solo.
+
+En el panel, este aviso tiene el botón **«Solucionar»**.
+
+## Dónde están las copias
+
+### OCT-UE-01 · Hay copias guardadas fuera de la Unión Europea
+
+**Qué pasa / por qué importa:** Si en esas copias hay datos personales (de clientes, empleados o pacientes), el RGPD pide garantías para sacarlos de la UE. Muchas empresas prefieren tenerlas dentro.
+
+**Por qué suele pasar:**
+
+- El almacén externo o el destino de algún equipo se creó en una región de fuera de la UE (muchos proveedores proponen Estados Unidos por defecto).
+
+**Cómo se arregla:**
+
+1. Dónde: .
+2. Para tenerlas en la UE: en tu proveedor crea el almacén en una región europea (por ejemplo eu-south-2, que es España) y cambia la dirección en Ajustes → Almacén externo o en el destino del equipo.
+3. Si no hay datos personales, o ya tienes un contrato con garantías, pulsa «Lo sé, déjalo así»: no volverá a avisar de estos sitios (sí de uno nuevo).
 
 En el panel, este aviso tiene el botón **«Solucionar»**.
 

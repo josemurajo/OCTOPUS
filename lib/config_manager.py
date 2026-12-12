@@ -61,6 +61,7 @@ class ConfigManager:
         "telegram_bot_token": "",
         "telegram_chat_id": "",
         "telegram_notification_levels": ["critical", "high"],
+        "fuera_ue_aceptado": [],   # sitios con copias fuera de la UE que el usuario ya sabe (aviso OCT-UE-01)
         
         # Retention
         

@@ -1595,6 +1595,8 @@ def _avisos(lista):
         p = pruebas.get(nombre.lower())
         if p and not p.get('ok'):
             avisos.append(_aviso('OCT-EQ-05', nombre, sid, sol, detalle=p.get('detalle', '')))
+        elif p and p.get('medida_error') and _fun.activa('donde_y_coste'):
+            avisos.append(_aviso('OCT-EQ-07', nombre, sid, sol, detalle=p['medida_error']))
         if est['copias'] and _inc.marcar_copias(sid, est['copias'][:1])[0]['sospechosa']:
             avisos.append(_aviso('OCT-EQ-06', nombre, sid, sol))
     try:   # monitorización (solo equipos con ella activada)
@@ -1637,6 +1639,13 @@ def _avisos(lista):
             if (tg and not tg.get('ok') and config_manager.get_config('telegram_enabled')
                     and telegram_integration.is_configured()):
                 avisos.append(_aviso('OCT-TG-01', None, None, sol, detalle=tg.get('error', '')))
+        except Exception:
+            pass
+        try:   # copias fuera de la UE (función «donde_y_coste»); se calla de los sitios que ya aceptaste
+            fuera = _fuera_de_ue(lista)
+            aceptados = set(config_manager.get_config('fuera_ue_aceptado') or [])
+            if fuera and not set(fuera) <= aceptados:
+                avisos.append(_aviso('OCT-UE-01', None, None, sol, detalle='; '.join(fuera)))
         except Exception:
             pass
         try:
@@ -1746,6 +1755,32 @@ def _ejecutar_arreglo(codigo, accion, row, uid, usuario, al_terminar=None):
         _guardar_solucion(codigo, None, 'ok' if ok else 'error', det)
         _fin_ok(ok, det)
         return det, 'success' if ok else 'error'
+
+    if accion == 'repetir_prueba':
+        if not row:
+            _fin_ok(False, 'el equipo ya no existe')
+            return 'Ese equipo ya no existe.', 'error'
+
+        def _fin_prueba(r):
+            ok = bool(r.get('ok') and not r.get('medida_error'))
+            det = ('Prueba repetida: ya se sabe cuánto tarda recuperarlo.' if ok else
+                   f'Sigue sin poder medirse: {r.get("medida_error") or r.get("detalle", "")}'[:300])
+            _guardar_solucion(codigo, row['id'], 'ok' if ok else 'error', det)
+            _fin_ok(ok, det)
+        _lanzar_prueba(row, uid, on_done=_fin_prueba)
+        _guardar_solucion(codigo, row['id'], 'en_curso', 'Repitiendo la prueba de recuperación...')
+        return (f'Repitiendo la prueba de recuperación de {row["hostname"]}. Cuando se pueda medir, '
+                'el aviso desaparecerá solo.'), 'success'
+
+    if accion == 'aceptar_fuera_ue':
+        fuera = _fuera_de_ue(_equipos_con_estado())
+        ya = set(config_manager.get_config('fuera_ue_aceptado') or [])
+        config_manager.set_config('fuera_ue_aceptado', sorted(ya | set(fuera)))
+        log_audit(uid, 'FUERA_UE_ACEPTADO', '; '.join(fuera)[:300])
+        det = 'Apuntado: no volverá a avisar de estos sitios fuera de la UE (sí de uno nuevo).'
+        _guardar_solucion(codigo, None, 'ok', det)
+        _fin_ok(True, det)
+        return det, 'success'
 
     if accion == 'probar_telegram':
         r = telegram_integration.test_connection()
@@ -2030,6 +2065,27 @@ def _ubicacion_equipo(row, prueba):
             'fecha_precios': _ub.PRECIOS_FECHA}
 
 
+def _fuera_de_ue(lista):
+    """Sitios con copias fuera de la Unión Europea: ['Almacén externo: Estados Unidos', 'Destino de PC-1: ...']."""
+    if not _fun.activa('donde_y_coste'):
+        return []
+    import mantenimiento as _mant
+    import ubicacion as _ub
+    fuera = []
+    externo = _mant.leer_env().get('OFFSITE_RESTIC_REPOSITORY')
+    if externo:
+        info = _ub.donde(externo)
+        if info.get('ue') is False:
+            fuera.append(f"Almacén externo: {info.get('pais') or info.get('lugar')}")
+    for e in lista or []:
+        notas = agentes.notas_equipo(e['sys'])
+        if _destinos.activo(notas):
+            info = _ub.de_destino(notas.get('destino'))
+            if info.get('ue') is False:
+                fuera.append(f"Destino de {e['sys']['hostname']}: {info.get('pais') or info.get('lugar')}")
+    return fuera
+
+
 def _semaforo_321(lista):
     """Regla de oro de las copias: 3 copias de los datos, en 2 soportes distintos, 1 fuera de la oficina."""
     import mantenimiento as _mant
@@ -2170,7 +2226,7 @@ def equipo(system_id):
                            clientes=_clientes_lista() if _fun.activa('multiempresa') else [])
 
 
-def _lanzar_prueba(row, user_id=None):
+def _lanzar_prueba(row, user_id=None, on_done=None):
     """Prueba de recuperacion en segundo plano (recupera de verdad unos archivos de la ultima copia)."""
     import mantenimiento as _mant
     import uuid as _uuid
@@ -2195,8 +2251,13 @@ def _lanzar_prueba(row, user_id=None):
         log_audit(user_id, 'RESTORE_TEST_OK' if r['ok'] else 'RESTORE_TEST_ERROR', f'{row["hostname"]}: {r["detalle"]}'[:300])
         _ban.marcar('pruebas', f'Prueba de recuperación: {r["detalle"]}', equipo=row['hostname'],
                     codigo=None if r['ok'] else 'OCT-EQ-05', nivel='ok' if r['ok'] else 'error')
-        if not r['ok']:
+        if not r['ok'] or r.get('medida_error'):
             _despertar_vigilante()   # el vigilante manda el aviso con su solución (y la intenta si no tiene riesgo)
+        if on_done:
+            try:
+                on_done(r)
+            except Exception:
+                pass
 
     threading.Thread(target=_run, daemon=True).start()
     return job_id

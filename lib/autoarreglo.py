@@ -32,6 +32,11 @@ POLITICA: dict[str, dict] = {
                      "como": "repetir la copia del equipo"},
     "prueba_equipo": {"auto": True, "cada": 24 * 3600, "equipo_conectado": True,
                       "como": "hacer una copia nueva del equipo y repetir la prueba de recuperación"},
+    "repetir_prueba": {"auto": True, "cada": 24 * 3600,    # solo lee del almacén: no toca ninguna copia
+                       "como": "repetir la prueba de recuperación para medir cuánto tarda"},
+    "aceptar_fuera_ue": {"auto": False, "riesgo": "dejar de avisar de las copias que ya están fuera de la UE "
+                                                  "(si se añade un sitio nuevo fuera, volverá a avisar)",
+                         "como": "apuntar que sabes que esas copias están fuera de la UE"},
     "desbloquear_almacen": {"auto": True, "cada": 3600,        # solo quita bloqueos antiguos: no borra nada
                             "como": "quitar los bloqueos antiguos del almacén (sin borrar ninguna copia) y comprobarlo"},
     "copia_servidor": {"auto": True, "cada": 6 * 3600, "como": "repetir la copia del propio servidor"},

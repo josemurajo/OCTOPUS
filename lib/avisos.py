@@ -67,6 +67,14 @@ CATALOGO: dict[str, dict] = {
                   "Si vuelve a fallar, revisa el aviso del almacén (si lo hay) y avisa al técnico.",
                   "Detalle: {detalle}"],
         "accion": "prueba_equipo", "boton": "Copiar y volver a probar"},
+    "OCT-EQ-07": {
+        "nivel": "atencion", "titulo": "No se ha podido medir cuánto tarda recuperar {equipo}",
+        "por_que": "Las copias están bien (la prueba de recuperación ha salido bien), pero no sabrás cuánto "
+                   "tardarías en recuperar el equipo entero si un día hace falta.",
+        "pasos": ["Pulsa «Solucionar»: se repite la prueba de recuperación (no toca ninguna copia).",
+                  "Si vuelve a pasar, mira si hay otro aviso del almacén (bloqueado o sin espacio) y arréglalo primero.",
+                  "Detalle: {detalle}"],
+        "accion": "repetir_prueba", "boton": "Repetir la prueba"},
     "OCT-EQ-06": {
         "nivel": "atencion", "titulo": "La última copia de {equipo} se hizo durante un ataque",
         "por_que": "Esa copia puede contener archivos cifrados o dañados.",
@@ -217,6 +225,16 @@ CATALOGO: dict[str, dict] = {
         "pasos": ["Pulsa «Solucionar» para intentar enviarlos otra vez.",
                   "Si no hay ningún destino de soporte configurado, se quedan guardados en el servidor."],
         "accion": "reenviar_sugerencias", "boton": "Reintentar el envío"},
+    "OCT-UE-01": {
+        "nivel": "atencion", "titulo": "Hay copias guardadas fuera de la Unión Europea",
+        "por_que": "Si en esas copias hay datos personales (de clientes, empleados o pacientes), el RGPD pide "
+                   "garantías para sacarlos de la UE. Muchas empresas prefieren tenerlas dentro.",
+        "pasos": ["Dónde: {detalle}.",
+                  "Para tenerlas en la UE: en tu proveedor crea el almacén en una región europea (por ejemplo "
+                  "eu-south-2, que es España) y cambia la dirección en Ajustes → Almacén externo o en el destino del equipo.",
+                  "Si no hay datos personales, o ya tienes un contrato con garantías, pulsa «Lo sé, déjalo así»: no "
+                  "volverá a avisar de estos sitios (sí de uno nuevo)."],
+        "accion": "aceptar_fuera_ue", "boton": "Lo sé, déjalo así"},
     "OCT-TG-01": {
         "nivel": "problema", "titulo": "Los avisos no llegan a Telegram",
         "por_que": "Si pasa algo grave no te enterarás por Telegram (por correo sí, si lo tienes puesto).",
@@ -483,6 +501,11 @@ CAUSAS = {
     "OCT-KIT-01": ["Nadie ha pulsado todavía «Descargar el kit» en Ajustes."],
     "OCT-ACT-01": ["Las actualizaciones automáticas están en pausa o la de esta noche no se pudo instalar."],
     "OCT-SUG-01": ["No había Internet o no hay ningún destino de soporte configurado."],
+    "OCT-EQ-07": ["El almacén estaba ocupado o bloqueado por otra tarea en ese momento.",
+                  "Al servidor le faltaba espacio o memoria para contar la copia entera.",
+                  "La copia tiene muchísimos archivos y contarlos tardó demasiado."],
+    "OCT-UE-01": ["El almacén externo o el destino de algún equipo se creó en una región de fuera de la UE "
+                  "(muchos proveedores proponen Estados Unidos por defecto)."],
     "OCT-TG-01": ["Nunca le has escrito al bot: Telegram no le deja escribirte hasta que pulsas «Iniciar».",
                   "El Chat ID está mal, o el bot no está en ese grupo.",
                   "El token del bot ha cambiado (se creó otro o se revocó en @BotFather).",
@@ -638,7 +661,7 @@ def guia_markdown() -> str:
               ("OCT-NUBE", "Copia de Microsoft 365 y Google"), ("OCT-MON", "Monitorización"),
               ("OCT-SEN", "Ataques"), ("OCT-ALM", "Almacén de copias"), ("OCT-DISCO", "Almacén de copias"),
               ("OCT-SRV", "Servidor"), ("OCT-CERT", "Servidor"), ("OCT-KIT", "Servidor"), ("OCT-ACT", "Servidor"),
-              ("OCT-SUG", "Servidor"), ("OCT-TG", "Avisos por Telegram"), ("OCT-RED", "Arranque por red"), ("OCT-RES", "USB de rescate"),
+              ("OCT-SUG", "Servidor"), ("OCT-TG", "Avisos por Telegram"), ("OCT-UE", "Dónde están las copias"), ("OCT-RED", "Arranque por red"), ("OCT-RES", "USB de rescate"),
               ("OCT-DESP", "Desplegar en varios equipos"), ("OCT-LOGIN", "Entrar en el panel"),
               ("OCT-2FA", "Entrar en el panel")]
     out = ["# Qué hacer si algo falla", "",
