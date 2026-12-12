@@ -141,7 +141,10 @@ recuperar-servidor)  # servidor nuevo a partir de la autocopia del antiguo (ver 
     docker restart octopus >/dev/null && echo "OCTOPUS reiniciado con la configuracion recuperada. Entra en el panel con tu usuario de siempre." ;;
 actualizar)    bash "$RAIZ/instalar_servidor.sh" ;;
 actualizar-pedido)  # lo lanza el temporizador cada 5 min: hace la actualizacion pedida desde el panel (firmada)
+    bash "$RAIZ/octopus.sh" tunel --si-hace-falta
     bash "$RAIZ/actualizador.sh" ;;
+tunel)  # activa en este equipo el tunel WireGuard con los equipos de la nube que se prepararon en el panel
+    bash "$RAIZ/herramientas/tunel_servidor.sh" "${2:-}" ;;
 volver)        # vuelve a la version anterior a la ultima actualizacion
     docker image inspect octopus-servidor:anterior >/dev/null 2>&1 || { echo "No hay version anterior guardada"; exit 1; }
     sed -i.bak 's/^OCTOPUS_VERSION=.*/OCTOPUS_VERSION=anterior/' "$RAIZ/install/.env"
@@ -179,6 +182,7 @@ Uso: sudo bash octopus.sh <orden>     (en Windows: octopus.ps1)
   actualizar-pedido  hace la actualizacion pedida desde el panel (normalmente la lanza sola un temporizador)
   volver          vuelve a la version anterior si la actualizacion da problemas
   abrir-arranque-red  abre en el cortafuegos del servidor lo que necesita el arranque por red (si esta activo)
+  tunel           activa ya el tunel con los equipos de la nube (normalmente lo hace solo el temporizador)
   parar | arrancar | reiniciar | consola
 EOF
 ;;

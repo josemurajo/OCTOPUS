@@ -1641,6 +1641,16 @@ def _avisos(lista):
                 avisos.append(_aviso('OCT-TG-01', None, None, sol, detalle=tg.get('error', '')))
         except Exception:
             pass
+        try:   # túnel con los equipos de la nube pedido y sin activar en el servidor (más de 15 min) o con error
+            if _fun.activa('tunel_nube'):
+                import tunel as _tun
+                te = _tun.estado()
+                tarde = te['pedido_desde'] and time.time() - te['pedido_desde'] > 15 * 60
+                if te['falta_aplicar'] and (te['error'] or tarde):
+                    avisos.append(_aviso('OCT-TUN-01', None, None, sol,
+                                         detalle=te['error'] or 'el servidor todavía no lo ha activado'))
+        except Exception:
+            pass
         try:   # copias fuera de la UE (función «donde_y_coste»); se calla de los sitios que ya aceptaste
             fuera = _fuera_de_ue(lista)
             aceptados = set(config_manager.get_config('fuera_ue_aceptado') or [])
@@ -3012,7 +3022,39 @@ def equipo_instalar(system_id):
         abort(404)
     import alta_equipos
     rutas = _rutas_de(system) or alta_equipos.RUTAS_POR_DEFECTO.get(system['os_family'], [])
-    return render_template('equipo_instalar.html', sys=system, rutas=rutas)
+    nube = None
+    if _fun.activa('tunel_nube'):
+        import tunel as _tun
+        nube = {'ficha': _tun.ficha(system['hostname']), 'estado': _tun.estado(),
+                'oficina': (_tun.leer().get('servidor') or {}).get('direccion_publica', ''), 'puerto': _tun.PUERTO}
+    return render_template('equipo_instalar.html', sys=system, rutas=rutas, nube=nube)
+
+
+@app.route('/equipos/<int:system_id>/nube', methods=['POST'])
+@login_required
+@role_required('admin', 'supremo')
+def equipo_nube(system_id):
+    """Equipo en la nube: lo une al servidor con un túnel WireGuard (función «tunel_nube»)."""
+    system = _get_system(system_id)
+    if not system or not _fun.activa('tunel_nube'):
+        abort(404)
+    import tunel as _tun
+    try:
+        if request.form.get('quitar'):
+            _tun.baja(system['hostname'])
+            flash(f'{system["hostname"]} ya no usa el túnel. Descarga otra vez el instalador si lo reinstalas.', 'success')
+            log_audit(session['user_id'], 'TUNEL_BAJA', system['hostname'], request.remote_addr)
+        else:
+            modo = request.form.get('modo', '')
+            if modo == 'oficina' and request.form.get('oficina'):
+                _tun.poner_oficina(request.form.get('oficina'))
+            _tun.alta(system['hostname'], modo, request.form.get('direccion', ''))
+            flash('Listo: el instalador de este equipo ya lleva su túnel. El servidor lo activa solo en unos minutos.',
+                  'success')
+            log_audit(session['user_id'], 'TUNEL_ALTA', f'{system["hostname"]} ({modo})', request.remote_addr)
+    except ValueError as exc:
+        flash(str(exc), 'error')
+    return redirect(url_for('equipo_instalar', system_id=system_id))
 
 
 @app.route('/equipos/<int:system_id>/instalador', methods=['POST'])

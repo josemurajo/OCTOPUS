@@ -68,7 +68,9 @@ if [ $TUNEL = 1 ]; then
     systemctl enable wg-quick@octopus >/dev/null 2>&1
     systemctl restart wg-quick@octopus
     for i in $(seq 1 15); do ping -c1 -W2 10.8.0.1 >/dev/null 2>&1 && break; sleep 2; done
-    ping -c1 -W2 10.8.0.1 >/dev/null 2>&1 || fallo "El tunel no conecta. Comprueba que el puerto UDP 51820 del servidor es accesible."
+    # si es la oficina la que llama a esta maquina (forma «nube»), puede tardar unos minutos en llegar la primera vez
+    for _ in $(seq 1 36); do ping -c1 -W2 10.8.0.1 >/dev/null 2>&1 && break; sleep 5; done
+    ping -c1 -W2 10.8.0.1 >/dev/null 2>&1 || fallo "El tunel no conecta. Comprueba que la puerta UDP 51820 esta abierta (en el router de la oficina o en el cortafuegos de la nube) y que el servidor ya lo ha activado (se hace solo cada 5 minutos)."
     bien "tunel activo: el servidor responde en 10.8.0.1"
 fi
 

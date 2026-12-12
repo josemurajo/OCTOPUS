@@ -4,6 +4,46 @@
 <p class="small"><a href="{{ url_for('equipo', system_id=sys.id) }}">← {{ sys.hostname }}</a></p>
 <h1>Instalar OCTOPUS en {{ sys.hostname }}</h1>
 <p class="lead">El instalador ya está preparado para este equipo: lleva su clave propia, la conexión cifrada con este servidor y las carpetas a proteger.</p>
+{% if nube %}
+<div class="card" style="margin-bottom:18px">
+  <h2>☁️ ¿Este equipo está en la nube?</h2>
+  {% if nube.ficha %}
+  <p>Sí: se une al servidor con un <strong>túnel cifrado</strong> (WireGuard) y le habla por la dirección
+    <code>10.8.0.1</code>. Su dirección en el túnel es <code>{{ nube.ficha.ip }}</code>.</p>
+  <p class="small">
+    {%- if nube.ficha.modo == 'oficina' %}La puerta la abre <strong>la oficina</strong>: en su router, la puerta UDP {{ nube.puerto }} va al servidor OCTOPUS ({{ nube.oficina }}).
+    {%- else %}La puerta la abre <strong>la máquina de la nube</strong> ({{ nube.ficha.direccion }}): en su cortafuegos de la nube, abre la puerta UDP {{ nube.puerto }}.{% endif %}</p>
+  <p class="small">
+    {%- if nube.estado.error %}<span class="pill problema">El servidor no ha podido activarlo</span> {{ nube.estado.error }}
+    {%- elif nube.estado.falta_aplicar %}<span class="pill atencion">Activándose</span> El servidor lo activa solo en unos minutos (cada 5).
+    {%- else %}<span class="pill ok">Activo en el servidor</span>{% endif %}</p>
+  <p class="hint">El instalador de abajo ya lleva el túnel. Si cambias algo, vuelve a descargarlo.</p>
+  <form method="post" action="{{ url_for('equipo_nube', system_id=sys.id) }}" data-confirm="{{ sys.hostname }} dejará de usar el túnel y no podrá hablar con el servidor hasta que lo reinstales." data-si="Sí, quitar el túnel">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="quitar" value="1">
+    <button class="btn" type="submit">Quitar el túnel</button>
+  </form>
+  {% else %}
+  <p>Si está en AWS, Azure, Hetzner, Oracle u otra nube, no ve este servidor. Se une con un <strong>túnel cifrado</strong>
+    (WireGuard, gratis). Elige quién abre la puerta:</p>
+  <form method="post" action="{{ url_for('equipo_nube', system_id=sys.id) }}" data-confirm="Se prepara un túnel para {{ sys.hostname }} y el servidor lo activará solo en unos minutos (instala WireGuard en el servidor si no lo tiene)." data-si="Sí, preparar el túnel">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label style="display:flex;gap:8px;align-items:flex-start;font-weight:normal">
+      <input type="radio" name="modo" value="nube" checked style="width:auto;margin-top:4px">
+      <span><strong>La abre la máquina de la nube</strong> (recomendado: no tocas el router de la oficina). En su cortafuegos
+        de la nube abres la puerta UDP {{ nube.puerto }}, y el servidor de la oficina la llama.</span></label>
+    <div class="field"><label for="n_dir">Dirección pública de la máquina de la nube</label>
+      <input type="text" id="n_dir" name="direccion" placeholder="la IP que te da tu proveedor, ej. 203.0.113.10"></div>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-weight:normal;margin-top:8px">
+      <input type="radio" name="modo" value="oficina" style="width:auto;margin-top:4px">
+      <span><strong>La abre la oficina</strong>: en el router de la oficina, la puerta UDP {{ nube.puerto }} va al servidor
+        OCTOPUS. Sirve para muchas máquinas a la vez.</span></label>
+    <div class="field"><label for="n_ofi">Dirección pública de la oficina</label>
+      <input type="text" id="n_ofi" name="oficina" value="{{ nube.oficina }}" placeholder="ej. 84.12.34.56 o oficina.midominio.com"></div>
+    <p style="margin-top:10px"><button class="btn btn-primary" type="submit">Preparar el túnel</button></p>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
 {% if sys.os_family in ('linux', 'macos', 'windows') %}
 <div class="card" style="margin-bottom:18px">
   <h2>Instalar desde aquí, sin ir al equipo</h2>

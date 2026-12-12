@@ -43,6 +43,13 @@ def _servidor_windows() -> tuple[bool, str]:
     return True, ""
 
 
+def _tunel_disponible() -> tuple[bool, str]:
+    if platform.system() in ("Darwin", "Windows"):
+        return False, ("El túnel con la nube lo activa el temporizador de un servidor Linux. En un servidor Mac o "
+                       "Windows, usa la app de WireGuard a mano con el archivo que da el panel.")
+    return True, ""
+
+
 def _pxe_disponible() -> tuple[bool, str]:
     for f in (_servidor_mac, _servidor_windows):
         ok, motivo = f()
@@ -74,6 +81,13 @@ FUNCIONES: list[dict] = [
      "explica": "Que un equipo copie DIRECTAMENTE a otro sitio (otro disco, una carpeta de red, un NAS o un S3) en lugar "
                 "de al servidor OCTOPUS, o además. Para servidores enormes o sucursales con su NAS: los datos no pasan "
                 "por OCTOPUS, que solo manda, vigila y avisa. Se elige en la ficha de cada equipo."},
+    {"clave": "tunel_nube", "grupo": "equipos", "nivel": "experto", "defecto": False, "en_pruebas": True,
+     "nombre": "Equipos en la nube (túnel WireGuard)",
+     "explica": "Para proteger máquinas en la nube (AWS, Azure, Hetzner, Oracle...) desde el servidor de la oficina. En "
+                "«Instalar en el equipo» eliges cómo se unen: la oficina abre una puerta (UDP 51820 en su router) o la "
+                "abre la máquina de la nube (y no tocas el router). El instalador lleva su túnel cifrado (WireGuard, "
+                "gratis) y el servidor lo activa solo en unos minutos. El panel nunca toca la red del servidor: lo "
+                "hace su temporizador, como las actualizaciones.", "disponible": _tunel_disponible},
     {"clave": "donde_y_coste", "grupo": "copias", "nivel": "basico", "defecto": True, "en_pruebas": True,
      "nombre": "Dónde están tus copias, cuánto cuesta y cuánto tarda recuperarlas",
      "explica": "En la ficha de cada equipo y en Inicio: en qué país están sus copias (y si es dentro de la UE, por el "

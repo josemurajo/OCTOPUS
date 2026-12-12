@@ -83,9 +83,24 @@ def config_agente(nombre: str, rutas: list[str], token: str) -> dict:
     return cfg
 
 
+def _tunel(nombre: str):
+    """El túnel de ese equipo si está en la nube (función «tunel_nube»), o None."""
+    try:
+        import funciones
+        import tunel
+        if funciones.activa("tunel_nube") and tunel.ficha(nombre):
+            return tunel
+    except Exception:
+        pass
+    return None
+
+
 def paquete(nombre: str, so: str, rutas: list[str], token: str) -> bytes:
     """Zip con el agente, su configuracion y el instalador para ese sistema."""
     cfg = config_agente(nombre, rutas, token)
+    tun = _tunel(nombre)
+    if tun:   # equipo en la nube: habla con el servidor por el túnel (10.8.0.1)
+        cfg = tun.config_agente_tunel(cfg)
     agente = (BASE_DIR / "agentes" / "zerotouch_agent.py").read_bytes()
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
@@ -112,8 +127,13 @@ def paquete(nombre: str, so: str, rutas: list[str], token: str) -> bytes:
             info.external_attr = 0o755 << 16
             z.writestr(info, (INSTALADORES / "instalar_linux.sh").read_text(encoding="utf-8"))
             leeme = LEEME_LINUX
-        z.writestr("LEEME.txt", leeme.format(nombre=nombre, rutas="\n".join("  - " + r for r in rutas),
-                                              servidor=cfg["servidor"]))
+        texto = leeme.format(nombre=nombre, rutas="\n".join("  - " + r for r in rutas), servidor=cfg["servidor"])
+        if tun:
+            info = zipfile.ZipInfo("octopus.conf")
+            info.external_attr = 0o600 << 16
+            z.writestr(info, tun.conf_equipo(nombre))
+            texto += tun.leeme(nombre, so)
+        z.writestr("LEEME.txt", texto)
     return buf.getvalue()
 
 

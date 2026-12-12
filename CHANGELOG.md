@@ -5,6 +5,12 @@ instalan versiones con esa firma. Lo más nuevo, arriba.
 
 ## Próxima versión (en el taller)
 
+- **Equipos en la nube (túnel WireGuard)** (en pruebas, modo experto): en «Instalar en el equipo» se elige si la puerta
+  la abre la oficina (UDP 51820 en su router) o la máquina de la nube (en su cortafuegos de la nube, sin tocar el
+  router). El instalador lleva su túnel (`octopus.conf`) y el agente habla con el servidor por `10.8.0.1`; en Linux se
+  pone solo, en Windows y Mac con la app gratis de WireGuard. El panel no toca la red: el temporizador del servidor
+  (`octopus.sh tunel`) lo activa en unos minutos, añade equipos sin cortar a los demás y lo quita si no queda ninguno.
+  Aviso **OCT-TUN-01** si no se activa. Probado con WireGuard de verdad (oficina y nube en redes separadas).
 - **Dos avisos nuevos** para «Dónde están tus copias» (función en pruebas):
   - **OCT-UE-01**: hay copias fuera de la Unión Europea (almacén externo o destino de un equipo), con lo que dice el
     RGPD y cómo pasarlas a una región europea. El botón «Lo sé, déjalo así» (pide confirmación) deja de avisar de esos

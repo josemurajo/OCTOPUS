@@ -785,6 +785,23 @@ En el panel, este aviso tiene el botón **«Solucionar»**.
 
 En el panel, este aviso tiene el botón **«Solucionar»**.
 
+## Equipos en la nube
+
+### OCT-TUN-01 · El túnel con los equipos de la nube no está activo en el servidor
+
+**Qué pasa / por qué importa:** Los equipos de la nube no pueden hablar con el servidor: no se copian hasta que se active.
+
+**Por qué suele pasar:**
+
+- El temporizador del servidor no está en marcha (servidor instalado a mano, o en Windows o Mac).
+- El servidor no ha podido instalar WireGuard (sin Internet o sin paquetes del sistema).
+- El sistema del servidor es muy antiguo y no trae WireGuard.
+
+**Cómo se arregla:**
+
+1. El servidor lo activa solo cada 5 minutos. Si lleva más rato, en la consola del servidor escribe «sudo bash octopus.sh tunel» y mira lo que dice.
+2. Si el equipo de la nube usa la forma «la oficina abre la puerta»: en el router de la oficina, la puerta UDP 51820 tiene que ir al servidor OCTOPUS.
+
 ## Arranque por red
 
 ### OCT-RED-01 · El arranque por red no se ha podido encender

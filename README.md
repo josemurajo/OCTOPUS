@@ -12,6 +12,9 @@ a ataques (ransomware) y un panel web pensado para personas que no son técnicas
   forense, restaura la última copia limpia y avisa.
 - **Prueba de recuperación semanal**: OCTOPUS recupera de verdad unos archivos de cada equipo para comprobar
   que las copias sirven.
+- **Equipos en la nube** (en pruebas): una máquina en AWS, Azure, Hetzner, Oracle... se une al servidor de la oficina
+  con un túnel cifrado WireGuard (gratis). Tú eliges quién abre la puerta: la oficina o la propia máquina de la nube
+  (así no tocas el router). El servidor lo activa solo.
 - **Dónde están tus copias** (en pruebas): en qué país está cada copia (y si es dentro de la UE), cuánto te cobraría
   tu nube por sacar los datos si tienes que recuperarlo todo, y cuánto tardaría recuperar cada equipo entero.
 - **Avisos** por correo y Telegram, siempre con "qué hacer". **Informe mensual** para imprimir o enviar.

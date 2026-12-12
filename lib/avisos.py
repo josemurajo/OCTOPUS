@@ -225,6 +225,14 @@ CATALOGO: dict[str, dict] = {
         "pasos": ["Pulsa «Solucionar» para intentar enviarlos otra vez.",
                   "Si no hay ningún destino de soporte configurado, se quedan guardados en el servidor."],
         "accion": "reenviar_sugerencias", "boton": "Reintentar el envío"},
+    "OCT-TUN-01": {
+        "nivel": "problema", "titulo": "El túnel con los equipos de la nube no está activo en el servidor",
+        "por_que": "Los equipos de la nube no pueden hablar con el servidor: no se copian hasta que se active.",
+        "pasos": ["El servidor lo activa solo cada 5 minutos. Si lleva más rato, en la consola del servidor escribe "
+                  "«sudo bash octopus.sh tunel» y mira lo que dice.",
+                  "Si el equipo de la nube usa la forma «la oficina abre la puerta»: en el router de la oficina, la "
+                  "puerta UDP 51820 tiene que ir al servidor OCTOPUS.",
+                  "Detalle: {detalle}"]},
     "OCT-UE-01": {
         "nivel": "atencion", "titulo": "Hay copias guardadas fuera de la Unión Europea",
         "por_que": "Si en esas copias hay datos personales (de clientes, empleados o pacientes), el RGPD pide "
@@ -504,6 +512,9 @@ CAUSAS = {
     "OCT-EQ-07": ["El almacén estaba ocupado o bloqueado por otra tarea en ese momento.",
                   "Al servidor le faltaba espacio o memoria para contar la copia entera.",
                   "La copia tiene muchísimos archivos y contarlos tardó demasiado."],
+    "OCT-TUN-01": ["El temporizador del servidor no está en marcha (servidor instalado a mano, o en Windows o Mac).",
+                   "El servidor no ha podido instalar WireGuard (sin Internet o sin paquetes del sistema).",
+                   "El sistema del servidor es muy antiguo y no trae WireGuard."],
     "OCT-UE-01": ["El almacén externo o el destino de algún equipo se creó en una región de fuera de la UE "
                   "(muchos proveedores proponen Estados Unidos por defecto)."],
     "OCT-TG-01": ["Nunca le has escrito al bot: Telegram no le deja escribirte hasta que pulsas «Iniciar».",
@@ -661,7 +672,7 @@ def guia_markdown() -> str:
               ("OCT-NUBE", "Copia de Microsoft 365 y Google"), ("OCT-MON", "Monitorización"),
               ("OCT-SEN", "Ataques"), ("OCT-ALM", "Almacén de copias"), ("OCT-DISCO", "Almacén de copias"),
               ("OCT-SRV", "Servidor"), ("OCT-CERT", "Servidor"), ("OCT-KIT", "Servidor"), ("OCT-ACT", "Servidor"),
-              ("OCT-SUG", "Servidor"), ("OCT-TG", "Avisos por Telegram"), ("OCT-UE", "Dónde están las copias"), ("OCT-RED", "Arranque por red"), ("OCT-RES", "USB de rescate"),
+              ("OCT-SUG", "Servidor"), ("OCT-TG", "Avisos por Telegram"), ("OCT-UE", "Dónde están las copias"), ("OCT-TUN", "Equipos en la nube"), ("OCT-RED", "Arranque por red"), ("OCT-RES", "USB de rescate"),
               ("OCT-DESP", "Desplegar en varios equipos"), ("OCT-LOGIN", "Entrar en el panel"),
               ("OCT-2FA", "Entrar en el panel")]
     out = ["# Qué hacer si algo falla", "",
