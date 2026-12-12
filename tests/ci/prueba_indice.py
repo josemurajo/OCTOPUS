@@ -80,7 +80,8 @@ chk(agentes.buscar_en_servidor(equipo, "CONTRATO especial")["total"] == 1, "sin 
 
 # explorar una carpeta: igual con y sin índice
 carpeta = str(datos / "cliente07")
-ultima = copias["pc-ofi"][0]["id"]
+# la copia que tiene el contrato nuevo (la última; en Windows dos copias seguidas pueden salir con la misma hora)
+ultima = next(r for r in despues["resultados"] if r["path"].endswith("contrato_nuevo.docx"))["versiones"][0]["copia"]
 con = agentes.listar_en_servidor(equipo, ultima, carpeta)
 f_idx = indice._f(ultima)
 f_idx.rename(f_idx.with_suffix(".aparte"))
