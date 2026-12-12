@@ -14,7 +14,8 @@ mal() { echo "FAIL $1"; F=$((F + 1)); }
 command -v wg-quick >/dev/null || sudo apt-get install -y -qq wireguard-tools >/dev/null 2>&1
 command -v wg-quick >/dev/null || { echo "FAIL no se puede instalar wireguard-tools"; exit 1; }
 T="$(mktemp -d)"; chmod 755 "$T"
-limpiar() { for n in ofi nube1 nube2; do sudo ip netns del "$n" 2>/dev/null; done; }
+W=/etc/wireguard/octopus-prueba   # las configuraciones, donde las pone WireGuard (algunos sistemas no le dejan leer en otro sitio)
+limpiar() { for n in ofi nube1 nube2; do sudo ip netns del "$n" 2>/dev/null; done; sudo rm -rf "$W"; }
 trap limpiar EXIT
 limpiar
 
@@ -35,13 +36,13 @@ sudo ip netns exec nube1 ping -c1 -W2 84.12.34.56 >/dev/null && ok "las dos rede
 export OCTOPUS_TUNEL_DIR="$T/datos"
 py() { python3 -c "import sys; sys.path.insert(0, '$RAIZ/lib'); import tunel as t; $1"; }
 py "t.alta('nube1', 'nube', '84.20.30.40'); open('$T/nube1.conf','w').write(t.conf_equipo('nube1'))"
-servidor() { sudo env OCTOPUS_TUNEL_DIR="$OCTOPUS_TUNEL_DIR" OCTOPUS_WG_DIR="$T/wg" ip netns exec ofi bash "$RAIZ/herramientas/tunel_servidor.sh" "$@"; }
+servidor() { sudo env OCTOPUS_TUNEL_DIR="$OCTOPUS_TUNEL_DIR" OCTOPUS_WG_DIR="$W/ofi" ip netns exec ofi bash "$RAIZ/herramientas/tunel_servidor.sh" "$@"; }
 equipo() { # equipo <ns> <conf>
-    sudo mkdir -p "$T/wg_$1"; sudo install -m 600 "$2" "$T/wg_$1/octopus.conf"
-    sudo ip netns exec "$1" wg-quick up "$T/wg_$1/octopus.conf" >/dev/null 2>&1
+    sudo mkdir -p "$W/$1"; sudo chmod 700 "$W/$1"; sudo install -m 600 "$2" "$W/$1/octopus.conf"
+    local sal; sal="$(sudo ip netns exec "$1" wg-quick up "$W/$1/octopus.conf" 2>&1)" || { echo "$sal" | tail -3; return 1; }
 }
 equipo nube1 "$T/nube1.conf" && ok "la máquina de la nube levanta su túnel" || mal "la máquina de la nube no levanta su túnel"
-servidor && ok "el servidor activa el túnel" || mal "el servidor no activa el túnel"
+servidor && ok "el servidor activa el túnel" || { mal "el servidor no activa el túnel"; sudo cat "$T/datos/aplicado.json"; }
 grep -q '"ok": true' "$T/datos/aplicado.json" && ok "y lo apunta para el panel" || mal "no apunta el resultado"
 espera_ping() { for _ in $(seq 1 10); do sudo ip netns exec "$1" ping -c1 -W1 "$2" >/dev/null 2>&1 && return 0; sleep 1; done; return 1; }
 espera_ping nube1 10.8.0.1 && ok "forma «nube»: la máquina de la nube llega al servidor (10.8.0.1)" || mal "forma «nube»: no llega"

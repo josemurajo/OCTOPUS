@@ -128,6 +128,16 @@ cl.post("/bienvenida", data={"csrf_token": tok(cl.get("/bienvenida").get_data(as
 h = cl.get(f"/equipos/{sid}/instalar").get_data(as_text=True)
 chk("¿Este equipo está en la nube?" not in h, "con la función apagada no sale nada")
 ap.config_manager.set_config("tunel_nube", True)
+import platform  # noqa: E402
+
+if platform.system() in ("Windows", "Darwin"):
+    # en un servidor Windows o Mac no hay temporizador que active el túnel: la función dice por qué y no sale
+    ok, motivo = ap._fun.disponible("tunel_nube")
+    h = cl.get(f"/equipos/{sid}/instalar").get_data(as_text=True)
+    chk(not ok and "WireGuard" in motivo and "¿Este equipo está en la nube?" not in h,
+        "servidor Windows/Mac: la función no está disponible y dice por qué", (ok, motivo))
+    print("\nFALLOS:", F if F else "ninguno")
+    sys.exit(1 if F else 0)
 h = cl.get(f"/equipos/{sid}/instalar").get_data(as_text=True)
 chk("¿Este equipo está en la nube?" in h, "con la función encendida sale la tarjeta")
 r = cl.post(f"/equipos/{sid}/nube", data={"csrf_token": tok(h), "modo": "nube", "direccion": "84.20.30.40"},
