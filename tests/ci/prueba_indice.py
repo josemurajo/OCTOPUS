@@ -49,7 +49,7 @@ for n in range(4):   # 4 copias (en la última, un archivo nuevo)
     if n == 3:
         (datos / "cliente07" / "contrato_nuevo.docx").write_text("nuevo")
     subprocess.run([restic, "backup", "--host", "PC-OFI", str(datos)], env=e, check=True, capture_output=True)
-equipo = {"hostname": "PC-OFI", "os_family": "linux"}
+equipo = {"hostname": "PC-OFI", "os_family": "windows" if os.name == "nt" else "linux"}
 copias, err = agentes.copias_por_equipo(force=True)
 chk(len(copias.get("pc-ofi", [])) == 4, "4 copias del equipo", err)
 
