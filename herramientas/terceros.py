@@ -26,6 +26,9 @@ EXTERNOS = [
      "código de OCTOPUS"),
     ("smartmontools", "GPL-2.0-or-later", "https://www.smartmontools.org",
      "Salud del disco en la monitorización; se instala con el gestor de paquetes del sistema"),
+    ("WireGuard (wireguard-tools)", "GPL-2.0", "https://www.wireguard.com",
+     "Solo con «Equipos en la nube»: el túnel con las máquinas de la nube; se instala con el gestor de paquetes del "
+     "sistema (o la app gratis en Windows y Mac) y se usa como programa aparte, sin copiar su código"),
     ("YARA", "BSD-3-Clause", "https://github.com/VirusTotal/yara", "Análisis de archivos sospechosos (servidor Docker)"),
     ("OpenSSL", "Apache-2.0", "https://www.openssl.org", "Certificados del servidor"),
 ]

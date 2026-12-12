@@ -14,6 +14,7 @@ Todas permiten usarlos junto a la AGPL-3.0. Los textos completos de cada licenci
 | Docker CLI | Apache-2.0 | https://github.com/docker/cli | Sala de análisis (solo en el servidor Docker) |
 | ansible-core | GPL-3.0-or-later | https://github.com/ansible/ansible | Solo si se usa «octopus.sh desplegar» (agentes en muchos Linux a la vez): se instala entonces, aparte del código de OCTOPUS |
 | smartmontools | GPL-2.0-or-later | https://www.smartmontools.org | Salud del disco en la monitorización; se instala con el gestor de paquetes del sistema |
+| WireGuard (wireguard-tools) | GPL-2.0 | https://www.wireguard.com | Solo con «Equipos en la nube»: el túnel con las máquinas de la nube; se instala con el gestor de paquetes del sistema (o la app gratis en Windows y Mac) y se usa como programa aparte, sin copiar su código |
 | YARA | BSD-3-Clause | https://github.com/VirusTotal/yara | Análisis de archivos sospechosos (servidor Docker) |
 | OpenSSL | Apache-2.0 | https://www.openssl.org | Certificados del servidor |
 

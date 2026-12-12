@@ -92,6 +92,12 @@ También se puede añadir uno a uno:
 - **Muchos equipos Linux a la vez:** rellena `ansible/equipos.ini` (copia `equipos.ini.ejemplo`) y ejecuta
   `sudo bash octopus.sh desplegar -k -K`.
 
+- **Máquinas en la nube** (AWS, Azure, Hetzner, Oracle...; función «Equipos en la nube», en pruebas): en «Instalar en
+  el equipo» eliges quién abre la puerta UDP 51820: **la máquina de la nube** (en su cortafuegos de la nube; no tocas el
+  router de la oficina) o **la oficina** (en su router, hacia el servidor). El instalador lleva su túnel cifrado
+  (WireGuard, gratis) y el servidor lo activa solo en unos minutos (o ya: `sudo bash octopus.sh tunel`). Solo en
+  servidores Linux. Si se pierde una máquina de la nube: botón **«Levantar en otra nube»** en su ficha.
+
 Cada equipo hace una copia al día a las **20:00** (y cuando se pulsa "Hacer copia ahora"). En Mac, para que entren
 Documentos, Escritorio y Descargas hay que dar "Acceso total al disco" a Python (lo explica el instalador).
 
@@ -151,6 +157,8 @@ recuperar con normalidad (`octopus.sh recuperar-servidor <almacén>` o `restic .
 - Avisa si un equipo lleva demasiado sin copia (se puede cambiar por equipo en su ficha) o si el disco se llena.
 - **Prueba de recuperación:** una vez por semana recupera de verdad unos archivos de la última copia de cada equipo
   y comprueba que salen bien. También se puede lanzar desde la ficha del equipo ("Probar recuperación").
+- Prepara el **índice de archivos** de las últimas copias de cada equipo, para que buscar y explorar en el panel vaya
+  al momento (si falta, se busca igual, solo que más despacio).
 - El día 1, el informe del mes anterior por correo (si está activado). También se puede ver e imprimir en
   **Ajustes → Copias e informes → Ver el informe**.
 
@@ -210,6 +218,7 @@ sudo bash octopus.sh mantenimiento   # el mantenimiento de la noche, ahora
 sudo bash octopus.sh ajustes         # ajustes del servidor (almacén externo, avisos de disco...)
 sudo bash octopus.sh actualizar      # instala la versión de esta carpeta (conserva datos y copias)
 sudo bash octopus.sh volver          # vuelve a la versión anterior si la actualización da problemas
+sudo bash octopus.sh tunel           # activa ya el túnel con las máquinas de la nube (lo hace solo cada 5 minutos)
 ```
 
 **Se actualiza solo:** si hay una versión nueva firmada, se instala sola de madrugada (con el mantenimiento de las
@@ -285,6 +294,8 @@ restic -r <ruta-o-direccion-del-almacen> restore latest --host <equipo> --target
   uno de la empresa. Si alguien se queda fuera: `octopus.sh acceso-emergencia` en el servidor.
 - En Windows, el firewall se abre en cualquier tipo de red (Windows marca muchas redes de oficina como «públicas»).
 - Doble autenticación con el móvil al entrar en el panel (obligatoria para administradores, de serie).
+- Máquinas en la nube: túnel WireGuard con claves propias por máquina; cada una solo ve al servidor (10.8.0.1), no a
+  las demás. El panel nunca toca la red del servidor: lo hace su temporizador, como las actualizaciones.
 
 ## 11. Sugerencias y problemas (soporte)
 

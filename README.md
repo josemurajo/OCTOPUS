@@ -19,6 +19,8 @@ a ataques (ransomware) y un panel web pensado para personas que no son técnicas
   levanta en otro proveedor desde su copia (máquina nueva, alta con su túnel, instalar y traerle los datos).
 - **Dónde están tus copias** (en pruebas): en qué país está cada copia (y si es dentro de la UE), cuánto te cobraría
   tu nube por sacar los datos si tienes que recuperarlo todo, y cuánto tardaría recuperar cada equipo entero.
+- **Buscar y explorar al momento**: cada copia guarda su lista de archivos, así que buscar un archivo perdido o abrir
+  una carpeta de una copia es instantáneo.
 - **Avisos** por correo y Telegram, siempre con "qué hacer". **Informe mensual** para imprimir o enviar.
 - **Kit de recuperación**: las claves para abrir las copias aunque se pierda el servidor.
 - **Copia completa del equipo** (opcional): todo el disco, para reconstruir un equipo entero.
