@@ -5,6 +5,10 @@ instalan versiones con esa firma. Lo más nuevo, arriba.
 
 ## Próxima versión (en el taller)
 
+- **Levantar un equipo en otra nube o VPS** (en pruebas, modo experto): botón «☁️ Levantar en otra nube» en la ficha.
+  Asistente de 4 pasos que dice en cuál estás: crear la máquina nueva en cualquier proveedor, darla de alta (mismas
+  carpetas y cliente, con su túnel si se usa; los datos se comprueban antes de crear nada), instalar OCTOPUS y, cuando
+  se conecta, traerle los datos de la vieja (la última copia limpia ya elegida, sin sobrescribir nada).
 - **Equipos en la nube (túnel WireGuard)** (en pruebas, modo experto): en «Instalar en el equipo» se elige si la puerta
   la abre la oficina (UDP 51820 en su router) o la máquina de la nube (en su cortafuegos de la nube, sin tocar el
   router). El instalador lleva su túnel (`octopus.conf`) y el agente habla con el servidor por `10.8.0.1`; en Linux se

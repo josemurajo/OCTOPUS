@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Levantar {{ s.hostname }} en otra nube{% endblock %}
+{% block content %}
+{# Asistente «levantar en otra nube o VPS»: lib/admin_panel.py: otra_nube (función «otra_nube») #}
+<p class="small"><a href="{{ url_for('equipo', system_id=s.id) }}">← {{ s.hostname }}</a></p>
+<h1>☁️ Levantar {{ s.hostname }} en otra nube o VPS</h1>
+<p class="lead">Si esta máquina se ha perdido (te cerraron la cuenta, el proveedor ha caído, se ha roto), la levantas en
+  otro sitio desde su copia. Son 4 pasos; OCTOPUS te dice en cuál estás.</p>
+
+<div class="card" style="margin-bottom:14px">
+  <h2>1 · Crea una máquina nueva en tu proveedor <span class="small muted">(AWS, Azure, Hetzner, Oracle, otro VPS...)</span></h2>
+  <p>Con el <strong>mismo sistema</strong> que tenía {{ s.hostname }}
+    ({{ {'linux': 'Linux', 'windows': 'Windows', 'macos': 'macOS'}.get(s.os_family, s.os_family) }}) y espacio de disco
+    suficiente. Apunta su <strong>dirección pública</strong> (la IP que te da el proveedor).</p>
+  <p class="hint">Consejo: elige una región de la Unión Europea si guarda datos personales.</p>
+</div>
+
+<div class="card" style="margin-bottom:14px">
+  <h2>2 · Dala de alta en OCTOPUS {% if nuevo %}<span class="pill ok">Hecho: {{ nuevo.hostname }}</span>{% endif %}</h2>
+  {% if not nuevo %}
+  <form method="post" data-confirm="Se da de alta la máquina nueva en OCTOPUS (no se toca nada de {{ s.hostname }})." data-si="Sí, darla de alta">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field"><label for="o_nombre">Nombre de la máquina nueva (su nombre real, «hostname»)</label>
+      <input type="text" id="o_nombre" name="hostname" required value="{{ sugerido }}"></div>
+    {% if tunel %}
+    <p style="margin-top:8px">¿Cómo se une con el servidor de la oficina? {% if ficha_vieja %}<span class="small muted">({{ s.hostname }} usaba
+      «{{ 'la abre la máquina de la nube' if ficha_vieja.modo == 'nube' else 'la abre la oficina' }}»)</span>{% endif %}</p>
+    <label style="display:flex;gap:8px;font-weight:normal"><input type="radio" name="modo" value="nube" style="width:auto"
+      {{ 'checked' if not ficha_vieja or ficha_vieja.modo == 'nube' }}> La abre la máquina nueva (puerta UDP 51820 en su cortafuegos de la nube)</label>
+    <div class="field"><label for="o_dir">Dirección pública de la máquina nueva</label>
+      <input type="text" id="o_dir" name="direccion" placeholder="ej. 203.0.113.20"></div>
+    <label style="display:flex;gap:8px;font-weight:normal"><input type="radio" name="modo" value="oficina" style="width:auto"
+      {{ 'checked' if ficha_vieja and ficha_vieja.modo == 'oficina' }}> La abre la oficina (puerta UDP 51820 de su router al servidor)</label>
+    <div class="field"><label for="o_ofi">Dirección pública de la oficina</label>
+      <input type="text" id="o_ofi" name="oficina" value="{{ oficina }}"></div>
+    <label style="display:flex;gap:8px;font-weight:normal"><input type="radio" name="modo" value="" style="width:auto"> Sin túnel (la máquina ya ve el servidor, por ejemplo con una VPN propia)</label>
+    {% else %}
+    <p class="hint">Si la máquina nueva no ve el servidor de la oficina, enciende antes «Equipos en la nube (túnel WireGuard)» en Ajustes → Funciones.</p>
+    {% endif %}
+    <p style="margin-top:10px"><button class="btn btn-primary" type="submit">Dar de alta la máquina nueva</button></p>
+  </form>
+  {% else %}
+  <p>La máquina nueva es <strong>{{ nuevo.hostname }}</strong>{% if ficha_nueva %}, con su túnel ({{ ficha_nueva.ip }}){% endif %}.
+    Lleva las mismas carpetas que protegía {{ s.hostname }}.</p>
+  {% endif %}
+</div>
+
+<div class="card" style="margin-bottom:14px">
+  <h2>3 · Instala OCTOPUS en la máquina nueva {% if online %}<span class="pill ok">Conectada</span>{% elif nuevo %}<span class="pill atencion">Esperando a que se conecte</span>{% endif %}</h2>
+  {% if nuevo %}
+  <p>Descarga su instalador (ya lleva el túnel si lo has elegido) e instálalo en la máquina nueva.</p>
+  <p><a class="btn btn-primary" href="{{ url_for('equipo_instalar', system_id=nuevo.id) }}">Ir al instalador de {{ nuevo.hostname }}</a></p>
+  {% else %}<p class="muted">Primero el paso 2.</p>{% endif %}
+</div>
+
+<div class="card">
+  <h2>4 · Tráele los datos de {{ s.hostname }}</h2>
+  {% if online %}
+  <p>Elige la copia (la última limpia sale ya elegida) y qué carpetas traer. No se sobrescribe nada: si algo ya existe
+    distinto, lo recuperado se deja al lado.</p>
+  <p><a class="btn btn-primary" href="{{ url_for('pasar_a_nuevo', system_id=s.id, nuevo=nuevo.id) }}">Traer los datos a {{ nuevo.hostname }}</a></p>
+  <p class="hint">Después, cambia en tu proveedor o en tu dominio la dirección que usaban los clientes para que apunte a la
+    máquina nueva, y quita {{ s.hostname }} de OCTOPUS cuando ya no lo necesites (sus copias se guardan).</p>
+  {% else %}<p class="muted">Cuando la máquina nueva salga como «Conectada» en el paso 3.</p>{% endif %}
+</div>
+
+<p class="small muted" style="margin-top:14px">¿Quieres la máquina exactamente igual que estaba (sistema y programas
+  incluidos)? Si tu proveedor deja arrancar una ISO propia, arranca la máquina nueva con el <strong>USB de rescate de
+  OCTOPUS</strong> (su ISO) y elige «Dejar el ordenador como estaba». Necesita una copia completa de {{ s.hostname }} y
+  que la máquina nueva vea el servidor.</p>
+{% endblock %}

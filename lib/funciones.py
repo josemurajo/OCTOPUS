@@ -88,6 +88,11 @@ FUNCIONES: list[dict] = [
                 "abre la máquina de la nube (y no tocas el router). El instalador lleva su túnel cifrado (WireGuard, "
                 "gratis) y el servidor lo activa solo en unos minutos. El panel nunca toca la red del servidor: lo "
                 "hace su temporizador, como las actualizaciones.", "disponible": _tunel_disponible},
+    {"clave": "otra_nube", "grupo": "equipos", "nivel": "experto", "defecto": False, "en_pruebas": True,
+     "nombre": "Levantar un equipo en otra nube o VPS",
+     "explica": "Si una máquina de la nube se pierde (te cierran la cuenta, el proveedor cae, se rompe), la levantas en "
+                "otro proveedor desde su copia: creas una máquina nueva con el mismo sistema, OCTOPUS la da de alta "
+                "(con su túnel, si lo usas) y le trae los datos de la vieja. Paso a paso en la ficha del equipo."},
     {"clave": "donde_y_coste", "grupo": "copias", "nivel": "basico", "defecto": True, "en_pruebas": True,
      "nombre": "Dónde están tus copias, cuánto cuesta y cuánto tarda recuperarlas",
      "explica": "En la ficha de cada equipo y en Inicio: en qué país están sus copias (y si es dentro de la UE, por el "

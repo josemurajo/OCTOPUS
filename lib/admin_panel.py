@@ -2947,6 +2947,66 @@ def pasar_a_nuevo(system_id):
                            en_linea={o['id']: agentes.estado_equipo(o).get('online') for o in otros})
 
 
+# ---------------------------------------------------------------- levantar un equipo en otra nube o VPS
+@app.route('/equipos/<int:system_id>/otra-nube', methods=['GET', 'POST'])
+@login_required
+@role_required('admin', 'supremo')
+def otra_nube(system_id):
+    """Asistente: máquina nueva en otro proveedor → darla de alta (con su túnel) → traerle los datos de la vieja."""
+    viejo = _get_system(system_id)
+    if not viejo or not _fun.activa('otra_nube'):
+        abort(404)
+    import alta_equipos
+    notas = agentes.notas_equipo(viejo)
+    tun = None
+    if _fun.activa('tunel_nube'):
+        import tunel as tun
+    if request.method == 'POST':
+        nombre = (request.form.get('hostname') or '').strip()
+        if not alta_equipos.nombre_valido(nombre):
+            flash('Escribe el nombre exacto de la máquina nueva, sin espacios (por ejemplo web-nueva).', 'error')
+            return redirect(url_for('otra_nube', system_id=system_id))
+        with get_db_connection() as c:
+            if c.execute('SELECT 1 FROM systems WHERE lower(hostname) = lower(?)', (nombre,)).fetchone():
+                flash(f'Ya hay un equipo llamado {nombre}.', 'error')
+                return redirect(url_for('otra_nube', system_id=system_id))
+        if tun and request.form.get('modo') in ('oficina', 'nube'):
+            try:   # se comprueba antes de crear nada
+                if request.form.get('modo') == 'oficina' and request.form.get('oficina'):
+                    tun.poner_oficina(request.form.get('oficina'))
+                elif request.form.get('modo') == 'nube' and not tun.direccion_valida(request.form.get('direccion', '')):
+                    raise ValueError('Pon la dirección pública de la máquina nueva (la IP que te da tu proveedor).')
+                elif request.form.get('modo') == 'oficina' and not (tun.leer().get('servidor') or {}).get('direccion_publica'):
+                    raise ValueError('Primero pon la dirección pública de la oficina.')
+            except ValueError as exc:
+                flash(str(exc), 'error')
+                return redirect(url_for('otra_nube', system_id=system_id))
+        rutas = notas.get('rutas') or alta_equipos.RUTAS_POR_DEFECTO.get(viejo['os_family'], [])
+        nuevas = {'rutas': rutas, 'viene_de': viejo['id']}
+        if notas.get('cliente'):
+            nuevas['cliente'] = notas['cliente']
+        with get_db_connection() as c:
+            cur = c.execute("INSERT INTO systems (hostname, ip_address, os_family, status, notes) VALUES (?, '', ?, 'unknown', ?)",
+                            (nombre, viejo['os_family'], json.dumps(nuevas)))
+            nuevo_id = cur.lastrowid
+            notas['nube_nueva'] = nuevo_id
+            c.execute('UPDATE systems SET notes = ? WHERE id = ?', (json.dumps(notas), viejo['id']))
+            c.commit()
+        if tun and request.form.get('modo') in ('oficina', 'nube'):
+            tun.alta(nombre, request.form['modo'], request.form.get('direccion', ''))
+        log_audit(session['user_id'], 'OTRA_NUBE', f'{viejo["hostname"]} -> {nombre}', request.remote_addr)
+        flash(f'Máquina nueva «{nombre}» dada de alta. Ahora instala OCTOPUS en ella (paso 3).', 'success')
+        return redirect(url_for('otra_nube', system_id=system_id))
+    nuevo = _get_system(notas['nube_nueva']) if notas.get('nube_nueva') else None
+    est_nuevo = agentes.estado_equipo(nuevo) if nuevo else None
+    ficha_vieja = tun.ficha(viejo['hostname']) if tun else None
+    return render_template('otra_nube.html', s=viejo, nuevo=nuevo, online=bool(est_nuevo and est_nuevo.get('online')),
+                           tunel=bool(tun), ficha_vieja=ficha_vieja,
+                           ficha_nueva=tun.ficha(nuevo['hostname']) if (tun and nuevo) else None,
+                           oficina=((tun.leer().get('servidor') or {}).get('direccion_publica', '') if tun else ''),
+                           sugerido=f"{viejo['hostname'][:50]}-nueva")
+
+
 @app.route('/equipos/nuevo', methods=['GET', 'POST'])
 @login_required
 def equipo_nuevo():

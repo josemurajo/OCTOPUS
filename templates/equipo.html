@@ -32,6 +32,7 @@
     <a class="btn" href="{{ url_for('explorar', system_id=s.id) }}">Recuperar archivos</a>
     <a class="btn" href="{{ url_for('pasar_a_nuevo', system_id=s.id) }}" title="Se ha roto, lo has cambiado o has reinstalado: trae sus carpetas a otro ordenador">Pasar a un ordenador nuevo</a>
     {% if puede_actuar() %}<a class="btn" href="{{ url_for('equipo_instalar', system_id=s.id) }}">Instalador</a>{% endif %}
+    {% if puede_actuar() and funcion_activa('otra_nube') %}<a class="btn" href="{{ url_for('otra_nube', system_id=s.id) }}" title="Se ha perdido la máquina: levántala en otro proveedor desde su copia">☁️ Levantar en otra nube</a>{% endif %}
   </div>
 </div>
 
