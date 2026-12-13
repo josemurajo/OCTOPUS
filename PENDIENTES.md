@@ -458,7 +458,7 @@ usuario es quien dice ser?" y solo recibe un sí/no y su rol. Si roban el servid
   - [x] Compatible con OpenID Connect, LDAP y RADIUS (ver arriba).
   - Prioridad: después de la 2FA y las passkeys.
 
-### 8.6 Botón "Enviar sugerencia o problema" — HECHO y LISTO; falta publicar el buzón en Cloudflare (el bot ya está)
+### 8.6 Botón "Enviar sugerencia o problema" — HECHO, LISTO Y PUBLICADO
 - [x] (13/10) **Buzón de OCTOPUS** (`proyecto/soporte/buzon/worker.js`, Cloudflare Workers gratis): todos los
       servidores envían ahí y el buzón lo reenvía al Telegram de José. El token del bot está solo en la cuenta de
       Cloudflare de José (no en los servidores de los clientes ni en GitHub). Limita tamaño y número de mensajes.
@@ -467,8 +467,8 @@ usuario es quien dice ser?" y solo recibe un sí/no y su rol. Si roban el servid
       Cada servidor manda un identificador anónimo (srv-xxxx) para saber si dos mensajes vienen del mismo.
 - [x] Botón **«Enviar una prueba al soporte»** (solo administradores) en la página de sugerencias.
 - [x] Una empresa que no quiera que salga nada: `SOPORTE_BUZON_URL=no`.
-- [ ] 🟠 **Bot creado (12/12). Falta publicar el buzón en Cloudflare**: José entra en Cloudflare desde el PC (navegador
-      de la app de Claude) y Claude hace el resto; el token y el chat los pega José. Pasos en `soporte/buzon/LEEME.md`.
+- [x] **Buzón publicado** en Cloudflare (`still-heart-dd81octopus-buzon.josemurajo.workers.dev`, desde el 14/10) con Telegram
+      configurado (comprobado el 13/12: `"telegram": true`), y su dirección ya está en `lib/sugerencias.py`.
 - [x] Enlace en el pie de todas las páginas y en Ajustes: formulario (qué es, qué pasa, correo para responder).
 - [x] Casilla "adjuntar diagnóstico" (sin contraseñas, claves ni nombres de archivos; equipos como equipo-1...).
 - [x] Se guarda siempre en el servidor; si no se puede enviar, se reintenta cada noche y con el botón Solucionar
