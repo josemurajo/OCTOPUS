@@ -3,7 +3,7 @@
 Cada versión publicada va firmada por José Murillo Rajo. Los servidores se actualizan solos (o desde el panel) y solo
 instalan versiones con esa firma. Lo más nuevo, arriba.
 
-## Próxima versión (en el taller)
+## 3.1.3 - 2026-12-13 (máquinas en la nube, levantar en otra nube, buscar al momento, avisos nuevos)
 
 - **Buscar y explorar al momento**: cada copia guarda una vez su lista de archivos (índice comprimido; una copia no
   cambia nunca). Buscar un archivo o abrir una carpeta lee esa lista en vez de recorrer la copia con restic: en la
