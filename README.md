@@ -90,16 +90,27 @@ La primera vez que entras, OCTOPUS pregunta **«¿Para casa o para una empresa?�
 
 ## Instalar en dos minutos
 
-En un servidor Linux recién instalado (Ubuntu, Debian, Rocky, Fedora...):
+**1. Descarga OCTOPUS** (siempre la última versión firmada):
+**[⬇️ OCTOPUS (zip)](https://github.com/josemurajo/OCTOPUS/archive/refs/heads/publicado.zip)** y descomprímelo
+(en Windows: clic derecho → «Extraer todo»; en Mac se descomprime solo al abrirlo).
+
+**2. Instálalo** en el ordenador que hará de servidor (uno que esté siempre encendido):
+
+- **Windows:** doble clic en `INSTALAR_SERVIDOR_WINDOWS.bat`. Si Windows avisa («Windows protegió su PC»), pulsa
+  «Más información» → «Ejecutar de todas formas».
+- **Mac:** clic derecho en `INSTALAR_SERVIDOR_MAC.command` → «Abrir» (la primera vez el Mac pregunta si te fías).
+- **Linux** (Ubuntu, Debian, Rocky, Fedora...), en una terminal, todo de una vez:
 
 ```bash
-sudo bash instalar_servidor.sh
+curl -L https://github.com/josemurajo/OCTOPUS/archive/refs/heads/publicado.tar.gz | tar xz
+cd OCTOPUS-publicado && sudo bash instalar_servidor.sh
 ```
 
-Instala Docker si no está, arranca OCTOPUS y muestra la dirección del panel y la contraseña inicial.
-También en **Windows** (doble clic en `INSTALAR_SERVIDOR_WINDOWS.bat`) y **Mac** (doble clic en `INSTALAR_SERVIDOR_MAC.command`),
-sin WSL2, sin Docker y sin Homebrew: el sistema pide la contraseña de administrador una vez y lo demás lo hace solo:
-ver [PRODUCCION.md](PRODUCCION.md).
+**3. Al terminar, la pantalla te dice la dirección del panel y la contraseña** (y, si hay escritorio, se abre sola en
+el navegador). Ábrela desde cualquier ordenador o móvil de tu red.
+
+En Linux instala Docker si no está; en Windows y Mac va sin WSL2, sin Docker y sin Homebrew. El sistema pide la
+contraseña de administrador una vez y lo demás lo hace solo. Más detalles: [PRODUCCION.md](PRODUCCION.md).
 ¿Tienes un **NAS Synology o QNAP, Unraid, Portainer o Proxmox**? Se instala pegando un archivo, sin compilar
 nada: ver [INSTALAR_EN_NAS.md](INSTALAR_EN_NAS.md).
 
