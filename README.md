@@ -9,7 +9,7 @@ a ataques (ransomware) y un panel web pensado para personas que no son técnicas
 
 1. [Descargar e instalar](#descargar-e-instalar) ← empieza aquí
 2. [Qué hace](#qué-hace)
-3. [Más guías (empresa, si algo falla, laboratorio…)](#más-guías)
+3. [Más guías (para empresas, laboratorio, mapa del código…)](#más-guías)
 4. [Cómo funciona](#cómo-funciona)
 5. [Si algo falla](#si-algo-falla)
 6. [Dónde instalarlo](#dónde-instalarlo)
@@ -104,14 +104,12 @@ Después, en el panel: **Equipos → Añadir equipo**.
 
 ## Más guías
 
-| Para… | Mira |
-|---|---|
-| Ver qué es en un minuto | **[la web de OCTOPUS](https://josemurajo.github.io/OCTOPUS/)** (está en `docs/`) |
-| Instalarlo en una empresa | **[PRODUCCION.md](PRODUCCION.md)** |
-| Probarlo con máquinas virtuales | **[maquinas/](maquinas/)** (laboratorio con su README) |
-| **Algo falla: qué ha pasado y cómo se arregla** | **[SOLUCIONES.md](SOLUCIONES.md)** (busca el código del aviso, p. ej. `OCT-EQ-04`) |
-| Saber qué archivo tocar para cambiar algo | **[MAPA_DEL_CODIGO.md](MAPA_DEL_CODIGO.md)** |
-| Ver que todo pasa las pruebas | pestaña **Actions** (Linux, Windows y Mac en cada cambio) |
+- **Ver qué es en un minuto**: **[la web de OCTOPUS](https://josemurajo.github.io/OCTOPUS/)** (está en `docs/`)
+- **Instalarlo en una empresa**: **[PRODUCCION.md](PRODUCCION.md)**
+- **Probarlo con máquinas virtuales**: **[maquinas/](maquinas/)** (laboratorio con su README)
+- **Algo falla: qué ha pasado y cómo se arregla**: **[SOLUCIONES.md](SOLUCIONES.md)** (busca el código del aviso, p. ej. `OCT-EQ-04`)
+- **Saber qué archivo tocar para cambiar algo**: **[MAPA_DEL_CODIGO.md](MAPA_DEL_CODIGO.md)**
+- **Ver que todo pasa las pruebas**: pestaña **Actions** (Linux, Windows y Mac en cada cambio)
 
 ## Cómo funciona
 
@@ -152,22 +150,20 @@ La primera vez que entras, OCTOPUS pregunta **«¿Para casa o para una empresa?�
 
 ## Carpetas del proyecto
 
-| Carpeta / archivo | Qué es |
-|---|---|
-| `instalar_servidor.sh` | Instalador del servidor (Linux). Volver a ejecutarlo actualiza sin perder nada |
-| `INSTALAR_SERVIDOR_WINDOWS.bat`, `instalar_servidor_windows.ps1`, `octopus.ps1`, `actualizador.ps1` | Servidor en Windows (nativo: sin WSL2 ni Docker) |
-| `INSTALAR_SERVIDOR_MAC.command`, `instalar_servidor_mac.sh` | Servidor en Mac (nativo: sin Docker ni Homebrew) |
-| `octopus.sh` | Gestión del servidor: estado, logs, kit, mantenimiento, actualizar, volver... |
-| `Dockerfile`, `install/docker-compose.yml` | La imagen y el contenedor del servidor |
-| `lib/` | El servidor: panel (`admin_panel.py`), arranque (`servidor.py`), mantenimiento, incidentes, informe... |
-| `templates/` | Las pantallas del panel |
-| `agentes/zerotouch_agent.py` | El agente que va en cada equipo (el mismo para Windows, Linux y Mac) |
-| `agentes/instaladores/` | Instaladores del agente que entrega el panel (Windows `.bat/.ps1`, Linux `.sh`, Mac `.command`) |
-| `ansible/` | Despliegue de agentes a muchos equipos Linux a la vez (`octopus.sh desplegar`) |
-| `rescate/` | El USB de rescate: el programa que va dentro (`octopus_rescate.py`) y cómo se fabrica la imagen (`hacer_iso.sh`) |
-| `install/pxe/` | Arranque por red (contenedor aparte que enciende el panel) |
-| `install/sandbox/` | Sala de análisis de incidentes (contenedor aislado sin red) |
-| `tests/ci/` | Pruebas automáticas en equipos reales de GitHub (Linux, Windows y Mac) |
+- `instalar_servidor.sh` — Instalador del servidor (Linux). Volver a ejecutarlo actualiza sin perder nada
+- `INSTALAR_SERVIDOR_WINDOWS.bat`, `instalar_servidor_windows.ps1`, `octopus.ps1`, `actualizador.ps1` — Servidor en Windows (nativo: sin WSL2 ni Docker)
+- `INSTALAR_SERVIDOR_MAC.command`, `instalar_servidor_mac.sh` — Servidor en Mac (nativo: sin Docker ni Homebrew)
+- `octopus.sh` — Gestión del servidor: estado, logs, kit, mantenimiento, actualizar, volver...
+- `Dockerfile`, `install/docker-compose.yml` — La imagen y el contenedor del servidor
+- `lib/` — El servidor: panel (`admin_panel.py`), arranque (`servidor.py`), mantenimiento, incidentes, informe...
+- `templates/` — Las pantallas del panel
+- `agentes/zerotouch_agent.py` — El agente que va en cada equipo (el mismo para Windows, Linux y Mac)
+- `agentes/instaladores/` — Instaladores del agente que entrega el panel (Windows `.bat/.ps1`, Linux `.sh`, Mac `.command`)
+- `ansible/` — Despliegue de agentes a muchos equipos Linux a la vez (`octopus.sh desplegar`)
+- `rescate/` — El USB de rescate: el programa que va dentro (`octopus_rescate.py`) y cómo se fabrica la imagen (`hacer_iso.sh`)
+- `install/pxe/` — Arranque por red (contenedor aparte que enciende el panel)
+- `install/sandbox/` — Sala de análisis de incidentes (contenedor aislado sin red)
+- `tests/ci/` — Pruebas automáticas en equipos reales de GitHub (Linux, Windows y Mac)
 
 El laboratorio de pruebas con máquinas virtuales está en la carpeta `maquinas` (al lado de esta).
 
