@@ -5,24 +5,59 @@
 Copias de seguridad automáticas y cifradas para los equipos de una empresa, con respuesta automática
 a ataques (ransomware) y un panel web pensado para personas que no son técnicas.
 
+## Índice
+
+1. [Descargar e instalar](#descargar-e-instalar) ← empieza aquí
+2. [Qué hace](#qué-hace)
+3. [Más guías (empresa, si algo falla, laboratorio…)](#más-guías)
+4. [Cómo funciona](#cómo-funciona)
+5. [Si algo falla](#si-algo-falla)
+6. [Dónde instalarlo](#dónde-instalarlo)
+7. [Carpetas del proyecto](#carpetas-del-proyecto)
+8. [Cómo se publica una versión](#cómo-se-publica-una-versión-para-que-una-actualización-nunca-rompa-las-copias)
+9. [Versión](#versión) y [licencia](#licencia)
+
+## Descargar e instalar
+
+**1. Descarga OCTOPUS** (siempre la última versión firmada):
+**[⬇️ OCTOPUS (zip)](https://github.com/josemurajo/OCTOPUS/archive/refs/heads/publicado.zip)** y descomprímelo
+(en Windows: clic derecho → «Extraer todo»; en Mac se descomprime solo al abrirlo).
+
+**2. Instálalo** en el ordenador que hará de servidor (uno que esté siempre encendido):
+
+- **Windows:** doble clic en `INSTALAR_SERVIDOR_WINDOWS.bat`. Si Windows avisa («Windows protegió su PC»), pulsa
+  «Más información» → «Ejecutar de todas formas».
+- **Mac:** clic derecho en `INSTALAR_SERVIDOR_MAC.command` → «Abrir» (la primera vez el Mac pregunta si te fías).
+- **Linux** (Ubuntu, Debian, Rocky, Fedora...), en una terminal, todo de una vez:
+
+```bash
+curl -L https://github.com/josemurajo/OCTOPUS/archive/refs/heads/publicado.tar.gz | tar xz
+cd OCTOPUS-publicado && sudo bash instalar_servidor.sh
+```
+
+**3. Al terminar, la pantalla te dice la dirección del panel y la contraseña** (y, si hay escritorio, se abre sola en
+el navegador). Ábrela desde cualquier ordenador o móvil de tu red.
+
+En Linux instala Docker si no está; en Windows y Mac va sin WSL2, sin Docker y sin Homebrew. El sistema pide la
+contraseña de administrador una vez y lo demás lo hace solo. Más detalles: [PRODUCCION.md](PRODUCCION.md).
+¿Tienes un **NAS Synology o QNAP, Unraid, Portainer o Proxmox**? Se instala pegando un archivo, sin compilar
+nada: ver [INSTALAR_EN_NAS.md](INSTALAR_EN_NAS.md).
+
+Después, en el panel: **Equipos → Añadir equipo**.
+
+- **Linux y Mac**: "Desde aquí" — se pone la IP, el usuario y la contraseña del equipo y el servidor
+  entra y lo instala todo (la contraseña no se guarda).
+- **Windows**: se descarga un instalador y se ejecuta con doble clic en el equipo.
+
+## Qué hace
+
+### Copias
+
 - **Copias cada día** de las carpetas importantes de cada equipo (Windows, Linux y Mac), cifradas antes de salir.
 - **Almacén "solo añadir"**: los equipos pueden guardar copias pero no borrarlas. Un atacante que entre en
   un equipo no puede destruir sus copias.
-- **Ataques**: si un equipo empieza a cifrar archivos en masa, OCTOPUS lo aísla de la red, guarda una copia
-  forense, restaura la última copia limpia y avisa.
 - **Prueba de recuperación semanal**: OCTOPUS recupera de verdad unos archivos de cada equipo para comprobar
   que las copias sirven.
-- **Equipos en la nube** (en pruebas): una máquina en AWS, Azure, Hetzner, Oracle... se une al servidor de la oficina
-  con un túnel cifrado WireGuard (gratis). Tú eliges quién abre la puerta: la oficina o la propia máquina de la nube
-  (así no tocas el router). El servidor lo activa solo.
-- **Levantar un equipo en otra nube** (en pruebas): si pierdes una máquina de la nube, un asistente de 4 pasos la
-  levanta en otro proveedor desde su copia (máquina nueva, alta con su túnel, instalar y traerle los datos).
-- **Dónde están tus copias** (en pruebas): en qué país está cada copia (y si es dentro de la UE), cuánto te cobraría
-  tu nube por sacar los datos si tienes que recuperarlo todo, y cuánto tardaría recuperar cada equipo entero.
-- **Buscar y explorar al momento**: cada copia guarda su lista de archivos, así que buscar un archivo perdido o abrir
-  una carpeta de una copia es instantáneo.
-- **Avisos** por correo y Telegram, siempre con "qué hacer". **Informe mensual** para imprimir o enviar.
-- **Kit de recuperación**: las claves para abrir las copias aunque se pierda el servidor.
 - **Copia completa del equipo** (opcional): todo el disco, para reconstruir un equipo entero.
 - **Bases de datos**: SQL Server, MySQL/MariaDB y PostgreSQL copiadas por su propio motor (siempre sirven), cada día,
   cada 4 horas o cada hora; se vuelve a la hora que quieras como una base nueva, sin tocar la original.
@@ -31,16 +66,43 @@ a ataques (ransomware) y un panel web pensado para personas que no son técnicas
   virtual, se puede copiar solo esa máquina.
 - **Imagen de disco de Windows** (en pruebas): para cuando el ordenador ni arranca. Se hace sola, sin molestar, en un
   disco USB o una carpeta de red, y se recupera con un USB de instalación de Windows.
+- **Kit de recuperación**: las claves para abrir las copias aunque se pierda el servidor.
+
+### Si te atacan o se rompe algo
+
+- **Ataques**: si un equipo empieza a cifrar archivos en masa, OCTOPUS lo aísla de la red, guarda una copia
+  forense, restaura la última copia limpia y avisa.
 - **Pasar a un ordenador nuevo**: si se rompe o lo cambias, traes tus carpetas al nuevo sin sobrescribir nada.
 - **USB de rescate** (en pruebas): un pendrive para cuando un ordenador ya no arranca. Con un código del panel, deja un
   Linux como estaba o saca los archivos de cualquier equipo a un disco USB. Arranca también con «Arranque seguro».
 - **Arranque por red** (en pruebas, servidor Linux): lo mismo sin pendrive, pulsando F12 → «red». No toca el router.
 - **Desplegar en varios equipos** (en pruebas, Linux): se prepara un ordenador modelo y se copia a muchos a la vez;
   cada uno sale con su nombre y aparece solo en el panel.
+
+### Recuperar y buscar
+
+- **Buscar y explorar al momento**: cada copia guarda su lista de archivos, así que buscar un archivo perdido o abrir
+  una carpeta de una copia es instantáneo.
+
+### Nube
+
+- **Equipos en la nube** (en pruebas): una máquina en AWS, Azure, Hetzner, Oracle... se une al servidor de la oficina
+  con un túnel cifrado WireGuard (gratis). Tú eliges quién abre la puerta: la oficina o la propia máquina de la nube
+  (así no tocas el router). El servidor lo activa solo.
+- **Levantar un equipo en otra nube** (en pruebas): si pierdes una máquina de la nube, un asistente de 4 pasos la
+  levanta en otro proveedor desde su copia (máquina nueva, alta con su túnel, instalar y traerle los datos).
+- **Dónde están tus copias** (en pruebas): en qué país está cada copia (y si es dentro de la UE), cuánto te cobraría
+  tu nube por sacar los datos si tienes que recuperarlo todo, y cuánto tardaría recuperar cada equipo entero.
+
+### Avisos, vigilancia y seguridad
+
+- **Avisos** por correo y Telegram, siempre con "qué hacer". **Informe mensual** para imprimir o enviar.
 - **Monitorización** (opcional, viene apagada): uso, temperatura, tarjeta gráfica, discos y batería de cada equipo, en
   directo; **por qué va lento**, pantallazos, cortafuegos, cifrado, administradores nuevos, programas instalados y si
   Internet va bien. El propio servidor de OCTOPUS también se vigila.
 - **Panel seguro**: doble autenticación con el móvil, bloqueo de atacantes, usuarios de Active Directory/Microsoft 365.
+
+## Más guías
 
 | Para… | Mira |
 |---|---|
@@ -87,38 +149,6 @@ La primera vez que entras, OCTOPUS pregunta **«¿Para casa o para una empresa?�
   juegas o usas el PC a fondo, la copia se pone sola en «no molestar» y vuelve a toda velocidad cuando lo dejas.
 - **Empresa:** en una **máquina aparte y siempre encendida**, no en el servidor de la empresa. Vale un PC viejo, un
   mini PC o el NAS. Se maneja desde el navegador de tu PC, con un icono en el escritorio.
-
-## Instalar en dos minutos
-
-**1. Descarga OCTOPUS** (siempre la última versión firmada):
-**[⬇️ OCTOPUS (zip)](https://github.com/josemurajo/OCTOPUS/archive/refs/heads/publicado.zip)** y descomprímelo
-(en Windows: clic derecho → «Extraer todo»; en Mac se descomprime solo al abrirlo).
-
-**2. Instálalo** en el ordenador que hará de servidor (uno que esté siempre encendido):
-
-- **Windows:** doble clic en `INSTALAR_SERVIDOR_WINDOWS.bat`. Si Windows avisa («Windows protegió su PC»), pulsa
-  «Más información» → «Ejecutar de todas formas».
-- **Mac:** clic derecho en `INSTALAR_SERVIDOR_MAC.command` → «Abrir» (la primera vez el Mac pregunta si te fías).
-- **Linux** (Ubuntu, Debian, Rocky, Fedora...), en una terminal, todo de una vez:
-
-```bash
-curl -L https://github.com/josemurajo/OCTOPUS/archive/refs/heads/publicado.tar.gz | tar xz
-cd OCTOPUS-publicado && sudo bash instalar_servidor.sh
-```
-
-**3. Al terminar, la pantalla te dice la dirección del panel y la contraseña** (y, si hay escritorio, se abre sola en
-el navegador). Ábrela desde cualquier ordenador o móvil de tu red.
-
-En Linux instala Docker si no está; en Windows y Mac va sin WSL2, sin Docker y sin Homebrew. El sistema pide la
-contraseña de administrador una vez y lo demás lo hace solo. Más detalles: [PRODUCCION.md](PRODUCCION.md).
-¿Tienes un **NAS Synology o QNAP, Unraid, Portainer o Proxmox**? Se instala pegando un archivo, sin compilar
-nada: ver [INSTALAR_EN_NAS.md](INSTALAR_EN_NAS.md).
-
-Después, en el panel: **Equipos → Añadir equipo**.
-
-- **Linux y Mac**: "Desde aquí" — se pone la IP, el usuario y la contraseña del equipo y el servidor
-  entra y lo instala todo (la contraseña no se guarda).
-- **Windows**: se descarga un instalador y se ejecuta con doble clic en el equipo.
 
 ## Carpetas del proyecto
 
