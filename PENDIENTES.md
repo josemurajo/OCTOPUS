@@ -1,7 +1,7 @@
 # OCTOPUS Zero-Touch v2 - PENDIENTES
 
 Lista de cosas por hacer. `[ ]` = pendiente, `[x]` = hecho.
-Actualizado: 12/12/2026 (3.1.2 publicada; repaso: marcado todo lo que ya estaba hecho)
+Actualizado: 17/12/2026 (3.1.3 publicada; buzón de soporte comprobado; web al día)
 
 ## ✅ PARA SALIR A PRODUCCIÓN (22/10/2026) — el programa está listo; solo faltan cosas tuyas
 
