@@ -3,6 +3,12 @@
 Cada versión publicada va firmada por José Murillo Rajo. Los servidores se actualizan solos (o desde el panel) y solo
 instalan versiones con esa firma. Lo más nuevo, arriba.
 
+## Próxima versión (en el taller)
+
+- **Al terminar de instalar el servidor, se ve claro dónde entrar**: una línea destacada «Abre en el navegador de
+  cualquier ordenador o móvil de tu red: https://…». En Mac el navegador se abre ya con el panel (antes, después de la
+  pregunta de buscar equipos), igual que en Windows; y en Linux también, si el equipo tiene escritorio.
+
 ## 3.1.3 - 2026-12-13 (máquinas en la nube, levantar en otra nube, buscar al momento, avisos nuevos)
 
 - **Buscar y explorar al momento**: cada copia guarda una vez su lista de archivos (índice comprimido; una copia no

@@ -309,6 +309,8 @@ if (Test-Path $credOrig) { Write-Host "  Contrasena:   en $credOrig (un solo uso
 Write-Host "  Copias en:    $Boveda"
 Write-Host "  Gestion:      $R\octopus.ps1 (estado, registros, parar, arrancar, mantenimiento...)"
 Write-Host "  Arranca solo al encender el equipo, aunque nadie inicie sesion."
+Write-Host ""
+Write-Host "  >> Abre en el navegador de cualquier ordenador o movil de tu red:  https://$($IP):$pPanel" -ForegroundColor Cyan
 Marca "---- instalacion terminada correctamente ----"
 if (-not $SinPreguntas) {
     if (Test-Path $credOrig) { Start-Process notepad.exe $credOrig -ErrorAction SilentlyContinue }

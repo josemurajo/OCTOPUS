@@ -233,7 +233,13 @@ echo "  Usuario:      admin"
 echo "  Copias en:    $BOVEDA"
 echo "  Gestion:      sudo bash $R/octopus.sh (estado, logs, parar, arrancar, mantenimiento...)"
 echo "  Arranca solo al encender el Mac, aunque nadie inicie sesion."
+echo
+printf '\033[1;36m  >> Abre en el navegador de cualquier ordenador o movil de tu red:  https://%s:%s\033[0m\n' "$IP" "$PUERTO"
 marca "---- instalacion terminada correctamente ----"
+# como en Windows: se abre ya el panel en el navegador (la contraseña de un solo uso está justo encima)
+if [ $SIN_PREGUNTAS = 0 ] && [ -n "${SUDO_USER:-}" ]; then
+    launchctl asuser "$(id -u "$SUDO_USER")" sudo -u "$SUDO_USER" open "https://$IP:$PUERTO" 2>/dev/null || true
+fi
 if [ $SIN_PREGUNTAS = 0 ] && [ -t 0 ] && [ -t 1 ]; then
     echo
     read -r -p "¿Busco ahora los equipos de la red para protegerlos? [S/n] " RESP || RESP=n
@@ -241,8 +247,5 @@ if [ $SIN_PREGUNTAS = 0 ] && [ -t 0 ] && [ -t 1 ]; then
         [sS]*|"") bash "$R/octopus.sh" buscar-equipos ;;
         *) echo "Cuando quieras: botón «Buscar los equipos de la red» en el panel, o sudo bash $R/octopus.sh buscar-equipos" ;;
     esac
-fi
-if [ $SIN_PREGUNTAS = 0 ] && [ -n "${SUDO_USER:-}" ]; then
-    launchctl asuser "$(id -u "$SUDO_USER")" sudo -u "$SUDO_USER" open "https://$IP:$PUERTO" 2>/dev/null || true
 fi
 exit 0

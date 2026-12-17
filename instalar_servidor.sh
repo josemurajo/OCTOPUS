@@ -189,6 +189,18 @@ echo "  Usuario:      admin"
 echo "  Puertos:      $PUERTO (panel) y $(leer ALMACEN_PUERTO) (almacen), TCP. Para equipos fuera de la oficina,"
 echo "                abrelos en el router, pon el nombre publico en OCTOPUS_PUBLIC_HOST (install/.env) y vuelve a ejecutar esto"
 echo "  Gestion:      sudo bash $RAIZ/octopus.sh ayuda"
+echo
+echo -e "\033[1;36m  >> Abre en el navegador de cualquier ordenador o movil de tu red:  https://$IP:$PUERTO\033[0m"
+
+# como en Windows y Mac: si este equipo tiene escritorio, se abre ya el panel en el navegador de quien instala
+SIN_PREG=0; { [ "${OCTOPUS_SIN_PREGUNTAS:-0}" = 1 ] || printf '%s\n' "$@" | grep -qx -- "--sin-preguntas"; } && SIN_PREG=1
+if [ $SIN_PREG = 0 ] && [ -n "${SUDO_USER:-}" ] && command -v xdg-open >/dev/null 2>&1; then
+    U_ID="$(id -u "$SUDO_USER" 2>/dev/null)"
+    if [ -n "$U_ID" ] && { [ -S "/run/user/$U_ID/wayland-0" ] || ls /tmp/.X11-unix/X* >/dev/null 2>&1; }; then
+        sudo -u "$SUDO_USER" env DISPLAY="${DISPLAY:-:0}" XDG_RUNTIME_DIR="/run/user/$U_ID" \
+            WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}" timeout 10 xdg-open "https://$IP:$PUERTO" >/dev/null 2>&1 &
+    fi
+fi
 
 # Seguir sin parar: buscar ya los equipos de la red y protegerlos (solo si hay alguien delante)
 if [ -t 0 ] && [ -t 1 ] && [ "${OCTOPUS_SIN_PREGUNTAS:-0}" != 1 ] && ! printf '%s\n' "$@" | grep -qx -- "--sin-preguntas"; then
