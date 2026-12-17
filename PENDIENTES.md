@@ -1,4 +1,4 @@
-# OCTOPUS Zero-Touch v2 - PENDIENTES
+# OCTOPUS Zero-Touch - PENDIENTES
 
 Lista de cosas por hacer. `[ ]` = pendiente, `[x]` = hecho.
 Actualizado: 17/12/2026 (3.1.3 publicada; buzón de soporte comprobado; web al día)
@@ -40,12 +40,10 @@ la máquina entera cada semana.
 **Qué viene «en pruebas»** (está hecho, pero viene apagado hasta probarlo en algo real; se puede encender en Ajustes
 → Funciones, modo experto):
 
-| Función | Para quitarle el «en pruebas» necesito |
-|---|---|
-| Copias de máquinas virtuales | un Hyper-V, Proxmox o VirtualBox de verdad (tus VM de vagrant valen para VirtualBox) |
-| Copia de Microsoft 365 / Google | una cuenta gratis del Microsoft 365 Developer Program y una cuenta de Google |
-| Active Directory/LDAP, OIDC, RADIUS | el servidor de usuarios de una empresa de verdad (o uno de prueba) |
-| USB de rescate, imagen de disco, arranque por red, despliegue | un PC físico viejo |
+- **Copias de máquinas virtuales**: necesito un Hyper-V, Proxmox o VirtualBox de verdad (tus VM de vagrant valen para VirtualBox)
+- **Copia de Microsoft 365 / Google**: necesito una cuenta gratis del Microsoft 365 Developer Program y una cuenta de Google
+- **Active Directory/LDAP, OIDC, RADIUS**: necesito el servidor de usuarios de una empresa de verdad (o uno de prueba)
+- **USB de rescate, imagen de disco, arranque por red, despliegue**: necesito un PC físico viejo
 
 Lo demás (copias de equipos y de bases de datos, avisos, recuperación, doble autenticación, multiempresa, paquetes
 para NAS…) viene listo y probado.
@@ -74,7 +72,7 @@ claves y optimización con medidas reales (8.8).
       administradores y cierra sesiones). Secreto cifrado; códigos de emergencia solo como huella.
 - [x] Probado: 35/35 en local y en la batería del laboratorio (111/0, 14/10 00:46).
 
-### (lo que se pedía, para referencia)
+### Lo que se pedía de la 2FA (para referencia)
 
 Motivo: quien entre en el panel con la contraseña puede descargar el kit de recuperación, y con el kit
 puede leer todas las copias de seguridad. Una contraseña sola no basta.
@@ -115,7 +113,7 @@ No se hace hasta que José lo diga (al revisar el panel cada dos por tres sería
 - [ ] Temperaturas en Windows: muchos PC no las dan sin un programa del fabricante (se muestra «no la da a conocer»).
       En Mac, macOS no las deja leer sin herramientas extra.
 
-### (lo que se pedía, para referencia)
+### Lo que se pedía de la monitorización (para referencia)
 
 Idea: poder ver el estado de un equipo desde el panel, pero solo en los equipos donde se active.
 Si no se instala, ese equipo no se monitoriza.
@@ -620,12 +618,10 @@ consola). La idea original (ya hecha el 13/10, ver arriba):
 gasta recursos (pensado para servidores pequeños). Esfuerzo estimado: **grande (varias semanas)**, por fases.
 
 Viabilidad:
-| Qué | ¿Viable? |
-|---|---|
-| Recuperar un equipo entero que no arranca (Linux/Windows) | Sí |
-| Desplegar el mismo sistema en muchos equipos | Sí en Windows y Linux; **no en Mac** |
-| Detectar equipos sin sistema | Solo si arrancan por red (PXE) |
-| Hacerlo solo con el agente, sin arranque de rescate | No (un sistema no puede sobrescribirse mientras funciona) |
+- Recuperar un equipo entero que no arranca (Linux/Windows): **Sí**
+- Desplegar el mismo sistema en muchos equipos: **Sí en Windows y Linux; **no en Mac****
+- Detectar equipos sin sistema: **Solo si arrancan por red (PXE)**
+- Hacerlo solo con el agente, sin arranque de rescate: **No (un sistema no puede sobrescribirse mientras funciona)**
 
 Problemas a resolver:
 - La copia completa actual guarda **archivos**, no el disco tal cual: hace falta un tipo de copia nuevo,

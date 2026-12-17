@@ -1,4 +1,4 @@
-# Laboratorio Vagrant - OCTOPUS Zero-Touch v2
+# Laboratorio de pruebas con máquinas virtuales (Vagrant)
 
 Esta carpeta (`maquinas`) va siempre junto a la carpeta `proyecto`. El servidor del laboratorio
 se instala desde `proyecto` en un Ubuntu 24.04 vacío, igual que se instalaría en producción.
@@ -21,15 +21,13 @@ Las máquinas se llaman `ZT2-*` y usan las mismas IPs que el laboratorio de la v
 
 ## Máquinas
 
-| VM | IP | SO | RAM | Función |
-|---|---|---|---|---|
-| cerebro | 192.168.10.10 / 192.168.20.10 | Ubuntu 24.04 | 3 GB | servidor OCTOPUS en un contenedor: panel (8080) y almacén (8000) |
-| cliente1 | 192.168.10.20 | Ubuntu 20.04 | 1 GB | cliente protegido |
-| cliente2 | 192.168.20.20 | Rocky Linux 9 | 1 GB | cliente en la red segura |
-| rocky9 | 192.168.10.50 | Rocky Linux 9 | 1 GB | opcional |
-| debian12 | 192.168.10.60 | Debian 12 | 1 GB | opcional |
-| win2022 | 192.168.10.40 | Windows Server 2022 | 4 GB | opcional (agente Windows) |
-| router | 192.168.10.254 / 192.168.20.254 | Ubuntu 20.04 | 512 MB | opcional |
+- **cerebro** — servidor OCTOPUS en un contenedor: panel (8080) y almacén (8000) (Ubuntu 24.04, 3 GB de memoria, IP 192.168.10.10 / 192.168.20.10)
+- **cliente1** — cliente protegido (Ubuntu 20.04, 1 GB de memoria, IP 192.168.10.20)
+- **cliente2** — cliente en la red segura (Rocky Linux 9, 1 GB de memoria, IP 192.168.20.20)
+- **rocky9** — opcional (Rocky Linux 9, 1 GB de memoria, IP 192.168.10.50)
+- **debian12** — opcional (Debian 12, 1 GB de memoria, IP 192.168.10.60)
+- **win2022** — opcional (agente Windows) (Windows Server 2022, 4 GB de memoria, IP 192.168.10.40)
+- **router** — opcional (Ubuntu 20.04, 512 MB de memoria, IP 192.168.10.254 / 192.168.20.254)
 
 ## Qué hace `ejecutar_todo.ps1`
 
@@ -94,7 +92,7 @@ descomprimas** fuera de una máquina virtual de análisis.
 
 - Demo en directo: abre el panel y haz doble clic en `DEMO_ATAQUE.bat`.
 
-## Otros
+## Trucos útiles
 
 - Entrar a una VM: `vagrant ssh cerebro`
 - Copiar cambios del proyecto al cerebro: `.\copiar_proyecto.ps1`; reinstalar: `.\desplegar_zerotouch.ps1 -Reinstalar`

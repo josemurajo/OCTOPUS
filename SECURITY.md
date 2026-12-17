@@ -17,12 +17,10 @@ Cuéntanos, si puedes:
 
 ## Qué haremos
 
-| Cuándo | Qué |
-|---|---|
-| 3 días laborables | Te confirmamos que lo hemos recibido |
-| 10 días | Te decimos si lo confirmamos y cómo de grave es |
-| Lo antes posible | Arreglo firmado, publicado como versión nueva (los servidores se actualizan solos) |
-| Con el arreglo | Aviso de seguridad público explicando el fallo, a quién afecta y qué hacer; te citamos si quieres |
+- **3 días laborables**: Te confirmamos que lo hemos recibido
+- **10 días**: Te decimos si lo confirmamos y cómo de grave es
+- **Lo antes posible**: Arreglo firmado, publicado como versión nueva (los servidores se actualizan solos)
+- **Con el arreglo**: Aviso de seguridad público explicando el fallo, a quién afecta y qué hacer; te citamos si quieres
 
 Si el fallo **ya se está aprovechando**, es lo primero: se publica el arreglo, o al menos cómo protegerse, en cuanto
 sea posible.

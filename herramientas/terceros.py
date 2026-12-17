@@ -132,14 +132,13 @@ def main(argv):
            "OCTOPUS Zero-Touch (AGPL-3.0-or-later) usa estos componentes de otros proyectos, cada uno con su licencia.",
            "Todas permiten usarlos junto a la AGPL-3.0. Los textos completos de cada licencia vienen con cada componente",
            "(carpeta del paquete instalado, o la web del proyecto). Esta lista la genera `python herramientas/terceros.py`.", "",
-           "## Programas que se descargan al instalar", "", "| Componente | Licencia | Web | Para qué |", "|---|---|---|---|"]
-    out += [f"| {a} | {b} | {c} | {d} |" for a, b, c, d in EXTERNOS]
-    out += ["", "## Bibliotecas de Python (`requirements.txt` y lo que necesitan)", "",
-            "| Componente | Versión revisada | Licencia | Web |", "|---|---|---|---|"]
-    out += [f"| {a} | {b} | {c} | {d} |" for a, b, c, d in filas]
+           "## Programas que se descargan al instalar", ""]
+    out += [f"- **{a}** — {d}. Licencia {b} · {c}" for a, b, c, d in EXTERNOS]
+    out += ["", "## Bibliotecas de Python (`requirements.txt` y lo que necesitan)", ""]
+    out += [f"- **{a}** {b} — licencia {c} · {d}" for a, b, c, d in filas]
     for n, (lic, url, para) in OTRO_SISTEMA.items():
         if n not in vistas:
-            out.append(f"| {n} | (solo {para.split(' en ')[-1]}) | {lic} | {url} |")
+            out.append(f"- **{n}** (solo {para.split(' en ')[-1]}) — licencia {lic} · {url}")
     if malas:
         out += ["", "## Pendiente de revisar", ""] + [f"- {m}" for m in malas]
     (RAIZ / "TERCEROS.md").write_text("\n".join(out) + "\n", encoding="utf-8")
