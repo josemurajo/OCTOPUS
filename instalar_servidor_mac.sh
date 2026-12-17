@@ -248,4 +248,6 @@ if [ $SIN_PREGUNTAS = 0 ] && [ -t 0 ] && [ -t 1 ]; then
         *) echo "Cuando quieras: botón «Buscar los equipos de la red» en el panel, o sudo bash $R/octopus.sh buscar-equipos" ;;
     esac
 fi
+echo
+printf '\033[1;36m  >> Panel: https://%s:%s   (usuario admin)\033[0m\n' "$IP" "$PUERTO"
 exit 0

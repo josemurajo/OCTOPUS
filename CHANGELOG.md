@@ -8,6 +8,9 @@ instalan versiones con esa firma. Lo más nuevo, arriba.
 - **Al terminar de instalar el servidor, se ve claro dónde entrar**: una línea destacada «Abre en el navegador de
   cualquier ordenador o móvil de tu red: https://…». En Mac el navegador se abre ya con el panel (antes, después de la
   pregunta de buscar equipos), igual que en Windows; y en Linux también, si el equipo tiene escritorio.
+- **Servidores sin escritorio** (Linux, Windows Server Core, un Mac por SSH): la contraseña de un solo uso sale ya en la
+  propia pantalla de la instalación en los tres sistemas (antes, en Windows y Linux, solo decía en qué archivo estaba), y
+  al final se repite la dirección del panel para que no se pierda tras buscar equipos.
 
 ## 3.1.3 - 2026-12-13 (máquinas en la nube, levantar en otra nube, buscar al momento, avisos nuevos)
 

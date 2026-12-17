@@ -185,7 +185,10 @@ echo
 echo -e "\033[1;32m=== OCTOPUS instalado ===\033[0m"
 echo "  Panel:        https://$IP:$PUERTO   (el navegador avisara del certificado propio la primera vez)"
 echo "  Usuario:      admin"
-[ -f "$CRED" ] && echo "  Contrasena:   en $CRED (un solo uso; borralo despues de entrar)"
+if [ -f "$CRED" ]; then   # se ve aqui mismo: el servidor puede no tener escritorio
+    echo "  Contrasena:   $(grep -i 'contrasena' "$CRED" | head -1 | cut -d: -f2- | xargs)   (un solo uso: el panel te pedira cambiarla)"
+    echo "                (tambien en $CRED; borralo despues de entrar)"
+fi
 echo "  Puertos:      $PUERTO (panel) y $(leer ALMACEN_PUERTO) (almacen), TCP. Para equipos fuera de la oficina,"
 echo "                abrelos en el router, pon el nombre publico en OCTOPUS_PUBLIC_HOST (install/.env) y vuelve a ejecutar esto"
 echo "  Gestion:      sudo bash $RAIZ/octopus.sh ayuda"
@@ -211,3 +214,5 @@ if [ -t 0 ] && [ -t 1 ] && [ "${OCTOPUS_SIN_PREGUNTAS:-0}" != 1 ] && ! printf '%
         *) echo "Cuando quieras: botón «Buscar los equipos de la red» en el panel, o sudo bash $RAIZ/octopus.sh buscar-equipos" ;;
     esac
 fi
+echo
+echo -e "\033[1;36m  >> Panel: https://$IP:$PUERTO   (usuario admin)\033[0m"

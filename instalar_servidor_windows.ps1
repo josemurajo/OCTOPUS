@@ -305,7 +305,11 @@ Write-Host ""
 Write-Host "=== OCTOPUS instalado ===" -ForegroundColor Green
 Write-Host "  Panel:        https://$($IP):$pPanel   (el navegador avisara del certificado propio la primera vez)"
 Write-Host "  Usuario:      admin"
-if (Test-Path $credOrig) { Write-Host "  Contrasena:   en $credOrig (un solo uso; borralo despues de entrar)" }
+if (Test-Path $credOrig) {   # se ve aqui mismo: el servidor puede no tener escritorio (Server Core, por SSH)
+    $clave = (Select-String -Path $credOrig -Pattern 'contrasena' | Select-Object -First 1).Line -replace '^[^:]*:\s*', ''
+    if ($clave) { Write-Host "  Contrasena:   $clave   (un solo uso: el panel te pedira cambiarla)" }
+    Write-Host "                (tambien en $credOrig; borralo despues de entrar)"
+}
 Write-Host "  Copias en:    $Boveda"
 Write-Host "  Gestion:      $R\octopus.ps1 (estado, registros, parar, arrancar, mantenimiento...)"
 Write-Host "  Arranca solo al encender el equipo, aunque nadie inicie sesion."
@@ -323,6 +327,8 @@ if (-not $SinPreguntas) {
         Write-Host "Cuando quieras: boton 'Buscar los equipos de la red' en el panel, o $R\octopus.ps1 buscar-equipos"
     }
 }
+Write-Host ""
+Write-Host "  >> Panel: https://$($IP):$pPanel   (usuario admin)" -ForegroundColor Cyan
 if ($Registro) { Stop-Transcript | Out-Null }
 Pausa
 exit 0
