@@ -3,7 +3,7 @@
 Cada versión publicada va firmada por José Murillo Rajo. Los servidores se actualizan solos (o desde el panel) y solo
 instalan versiones con esa firma. Lo más nuevo, arriba.
 
-## Próxima versión (en el taller)
+## 3.1.4 - 2026-12-18 (instalación más clara, guías para leer en el móvil, modo discreto con AMD en Linux)
 
 - **Modo discreto con gráfica AMD en Linux**: la copia ya nota que estás jugando también con una AMD en Linux (lee el
   uso de la gráfica que deja el propio sistema, sin instalar nada) y se pone en «no molestar». Antes, en Linux solo
@@ -14,6 +14,11 @@ instalan versiones con esa firma. Lo más nuevo, arriba.
 - **Servidores sin escritorio** (Linux, Windows Server Core, un Mac por SSH): la contraseña de un solo uso sale ya en la
   propia pantalla de la instalación en los tres sistemas (antes, en Windows y Linux, solo decía en qué archivo estaba), y
   al final se repite la dirección del panel para que no se pierda tras buscar equipos.
+- **Descargar e instalar, para cualquiera**: enlace de descarga (siempre la última versión firmada) y los pasos para
+  Windows, Mac y Linux, al principio del README y con botón en la web. El README empieza con un índice que lleva a
+  cada parte, y lo que hace OCTOPUS va en 5 grupos.
+- **Guías que se leen bien en el móvil**: las tablas (README, mapa del código, seguridad, programas de terceros,
+  laboratorio, pendientes) son ahora listas; fuera títulos repetidos y restos de «v2»; todos los enlaces comprobados.
 
 ## 3.1.3 - 2026-12-13 (máquinas en la nube, levantar en otra nube, buscar al momento, avisos nuevos)
 
