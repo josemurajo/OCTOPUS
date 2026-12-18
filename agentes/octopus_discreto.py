@@ -18,7 +18,7 @@ pausando y reanudando el programa de copias (restic) muy rápido: no se pierde n
 Funciona con lo que trae cada sistema, sin instalar nada:
   Windows  GetSystemTimes/GetProcessTimes (procesador), contador «GPU Engine 3D» (gráfica), GetSystemPowerStatus
            (batería), SetPriorityClass y NtSuspendProcess/NtResumeProcess (prioridad y pausas).
-  Linux    /proc/stat y /proc/<pid>/stat, nvidia-smi si hay gráfica NVIDIA, /sys/class/power_supply, nice/ionice
+  Linux    /proc/stat y /proc/<pid>/stat, gráfica NVIDIA (nvidia-smi) y AMD (gpu_busy_percent), /sys/class/power_supply, nice/ionice
            y SIGSTOP/SIGCONT.
   macOS    ps (procesador), pmset (batería), renice y SIGSTOP/SIGCONT.
 
@@ -207,12 +207,35 @@ def medir_grafica() -> float | None:
             except ValueError:
                 pass
         return min(100.0, sum(valores)) if valores else 0.0
-    if SYSTEM == "linux" and _hay("nvidia-smi"):
-        r = subprocess.run(["nvidia-smi", "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"],
-                           capture_output=True, text=True, timeout=10)
-        nums = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", r.stdout)]
-        return max(nums) if nums else None
+    if SYSTEM == "linux":
+        nums = []
+        if _hay("nvidia-smi"):
+            r = subprocess.run(["nvidia-smi", "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"],
+                               capture_output=True, text=True, timeout=10)
+            nums += [float(x) for x in re.findall(r"\d+(?:\.\d+)?", r.stdout)]
+        nums += _graficas_sysfs()
+        return min(100.0, max(nums)) if nums else None
     return None
+
+
+DRM = "/sys/class/drm"   # dónde deja Linux las tarjetas gráficas
+
+
+def _graficas_sysfs() -> list[float]:
+    """Uso de las gráficas AMD en Linux: el propio sistema lo deja en gpu_busy_percent (sin instalar nada).
+    Vale también para portátiles con dos gráficas (se toma la que más trabaja)."""
+    usos = []
+    try:
+        tarjetas = sorted(n for n in os.listdir(DRM) if re.fullmatch(r"card\d+", n))
+    except OSError:
+        return usos
+    for t in tarjetas:
+        v = _leer(f"{DRM}/{t}/device/gpu_busy_percent")
+        try:
+            usos.append(float(v))
+        except ValueError:
+            pass
+    return usos
 
 
 def medir_bateria() -> tuple[bool, int | None]:

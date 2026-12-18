@@ -5,6 +5,9 @@ instalan versiones con esa firma. Lo más nuevo, arriba.
 
 ## Próxima versión (en el taller)
 
+- **Modo discreto con gráfica AMD en Linux**: la copia ya nota que estás jugando también con una AMD en Linux (lee el
+  uso de la gráfica que deja el propio sistema, sin instalar nada) y se pone en «no molestar». Antes, en Linux solo
+  con NVIDIA; en Windows ya valía cualquier gráfica.
 - **Al terminar de instalar el servidor, se ve claro dónde entrar**: una línea destacada «Abre en el navegador de
   cualquier ordenador o móvil de tu red: https://…». En Mac el navegador se abre ya con el panel (antes, después de la
   pregunta de buscar equipos), igual que en Windows; y en Linux también, si el equipo tiene escritorio.

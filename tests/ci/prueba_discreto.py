@@ -45,6 +45,26 @@ try:
 except Exception as exc:
     chk(False, "gráfica: no debe romper nada", exc)
 
+# 2b. gráfica AMD en Linux (gpu_busy_percent): se simula la carpeta del sistema con dos tarjetas
+import tempfile  # noqa: E402
+import os  # noqa: E402
+
+falsa = Path(tempfile.mkdtemp())
+for tarjeta, uso in (("card0", "12"), ("card1", "63")):
+    (falsa / tarjeta / "device").mkdir(parents=True)
+    (falsa / tarjeta / "device" / "gpu_busy_percent").write_text(uso + "\n")
+(falsa / "card1-HDMI-A-1").mkdir()   # las salidas de pantalla no son tarjetas
+(falsa / "renderD128").mkdir()
+viejo = (d.SYSTEM, d.DRM, d._hay)
+d.SYSTEM, d.DRM, d._hay = "linux", str(falsa), (lambda prog: False)
+g = d.medir_grafica()
+chk(g == 63, "gráfica AMD en Linux: se lee (y con dos, la que más trabaja)", g)
+chk(d.decidir(10, g, True, None)[0] == "no_molestar", "jugando con una AMD en Linux: no molestar")
+(falsa / "card1" / "device" / "gpu_busy_percent").unlink()
+(falsa / "card0" / "device" / "gpu_busy_percent").unlink()
+chk(d.medir_grafica() is None, "sin datos de la gráfica (Intel, o sin gráfica): no se inventa nada")
+d.SYSTEM, d.DRM, d._hay = viejo
+
 # 3. prioridad y pausas sobre un proceso de verdad
 hijo = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
 d.poner_prioridad(hijo, True)
