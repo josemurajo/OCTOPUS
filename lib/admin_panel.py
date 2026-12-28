@@ -4419,6 +4419,43 @@ def equipo_imagen(system_id):
                            trabajos=agentes.trabajos_de(row['id'], 5))
 
 
+@app.route('/equipos/<int:system_id>/reinstalar')
+@login_required
+def equipo_reinstalar(system_id):
+    """Reinstalar o cambiar de sistema a distancia, paso 0: ¿está listo el equipo? (agentes/octopus_reinstalar.py).
+    Solo se mira: ni el agente ni el servidor cambian nada todavía."""
+    row = _get_system(system_id)
+    if not row:
+        return redirect(url_for('equipos'))
+    ok, motivo = _fun.para_equipo('reinstalar_sistema', row['os_family'] or '')
+    if not ok:
+        flash(motivo, 'error')
+        return redirect(url_for('equipo', system_id=system_id))
+    est = agentes.estado_equipo(row)
+    info, error = {}, ''
+    if est.get('online'):
+        try:
+            import ordenes as _ord
+            info = _ord.pedir(row['hostname'], 'GET', '/reinstalar', None, 150)
+            if info.get('status') != 'success':
+                error = info.get('message') or 'El equipo no ha contestado a tiempo.'
+        except Exception as exc:
+            error = str(exc)
+    else:
+        error = 'El equipo no está conectado: enciéndelo para comprobarlo.'
+    # lo que mira el servidor: sin una copia reciente no se borra nunca nada
+    ultima = est.get('ultima')
+    horas = (datetime.now(timezone.utc) - ultima).total_seconds() / 3600 if ultima else None
+    copia = {'estado': 'ok' if horas is not None and horas <= 48 else 'falta',
+             'titulo': 'Copia reciente en OCTOPUS',
+             'texto': (f'La última es de hace {int(horas)} h.' if horas is not None and horas <= 48 else
+                       ('La última copia es antigua: hay que hacer una antes de reinstalar.' if horas is not None
+                        else 'Este equipo aún no tiene ninguna copia: hay que hacer una antes de reinstalar.'))}
+    puntos = [copia] + list(info.get('puntos') or [])
+    listo = bool(info.get('listo')) and copia['estado'] == 'ok'
+    return render_template('reinstalar.html', s=row, info=info, puntos=puntos, listo=listo, error=error)
+
+
 def _funciones_vista():
     """Las funciones por grupos, con su estado, para la pantalla (en modo básico no salen las de experto)."""
     experto = modo_experto()

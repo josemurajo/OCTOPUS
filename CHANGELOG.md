@@ -3,6 +3,16 @@
 Cada versión publicada va firmada por José Murillo Rajo. Los servidores se actualizan solos (o desde el panel) y solo
 instalan versiones con esa firma. Lo más nuevo, arriba.
 
+## 3.1.6 - en preparación
+
+- **Modo oscuro**: botón 🌙 arriba a la derecha en todas las pantallas (también en la de entrar). Se recuerda en
+  cada navegador, y la primera vez sigue lo que tenga elegido el ordenador o el móvil.
+- **Reinstalar o cambiar de sistema, primer paso** (en pruebas, modo experto): en la ficha de cada equipo,
+  «Reinstalar o cambiar de sistema» comprueba si está listo (copia reciente, espacio, cargador, arranque moderno,
+  Secure Boot, chip TPM, cifrado, licencia de Windows en la BIOS…) y dice qué se le podría poner: Windows 11 o 10,
+  Linux, o reinstalar macOS en un Mac. De momento solo comprueba: no borra ni cambia nada. Lo siguiente, por partes
+  y probado antes en un equipo de pruebas, es la reinstalación de verdad (ver PENDIENTES.md).
+
 ## 3.1.5 - 2026-12-28 (arreglos de la primera prueba en un portátil de verdad)
 
 Probado con el servidor en un PC con Windows 11 y un portátil viejo (2 núcleos, 4 GB) en la misma red.

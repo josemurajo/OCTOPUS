@@ -109,6 +109,7 @@ def paquete(nombre: str, so: str, rutas: list[str], token: str) -> bytes:
         z.writestr("octopus_vms.py", (BASE_DIR / "agentes" / "octopus_vms.py").read_bytes())
         z.writestr("octopus_bd.py", (BASE_DIR / "agentes" / "octopus_bd.py").read_bytes())
         z.writestr("octopus_discreto.py", (BASE_DIR / "agentes" / "octopus_discreto.py").read_bytes())
+        z.writestr("octopus_reinstalar.py", (BASE_DIR / "agentes" / "octopus_reinstalar.py").read_bytes())
         if so == "windows":
             z.writestr("octopus_bandeja.ps1", (BASE_DIR / "agentes" / "octopus_bandeja.ps1").read_bytes())
             z.writestr("octopus_imagen.py", (BASE_DIR / "agentes" / "octopus_imagen.py").read_bytes())

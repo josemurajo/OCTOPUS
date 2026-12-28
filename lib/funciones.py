@@ -248,6 +248,11 @@ FUNCIONES: list[dict] = [
                 "programas y ajustes), hecha con la herramienta que trae Windows, en un disco USB o una carpeta de red. "
                 "Se recupera con un USB de instalación de Windows, sin OCTOPUS. Solo Windows.",
      "no_mac": True, "solo_windows": True},
+    {"clave": "reinstalar_sistema", "grupo": "equipos", "nivel": "experto", "defecto": False, "en_pruebas": True,
+     "nombre": "Reinstalar o cambiar de sistema (a distancia)",
+     "explica": "Poner de nuevo el sistema de un equipo (o cambiarlo: Windows ↔ Linux) sin ir a él y que vuelvan "
+                "solos sus archivos de la última copia. De momento solo el primer paso: comprobar si el equipo está "
+                "listo y qué se le podría poner. No borra ni cambia nada."},
     {"clave": "arranque_red", "grupo": "equipos", "nivel": "experto", "defecto": False, "en_pruebas": True,
      "nombre": "Arranque por red (PXE)",
      "explica": "Los equipos arrancan desde el servidor pulsando F12, sin pendrive, y aparecen en el panel para "

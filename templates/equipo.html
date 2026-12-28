@@ -236,9 +236,10 @@
       <strong>Levantar el equipo entero</strong>
       <p class="hint">Para cuando el equipo ya no arranca o hay que montarlo en un disco nuevo.</p>
       <div style="display:flex; gap:10px; flex-wrap:wrap">
-      {% for clave, texto in [('usb_rescate', 'Crear USB de rescate'), ('imagen_disco', 'Copia «imagen de disco»'), ('arranque_red', 'Arrancar por red (PXE)')] %}
+      {% for clave, texto in [('usb_rescate', 'Crear USB de rescate'), ('imagen_disco', 'Copia «imagen de disco»'), ('arranque_red', 'Arrancar por red (PXE)'), ('reinstalar_sistema', 'Reinstalar o cambiar de sistema')] %}
         {% set ok, motivo = para_equipo(clave, s.os_family) %}
-        {% if ok %}<a class="btn" href="{{ url_for('levantar', system_id=s.id, que=clave) }}">{{ texto }}</a>
+        {% if ok and clave == 'reinstalar_sistema' %}<a class="btn" href="{{ url_for('equipo_reinstalar', system_id=s.id) }}">{{ texto }}</a>
+        {% elif ok %}<a class="btn" href="{{ url_for('levantar', system_id=s.id, que=clave) }}">{{ texto }}</a>
         {% else %}<span title="{{ motivo }}"><button class="btn" type="button" disabled>{{ texto }}</button></span>{% endif %}
       {% endfor %}
       </div>

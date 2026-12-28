@@ -1880,6 +1880,12 @@ def despachar(cfg: dict, metodo: str, ruta: str, datos: dict | None = None) -> d
                 return {"status": "error", "message": "Falta octopus_bd.py junto al agente (reinstala el agente)"}
             ctx = _ctx_bd(cfg)
             return {"status": "success", "motores": mod.detectar(ctx["cred"]), "copias": mod.copias(ctx)}
+        if ruta == "/reinstalar":   # «¿está listo para reinstalar o cambiar de sistema?»: solo mira, no cambia nada
+            try:
+                import octopus_reinstalar
+            except ImportError:
+                return {"status": "error", "message": "Falta octopus_reinstalar.py junto al agente (reinstala el agente)"}
+            return octopus_reinstalar.comprobar()
         if ruta == "/imagen":
             mod = _imagen_mod()
             if mod is None:

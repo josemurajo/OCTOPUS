@@ -58,6 +58,34 @@ claves y optimización con medidas reales (8.8).
 
 ---
 
+## EN MARCHA (28/12/2026) — Reinstalar o cambiar de sistema a distancia
+
+Basado en dos investigaciones (28/12/2026). Idea: con el sistema viejo todavía funcionando, el agente deja en el
+disco un rescate FIRMADO (WinPE de Microsoft o el shim+GRUB de cada distribución) y el sistema nuevo, programa un
+arranque «solo una vez» (`bcdedit /set {fwbootmgr} bootsequence`, `efibootmgr --bootnext`) y reinicia. Si el rescate
+no llega a arrancar, el equipo vuelve solo al sistema viejo. Al final: agente solo con token de un solo uso y se
+traen los archivos de la última copia (rutas traducidas C:\Users ↔ /home ↔ /Users). Sin tocar el router ni la BIOS,
+con Secure Boot encendido, y vale por Wi-Fi porque todo se descarga ANTES de reiniciar.
+
+- [x] **Paso 0 (3.1.6): «¿está listo?»** — `agentes/octopus_reinstalar.py` + pantalla en la ficha del equipo
+  (función `reinstalar_sistema`, en pruebas). Solo mira: UEFI, Secure Boot, TPM, cifrado, espacio, memoria,
+  cargador, clave de Windows en la BIOS (solo sí/no), cable, partición EFI, y que haya copia reciente.
+- [ ] Paso 1: seguridad de la orden — firmada por el servidor, doble autenticación, código de confirmación en el
+  propio equipo y cuenta atrás cancelable; guardar antes la clave de recuperación de BitLocker / FileVault / LUKS.
+- [ ] Paso 2: Windows → Windows. Primero «actualizar en el sitio» (`setup.exe /auto upgrade`, se puede volver
+  atrás 10 días); después la limpia con WinPE (partición de preparación de 8-12 GB, DISM, bcdboot, unattend.xml).
+  Ojo: con clave OEM en la BIOS no se ejecuta SetupComplete.cmd → instalar el agente desde unattend.xml (specialize).
+  El servidor descarga WinPE/ADK e ISO de Microsoft (no se pueden redistribuir).
+- [ ] Paso 3: Windows ↔ Linux y Linux → Linux (shim+GRUB firmados de la distribución, autoinstall / preseed /
+  kickstart con el token en late-commands; arranque dual encogiendo NTFS). PC «Secured-core»: hay que activar en la
+  BIOS la CA de terceros de Microsoft. ext4 no se encoge en marcha.
+- [ ] Paso 4: macOS → macOS (`startosinstall --eraseinstall`; en chip de Apple pide la contraseña del propietario;
+  al final alguien hace la configuración inicial). Mac → Windows/Linux y ChromeOS Flex: solo con alguien delante.
+- [ ] Paso 5: disco muerto o vacío → arranque por red con cable (proxyDHCP propio en Python para servidor Windows,
+  shim firmado de iPXE 2.0 → wimboot → WinPE) y encender el arranque por red por WMI en HP/Dell/Lenovo.
+- Probar cada paso en el portátil de pruebas (HP 650, se puede borrar) antes de quitar «en pruebas».
+- No se hará: macOS fuera de un Mac (licencia de Apple), Windows nativo en Mac con chip de Apple.
+
 ## 1. Doble autenticación (2FA) en el panel  — HECHO (14/10)
 
 - [x] Código de 6 cifras de Google/Microsoft Authenticator al entrar (TOTP estándar, comprobado con los valores

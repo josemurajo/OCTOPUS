@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Reinstalar o cambiar de sistema · {{ s.hostname }}{% endblock %}
+{% block content %}
+{# Paso 0 de «Reinstalar o cambiar de sistema» (lib/admin_panel.py: equipo_reinstalar; agentes/octopus_reinstalar.py) #}
+<p class="small"><a href="{{ url_for('equipo', system_id=s.id) }}">← {{ s.hostname }}</a></p>
+<h1>Reinstalar o cambiar de sistema</h1>
+<p class="lead">Poner de nuevo el sistema de <strong>{{ s.hostname }}</strong>, o cambiarlo, sin ir al equipo, y que
+  vuelvan solos sus archivos de la última copia.</p>
+
+<div class="notice atencion"><strong>En pruebas: de momento solo se comprueba</strong>
+  Esta pantalla mira si el equipo está listo y qué se le podría poner. No borra ni cambia nada. La reinstalación de
+  verdad llegará por partes, probada antes en un equipo de pruebas.</div>
+
+{% if error %}
+<div class="notice problema"><strong>No he podido mirar el equipo</strong>{{ error }}</div>
+{% endif %}
+
+<div class="card hero {{ 'ok' if listo else 'atencion' }}">
+  <div class="hero-icon" aria-hidden="true">{{ '✓' if listo else '!' }}</div>
+  <div><h2 style="margin:0">{% if listo %}Listo para reinstalar{% else %}Todavía no está listo{% endif %}</h2>
+    <p class="muted">{% if info.equipo %}{{ info.equipo }} · {% endif %}{{ info.sistema or s.os_family }}</p></div>
+</div>
+
+<div class="card">
+  <h2>Comprobaciones</h2>
+  <ul class="pasos-lista">
+    {% for p in puntos %}
+    <li><span class="cuando"><span class="pill {{ {'ok':'ok','aviso':'atencion','falta':'problema'}[p.estado] }}">{{ {'ok':'Bien','aviso':'Ojo','falta':'Falta'}[p.estado] }}</span></span>
+      <span><strong>{{ p.titulo }}</strong> — {{ p.texto }}</span></li>
+    {% endfor %}
+  </ul>
+</div>
+
+{% if info.destinos or info.no_se_puede %}
+<div class="card">
+  <h2>Qué se le podría poner</h2>
+  <ul class="pasos-lista">
+    {% for k, t in (info.destinos or {}).items() %}
+    <li><span class="cuando"><span class="pill ok">Se puede</span></span><span>{{ t }}</span></li>
+    {% endfor %}
+    {% for k, t in (info.no_se_puede or {}).items() %}
+    <li><span class="cuando"><span class="pill problema">No</span></span><span>{{ t }}</span></li>
+    {% endfor %}
+  </ul>
+  <p class="hint" style="margin-top:10px">Cómo será: con el sistema actual funcionando, OCTOPUS deja preparado en el disco
+    el sistema nuevo y un rescate firmado, y reinicia una sola vez desde el rescate (si algo falla antes de borrar, el
+    equipo vuelve solo a su sistema de siempre). Al terminar se instala OCTOPUS solo y vuelven tus archivos.</p>
+</div>
+{% endif %}
+<p><a class="btn" href="{{ url_for('equipo_reinstalar', system_id=s.id) }}">Comprobar otra vez</a></p>
+{% endblock %}

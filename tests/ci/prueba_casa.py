@@ -68,6 +68,7 @@ def unidad():
     chk(c.get("/inicio").status_code == 200, "en casa no exige activar el móvil")
     chk("Tu ordenador" in t and "Ordenadores" in t and ">Incidentes" not in t, "menú de casa, más sencillo")
     chk("Proteger este ordenador" in t, "Inicio invita a proteger este ordenador")
+    chk(t.count("data-tema-btn") >= 2 and 'html[data-tema="oscuro"]' in t, "botón de modo oscuro arriba a la derecha")
     # en casa también hay varios ordenadores: el barrido de red se ve (antes el modo casa lo apagaba)
     chk(cm.get_config("buscar_equipos") is True and "Buscar los otros ordenadores de casa" in t,
         "en casa, Inicio también ofrece buscar los otros ordenadores de la red")
@@ -98,6 +99,14 @@ def unidad():
     t = c.get(f"/equipos/{a._este_equipo()['id']}/instalar").get_data(as_text=True)
     chk(t.find("Descargar octopus-") < t.find("Instalar desde aquí") and "<details" in t,
         "Windows: primero el instalador de doble clic; entrar por SSH queda en «Avanzado»")
+    # «Reinstalar o cambiar de sistema» (en pruebas): apagada no se abre; encendida, comprueba y no cambia nada
+    r = c.get(f"/equipos/{a._este_equipo()['id']}/reinstalar")
+    chk(r.status_code == 302, "reinstalar: en pruebas y apagada, no se abre", r.status_code)
+    cm.set_config("reinstalar_sistema", True)
+    t = c.get(f"/equipos/{a._este_equipo()['id']}/reinstalar").get_data(as_text=True)
+    chk("Comprobaciones" in t and "Copia reciente en OCTOPUS" in t and "No borra ni cambia nada" in t,
+        "reinstalar: dice qué falta (empezando por la copia) y que de momento solo comprueba")
+    cm.set_config("reinstalar_sistema", False)
     # «Pasar a un ordenador nuevo»: la pantalla se abre y propone bien dónde poner cada carpeta
     sid = a._este_equipo()["id"]
     r = c.get(f"/equipos/{sid}/pasar")

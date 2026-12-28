@@ -5,6 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <title>{% block title %}OCTOPUS{% endblock %} · OCTOPUS Copias</title>
+<script>
+// modo oscuro: lo que eligió esta persona en este navegador, o si no lo que pide su sistema (antes de pintar nada)
+(function () {
+  var t = null;
+  try { t = localStorage.getItem('octopus-tema'); } catch (e) {}
+  if (!t) { t = (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) ? 'oscuro' : 'claro'; }
+  document.documentElement.setAttribute('data-tema', t);
+})();
+</script>
 <style>
 :root {
   --bg: #f5f6f8; --card: #ffffff; --text: #1f2933; --muted: #616e7c; --line: #e4e7eb;
@@ -168,6 +177,29 @@ pre.box { background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 10p
   background:var(--ok-soft); color:var(--ok); margin-right:6px; }
 .etiqueta-auto.permiso { background:var(--warn-soft); color:var(--warn); }
 .etiqueta-auto.mal { background:var(--bad-soft); color:var(--bad); }
+/* Modo oscuro (botón 🌙/☀️ arriba a la derecha): mismos colores con fondo oscuro, sin deslumbrar */
+html[data-tema="oscuro"] {
+  --bg: #0f1216; --card: #181c22; --text: #e6e9ee; --muted: #9aa5b4; --line: #2a3039;
+  --accent: #6f93ff; --accent-hover: #8aa7ff; --accent-soft: #1d2740;
+  --ok: #4cc287; --ok-soft: #12291d; --warn: #e3ad4f; --warn-soft: #2d2412;
+  --bad: #f07066; --bad-soft: #321716;
+  --shadow: 0 1px 2px rgba(0,0,0,.4); color-scheme: dark;
+}
+html[data-tema="oscuro"] input[type=text], html[data-tema="oscuro"] input[type=password],
+html[data-tema="oscuro"] input[type=email], html[data-tema="oscuro"] input[type=number],
+html[data-tema="oscuro"] select, html[data-tema="oscuro"] textarea { background: #11151a; border-color: #39414d; }
+html[data-tema="oscuro"] .notice.problema, html[data-tema="oscuro"] .flash.error { border-color: #5c2a26; color: var(--text); }
+html[data-tema="oscuro"] .notice.atencion { border-color: #5a4720; }
+html[data-tema="oscuro"] .notice.ok, html[data-tema="oscuro"] .flash.success { border-color: #24533a; color: var(--text); }
+html[data-tema="oscuro"] .flash.info, html[data-tema="oscuro"] .flash.warning { border-color: #2c3c66; color: var(--text); }
+html[data-tema="oscuro"] .codigo { background: rgba(255,255,255,.05); }
+html[data-tema="oscuro"] [style*="background: #fff"], html[data-tema="oscuro"] [style*="background:#fff"] { background: var(--card) !important; }
+html[data-tema="oscuro"] img:not([src$=".svg"]) { filter: brightness(.9); }
+.tema-btn { background: none; border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 4px 9px;
+            font-size: 16px; line-height: 1; cursor: pointer; margin-left: 12px; vertical-align: middle; }
+.tema-btn:hover { background: var(--bg); }
+.tema-btn.suelto { position: fixed; top: 14px; right: 16px; z-index: 20; background: var(--card); margin: 0; }
+@media print { .tema-btn { display: none; } }
 </style>
 <style>
 .seguro-fondo { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); display: flex; align-items: center;
@@ -195,10 +227,35 @@ pre.box { background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 10p
       {% if not modo_casa() or incidentes_abiertos %}<a href="{{ url_for('incidentes') }}" class="{{ 'active' if ep in ['incidentes','incidente','sala'] }}">Incidentes{% if incidentes_abiertos %}<span class="badge">{{ incidentes_abiertos }}</span>{% endif %}</a>{% endif %}
       <a href="{{ url_for('ajustes') }}" class="{{ 'active' if ep == 'ajustes' or ep.startswith('config') or ep in ['audit','deploy','cambiar_password','ajustes_funciones','usuarios'] }}">Ajustes</a>
     </nav>
-    <div class="user">{{ session.get('username') }} <a href="{{ url_for('logout') }}">Salir</a></div>
+    <div class="user">{{ session.get('username') }} <a href="{{ url_for('logout') }}">Salir</a>
+      <button type="button" class="tema-btn" data-tema-btn>🌙</button></div>
   </div>
 </header>
+{% else %}
+<button type="button" class="tema-btn suelto" data-tema-btn>🌙</button>
 {% endif %}
+<script>
+// botón del modo oscuro: cambia al momento y se recuerda en este navegador
+(function () {
+  function pintar() {
+    var osc = document.documentElement.getAttribute('data-tema') === 'oscuro';
+    document.querySelectorAll('[data-tema-btn]').forEach(function (b) {
+      b.textContent = osc ? '☀️' : '🌙';
+      b.title = osc ? 'Modo claro' : 'Modo oscuro (no deslumbra)';
+      b.setAttribute('aria-label', b.title);
+    });
+  }
+  document.querySelectorAll('[data-tema-btn]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var t = document.documentElement.getAttribute('data-tema') === 'oscuro' ? 'claro' : 'oscuro';
+      document.documentElement.setAttribute('data-tema', t);
+      try { localStorage.setItem('octopus-tema', t); } catch (e) {}
+      pintar();
+    });
+  });
+  pintar();
+})();
+</script>
 <main class="page">
   {% with messages = get_flashed_messages(with_categories=true) %}
     {% for category, message in messages %}

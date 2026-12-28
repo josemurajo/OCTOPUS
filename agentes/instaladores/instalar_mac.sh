@@ -104,6 +104,7 @@ install -m 0755 "$AQUI/zerotouch_agent.py" "$DIR/zerotouch_agent.py"
 [ -f "$AQUI/octopus_vms.py" ] && install -m 0644 "$AQUI/octopus_vms.py" "$DIR/octopus_vms.py"
 [ -f "$AQUI/octopus_bd.py" ] && install -m 0644 "$AQUI/octopus_bd.py" "$DIR/octopus_bd.py"
 [ -f "$AQUI/octopus_discreto.py" ] && install -m 0644 "$AQUI/octopus_discreto.py" "$DIR/octopus_discreto.py"
+[ -f "$AQUI/octopus_reinstalar.py" ] && install -m 0644 "$AQUI/octopus_reinstalar.py" "$DIR/octopus_reinstalar.py"
 "$PY" - "$AQUI/config.json" "$DATOS/config.json" "$DIR/restic" <<'PYEOF'
 import json, sys
 cfg = json.load(open(sys.argv[1]))
