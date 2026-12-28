@@ -9,6 +9,10 @@ instalan versiones con esa firma. Lo más nuevo, arriba.
   barra que se mueve sola, cuántos GB y archivos lleva y cuánto le queda. El botón «Hacer copia ahora» se apaga
   mientras tanto, y aunque se pulse muchas veces (o «Copiar todo», o el arreglo automático) no se pide otra copia.
   Al acabar, la página se recarga sola con el resultado.
+- **Ajustes → Funciones con un solo «Guardar cambios»**: antes cada función tenía su botón (o se guardaba sola al
+  pulsar). Ahora tocas lo que quieras, abajo sale «Tienes 3 cambios sin guardar» con «Guardar cambios» y «Deshacer»,
+  y antes de guardar te dice la lista de lo que vas a cambiar. Si algo está mal, no se guarda nada a medias; y si
+  intentas salir de la página sin guardar, te avisa.
 - **Menos avisos que asustan**: «El almacén se ha quedado bloqueado» ya no sale mientras un equipo está copiando (el
   bloqueo es de esa copia y se va solo), y los avisos del almacén ya no salen repetidos.
 

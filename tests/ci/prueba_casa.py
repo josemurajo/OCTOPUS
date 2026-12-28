@@ -119,6 +119,24 @@ def unidad():
     chk("data-progreso-sid" in c.get("/inicio").get_data(as_text=True), "Inicio también enseña la barra")
     _o.guardar_progreso(eq["hostname"], None)
     chk(c.get(f"/api/equipos/{eq['id']}/progreso").get_json()["copiando"] is None, "al acabar la copia, la barra se va")
+    # Ajustes → Funciones: un solo «Guardar cambios» para todo (antes, un botón por función)
+    t = c.get("/ajustes/funciones").get_data(as_text=True)
+    chk(t.count('type="submit" id="guardar-boton"') == 1 and ">Guardar</button>" not in t and 'onchange="this.form.submit()"' not in t,
+        "Funciones: un solo botón «Guardar cambios», sin guardados sueltos")
+    vistas = {f"vista__{k}": "1" for k in ("monitorizacion", "buscar_equipos", "icono_usuario")}
+    def guardar_juntas(extra):
+        return c.post("/ajustes/funciones", data=dict(vistas, todas="1", csrf_token=tok(c.get("/ajustes/funciones").get_data(as_text=True)), **extra))
+    antes_icono = cm.get_config("icono_usuario")
+    guardar_juntas({"monitorizacion__encendida": "on", "buscar_equipos__encendida": "on",
+                    **({"icono_usuario__encendida": "on"} if not antes_icono else {})})
+    chk(cm.get_config("monitorizacion") is True and cm.get_config("buscar_equipos") is True
+        and cm.get_config("icono_usuario") is (not antes_icono), "varios cambios a la vez, guardados de una")
+    guardar_juntas({"buscar_equipos__encendida": "on", **({"icono_usuario__encendida": "on"} if not antes_icono else {}),
+                    "monitorizacion__op_procesos": "no-vale"})
+    chk(cm.get_config("monitorizacion") is True, "si un valor está mal, no se guarda nada (ni lo demás)")
+    guardar_juntas({"buscar_equipos__encendida": "on", **({"icono_usuario__encendida": "on"} if antes_icono else {})})
+    chk(cm.get_config("monitorizacion") is False and cm.get_config("icono_usuario") is antes_icono,
+        "y apagar también va con el mismo botón")
     # «Reinstalar o cambiar de sistema» (en pruebas): apagada no se abre; encendida, comprueba y no cambia nada
     r = c.get(f"/equipos/{a._este_equipo()['id']}/reinstalar")
     chk(r.status_code == 302, "reinstalar: en pruebas y apagada, no se abre", r.status_code)

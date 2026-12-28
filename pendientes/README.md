@@ -50,6 +50,9 @@ Se hacen al acabar la prueba de copia y recuperación, cada uno con su prueba en
 - ✅ **Barra de carga «Copiando…»** de verdad (porcentaje, GB, archivos y lo que queda) en la ficha, en Inicio y en
   el aviso, en vez de «Hacer copia ahora»; pulsar mil veces no pide otra copia (3.1.7).
 - ✅ «Almacén bloqueado» ya no sale mientras un equipo está copiando, y no sale repetido (3.1.7).
+- ✅ Ajustes → Funciones con **un solo «Guardar cambios»** al final (antes, uno por función) (3.1.7).
+- ⬜ Pantalla «Todo lo que puede hacer OCTOPUS»: cada función, si está encendida y un botón para encenderla, para que
+  nada quede escondido (en modo casa y básico se ven pocas).
 - ⬜ Que los demás avisos también se miren unos a otros (que no digan «no he podido arreglarlo» cuando solo hay
   que esperar).
 - ⬜ **Comandos de Linux en un servidor Windows** («sudo bash octopus.sh ajustes» en la regla 3-2-1).

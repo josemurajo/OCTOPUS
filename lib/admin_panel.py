@@ -4641,68 +4641,119 @@ def ajustes_funciones():
         flash('Solo un administrador puede cambiar las funciones.', 'error')
         return redirect(url_for('ajustes_funciones'))
     uid, experto = session['user_id'], modo_experto()
+    if request.form.get('todas') == '1':
+        return _guardar_funciones_juntas(uid, experto)
     clave = request.form.get('clave', '')
     f = next((x for x in _fun.FUNCIONES if x['clave'] == clave), None)
     if not f or (f['nivel'] == 'experto' and not experto):
         flash('Esa función no existe o necesita el modo experto.', 'error')
         return redirect(url_for('ajustes_funciones'))
     volver = url_for('ajustes_funciones') + '#' + clave
+    errores, nuevos, encender, cambios = _preparar_funcion(f, request.form.get, experto)
+    if errores:
+        flash('No se ha guardado: ' + '; '.join(errores) + '.', 'error')
+        return redirect(volver)
+    texto = _aplicar_funcion(f, nuevos, encender, uid, cambios)
+    if texto:
+        flash(texto + '.', 'success')
+    return redirect(volver)
+
+
+def _preparar_funcion(f, leer, experto):
+    """Comprueba lo que se quiere cambiar de una función (sin guardar nada). leer(nombre) da el valor del formulario.
+    Devuelve (errores, opciones_nuevas, encender, notas)."""
+    clave = f['clave']
     errores, cambios = [], []
-    encender = request.form.get('encendida') == 'on'
+    encender = leer('encendida') == 'on'
     if encender and not config_manager.get_config(clave):
         ok, motivo = _fun.disponible(clave)
         if not ok:
-            flash(motivo, 'error')
-            return redirect(volver)
+            return [f'«{f["nombre"]}»: {motivo}'], {}, encender, cambios
         if f.get('en_pruebas'):
-            if not experto or request.form.get('acepto_pruebas') != 'on':
-                flash(f'«{f["nombre"]}» está en pruebas: para encenderla marca «Sé que está en pruebas».', 'error')
-                return redirect(volver)
-            aceptadas = list(config_manager.get_config('funciones_en_pruebas_aceptadas') or [])
-            if clave not in aceptadas:
-                config_manager.set_config('funciones_en_pruebas_aceptadas', aceptadas + [clave], uid)
-        if f.get('requiere') and not config_manager.get_config(f['requiere']):
+            if not experto or leer('acepto_pruebas') != 'on':
+                return [f'«{f["nombre"]}» está en pruebas: para encenderla marca «Sé que está en pruebas»'], {}, encender, cambios
+        if f.get('requiere') and not config_manager.get_config(f['requiere']) and leer('requiere_encendida') != 'on':
             nombre = next(x['nombre'] for x in _fun.FUNCIONES if x['clave'] == f['requiere'])
-            flash(f'Para «{f["nombre"]}» hace falta encender antes «{nombre}».', 'error')
-            return redirect(volver)
+            return [f'para «{f["nombre"]}» hace falta encender antes «{nombre}»'], {}, encender, cambios
     nuevos = {}
     for (k, nombre, tipo, defecto, nivel, ayuda, extra) in f.get('opciones', []):
-        campo = f'op_{k}'
-        if (nivel == 'experto' and not experto) or campo not in request.form:
+        valor = leer(f'op_{k}')
+        if (nivel == 'experto' and not experto) or valor is None:
             continue
-        texto = request.form.get(campo, '')
-        if tipo == 'secreto' and not texto:
+        if tipo == 'secreto' and not valor:
             continue        # vacio = dejar el que habia (nunca se enseña)
         try:
-            nuevos[k] = _fun.validar(tipo, texto, extra)
+            v = _fun.validar(tipo, valor, extra)
         except ValueError as exc:
-            errores.append(f'{nombre}: {exc}')
+            errores.append(f'«{f["nombre"]}» → {nombre}: {exc}')
+            continue
+        if tipo == 'secreto' or v != _fun.opcion(clave, k):
+            nuevos[k] = v
     if clave == 'panel_solo_redes' and encender:
         redes = nuevos.get('redes', _fun.opcion(clave, 'redes'))
         if not _fun.en_redes(request.remote_addr, redes):
             # para no quedarse fuera: se añade la red desde la que se esta ahora
             nuevos['redes'] = ', '.join(x for x in [redes, request.remote_addr + '/32'] if x)
             cambios.append(f'añadida tu dirección actual ({request.remote_addr}) para que no te quedes fuera')
-    if clave == 'doble_aprobacion' and encender:
+    if clave == 'doble_aprobacion' and encender and not config_manager.get_config(clave):
         with get_db_connection() as c:
             n = c.execute("SELECT COUNT(*) FROM users WHERE role IN ('admin','supremo')").fetchone()[0]
         if n < 2:
-            errores.append('hacen falta al menos dos administradores (crea otro usuario administrador primero)')
-    if errores:
-        flash('No se ha guardado: ' + '; '.join(errores) + '.', 'error')
-        return redirect(volver)
+            errores.append('«Doble aprobación»: hacen falta al menos dos administradores (crea otro usuario '
+                           'administrador primero)')
+    return errores, nuevos, encender, cambios
+
+
+def _aplicar_funcion(f, nuevos, encender, uid, cambios):
+    """Guarda lo ya comprobado. Devuelve el texto del cambio (o '' si no había nada que cambiar)."""
+    clave = f['clave']
+    antes = bool(config_manager.get_config(clave))
+    if antes == encender and not nuevos:
+        return ''
+    if encender and not antes and f.get('en_pruebas'):
+        aceptadas = list(config_manager.get_config('funciones_en_pruebas_aceptadas') or [])
+        if clave not in aceptadas:
+            config_manager.set_config('funciones_en_pruebas_aceptadas', aceptadas + [clave], uid)
     for k, v in nuevos.items():
         config_manager.set_config(f'{clave}.{k}', v, uid)
-    antes = bool(config_manager.get_config(clave))
     if not _guardar_protegido(clave, encender, uid):
-        return redirect(volver)
+        return ''
     detalle = ('encendida' if encender else 'apagada') + (f'; opciones: {", ".join(sorted(nuevos))}' if nuevos else '')
     log_audit(uid, 'FUNCION_CAMBIADA', f'{clave}: {detalle}', request.remote_addr)
     if antes != encender:
         _ban.marcar('ajustes', f'«{f["nombre"]}» {"encendida" if encender else "apagada"} por {session.get("username")}')
-    flash(f'«{f["nombre"]}» {"encendida" if encender else "apagada"}' + (f' ({"; ".join(cambios)})' if cambios else '')
-          + '.', 'success')
-    return redirect(volver)
+    if antes != encender:
+        texto = f'«{f["nombre"]}» {"encendida" if encender else "apagada"}'
+    else:
+        texto = f'«{f["nombre"]}»: opciones cambiadas'
+    return texto + (f' ({"; ".join(cambios)})' if cambios else '')
+
+
+def _guardar_funciones_juntas(uid, experto):
+    """Un solo «Guardar cambios» para toda la pantalla: se comprueba todo y, si algo está mal, no se guarda nada."""
+    vistas = [x for x in _fun.FUNCIONES if request.form.get(f'vista__{x["clave"]}') == '1'
+              and not (x['nivel'] == 'experto' and not experto)]
+    # lo que se enciende a la vez cuenta como encendido (p. ej. una función y la que necesita)
+    enciende = {x['clave'] for x in vistas if request.form.get(f'{x["clave"]}__encendida') == 'on'}
+    preparadas, errores = [], []
+    for f in vistas:
+        def leer(nombre, _c=f['clave']):
+            if nombre == 'requiere_encendida':
+                req = next((x for x in _fun.FUNCIONES if x['clave'] == _c), {}).get('requiere')
+                return 'on' if req in enciende else None
+            return request.form.get(f'{_c}__{nombre}')
+        e, nuevos, encender, notas = _preparar_funcion(f, leer, experto)
+        errores += e
+        preparadas.append((f, nuevos, encender, notas))
+    if errores:
+        flash('No se ha guardado nada: ' + '; '.join(errores) + '. Corrígelo y vuelve a pulsar «Guardar cambios».', 'error')
+        return redirect(url_for('ajustes_funciones'))
+    # primero lo que otras necesitan, para que al encender las dos a la vez no falle
+    preparadas.sort(key=lambda t: 1 if t[0].get('requiere') else 0)
+    hechos = [t for t in (_aplicar_funcion(f, n, enc, uid, notas) for f, n, enc, notas in preparadas) if t]
+    flash(('Guardado: ' + '; '.join(hechos) + '.') if hechos else 'No había nada que cambiar.',
+          'success' if hechos else 'info')
+    return redirect(url_for('ajustes_funciones'))
 
 
 # ------------------------------------------------------------------ Ajustes -> Usuarios

@@ -18,12 +18,18 @@
 .nivel form { display: inline; }
 .motivo { color: var(--muted); font-size: 13px; margin-top: 4px; }
 @media (max-width: 600px) { .opciones { margin-left: 0; } }
+.guardar-barra { position: sticky; bottom: 0; z-index: 30; display: flex; gap: 10px; align-items: center;
+  justify-content: flex-end; flex-wrap: wrap; background: var(--card); border: 1px solid var(--line);
+  border-radius: 12px; padding: 12px 16px; margin: 10px 0 20px; box-shadow: 0 -6px 20px rgba(0,0,0,.12); }
+.guardar-barra #guardar-texto { flex: 1; min-width: 200px; }
+.fun.cambiada { background: var(--accent-soft); border-radius: 10px; padding-left: 10px; padding-right: 10px; }
 </style>
 
 <h1>Funciones y módulos</h1>
 <p class="lead">OCTOPUS funciona por <strong>módulos</strong>: aquí enciendes solo lo que quieras usar (copias de
   máquinas virtuales, de bases de datos, de Microsoft 365 y Google, monitorización, multiempresa…) y dejas apagado el
-  resto. Lo que viene encendido es lo recomendado: si no sabes qué tocar, no toques nada. Se guarda solo al pulsar.</p>
+  resto. Lo que viene encendido es lo recomendado: si no sabes qué tocar, no toques nada. Cuando cambies algo, abajo sale
+  «Guardar cambios»: un solo botón para todo, y antes te dice qué vas a cambiar.</p>
 
 <div class="card nivel">
   <span>Estás en <strong>{{ 'modo experto' if modo_experto() else 'modo básico' }}</strong>
@@ -36,19 +42,20 @@
   </form>
 </div>
 
+<form method="post" action="{{ url_for('ajustes_funciones') }}" id="form-funciones" autocomplete="off" data-si="Sí, guardar">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<input type="hidden" name="todas" value="1">
 {% for g in grupos %}
 <div class="card" id="grupo-{{ g.clave }}">
   <h2>{{ g.titulo }}</h2>
   <p class="muted small">{{ g.explica }}</p>
   {% for f in g.filas %}
-  <form class="fun" id="{{ f.clave }}" method="post" action="{{ url_for('ajustes_funciones') }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <input type="hidden" name="clave" value="{{ f.clave }}">
+  <div class="fun" id="{{ f.clave }}" data-nombre="{{ f.nombre }}">
+    <input type="hidden" name="vista__{{ f.clave }}" value="1">
     <div class="fun-cab">
-      <input class="interruptor" type="checkbox" name="encendida" id="sw-{{ f.clave }}" aria-label="Encender {{ f.nombre }}"
+      <input class="interruptor" type="checkbox" name="{{ f.clave }}__encendida" id="sw-{{ f.clave }}" aria-label="Encender {{ f.nombre }}"
              {{ 'checked' if f.encendida }} {{ 'disabled' if not puede_actuar() or (not f.disponible and not f.encendida)
-             or (f.en_pruebas and not modo_experto() and not f.encendida) }}
-             {% if not f.opciones and not (f.en_pruebas and not f.encendida) %}onchange="this.form.submit()"{% endif %}>
+             or (f.en_pruebas and not modo_experto() and not f.encendida) }}>
       <div class="txt">
         <label for="sw-{{ f.clave }}" style="font-weight:400"><strong>{{ f.nombre }}</strong>
           {% if f.en_pruebas %}<span class="etq etq-pruebas" title="Hecha, pero apagada hasta que termine la batería de pruebas">En pruebas</span>{% endif %}
@@ -61,7 +68,7 @@
           <div class="motivo">Se podrá encender cuando termine la batería de pruebas (o, si sabes lo que haces, en modo experto).</div>{% endif %}
         {% if f.en_pruebas and modo_experto() and not f.encendida and puede_actuar() %}
           <label class="small" style="font-weight:400; display:flex; gap:8px; margin-top:6px">
-            <input type="checkbox" name="acepto_pruebas"> Sé que está en pruebas y quiero encenderla igualmente.</label>{% endif %}
+            <input type="checkbox" name="{{ f.clave }}__acepto_pruebas" data-no-cuenta> Sé que está en pruebas y quiero encenderla igualmente.</label>{% endif %}
         {% if f.clave == 'bloqueo_atacantes' and bloqueadas %}<div class="motivo">Hay {{ bloqueadas|length }} dirección(es) bloqueada(s): mira abajo del todo.</div>{% endif %}
         {% if f.clave == 'panel_solo_redes' %}<div class="motivo">Ahora estás entrando desde {{ mi_ip }}.</div>{% endif %}
       </div>
@@ -72,29 +79,35 @@
       <div class="field" style="margin:0">
         <label for="{{ f.clave }}-{{ o.k }}">{{ o.nombre }}</label>
         {% if o.tipo == 'int' %}
-          <input type="number" id="{{ f.clave }}-{{ o.k }}" name="op_{{ o.k }}" value="{{ o.valor }}"
+          <input type="number" id="{{ f.clave }}-{{ o.k }}" name="{{ f.clave }}__op_{{ o.k }}" data-op="{{ o.nombre }}" value="{{ o.valor }}"
                  min="{{ o.extra.min }}" max="{{ o.extra.max }}" style="max-width:160px" {{ 'disabled' if not puede_actuar() }}>
         {% elif o.tipo == 'eleccion' %}
-          <select id="{{ f.clave }}-{{ o.k }}" name="op_{{ o.k }}" style="max-width:320px" {{ 'disabled' if not puede_actuar() }}>
+          <select id="{{ f.clave }}-{{ o.k }}" name="{{ f.clave }}__op_{{ o.k }}" data-op="{{ o.nombre }}" style="max-width:320px" {{ 'disabled' if not puede_actuar() }}>
             {% for v, t in o.extra.valores %}<option value="{{ v }}" {{ 'selected' if o.valor == v }}>{{ t }}</option>{% endfor %}
           </select>
         {% elif o.tipo == 'secreto' %}
-          <input type="password" id="{{ f.clave }}-{{ o.k }}" name="op_{{ o.k }}" autocomplete="new-password"
+          <input type="password" id="{{ f.clave }}-{{ o.k }}" name="{{ f.clave }}__op_{{ o.k }}" data-op="{{ o.nombre }}" autocomplete="new-password"
                  placeholder="{{ 'guardado (escribe para cambiarlo)' if o.tiene_secreto else '' }}" {{ 'disabled' if not puede_actuar() }}>
         {% else %}
-          <input type="text" id="{{ f.clave }}-{{ o.k }}" name="op_{{ o.k }}" value="{{ o.valor }}" {{ 'disabled' if not puede_actuar() }}>
+          <input type="text" id="{{ f.clave }}-{{ o.k }}" name="{{ f.clave }}__op_{{ o.k }}" data-op="{{ o.nombre }}" value="{{ o.valor }}" {{ 'disabled' if not puede_actuar() }}>
         {% endif %}
         {% if o.ayuda %}<p class="hint">{{ o.ayuda }}</p>{% endif %}
       </div>
       {% endfor %}
     </div>
     {% endif %}
-    {% if puede_actuar() and (f.opciones or (f.en_pruebas and not f.encendida and modo_experto())) and (f.disponible or f.encendida) %}
-    <div style="margin:10px 0 0 34px"><button class="btn btn-primary" type="submit">Guardar</button></div>{% endif %}
-  </form>
+  </div>
   {% endfor %}
 </div>
 {% endfor %}
+{% if puede_actuar() %}
+<div class="guardar-barra" id="guardar-barra" hidden>
+  <span id="guardar-texto">Tienes cambios sin guardar.</span>
+  <button class="btn" type="button" id="guardar-deshacer">Deshacer</button>
+  <button class="btn btn-primary" type="submit" id="guardar-boton">Guardar cambios</button>
+</div>
+{% endif %}
+</form>
 {% if bloqueadas and puede_actuar() %}
 <div class="card"><h2>Direcciones bloqueadas</h2>
   {% for b in bloqueadas %}
@@ -107,4 +120,48 @@
 {% if not modo_experto() %}
 <p class="muted small">Hay más opciones (usuarios de la empresa, arranque por red, números finos...) en el modo experto.</p>
 {% endif %}
+<script>
+// Un solo «Guardar cambios»: cuenta lo que has tocado, te lo enseña antes de guardar y avisa si sales sin guardar
+(function () {
+  var f = document.getElementById('form-funciones'), barra = document.getElementById('guardar-barra');
+  if (!f || !barra) return;
+  var campos = Array.prototype.slice.call(f.querySelectorAll('input, select, textarea')).filter(function (c) {
+    return c.type !== 'hidden' && !c.disabled && !c.hasAttribute('data-no-cuenta'); });
+  function valor(c) { return c.type === 'checkbox' ? c.checked : c.value; }
+  campos.forEach(function (c) { c.dataset.antes = String(valor(c)); });
+  var enviando = false;
+  function cambios() {
+    var lista = [];
+    campos.forEach(function (c) {
+      var bloque = c.closest('.fun'); if (!bloque) return;
+      var cambiado = String(valor(c)) !== c.dataset.antes;
+      if (!cambiado) return;
+      var nombre = bloque.dataset.nombre;
+      if (c.type === 'checkbox') lista.push((c.checked ? 'Encender' : 'Apagar') + ' «' + nombre + '»');
+      else lista.push('«' + nombre + '» → ' + (c.dataset.op || 'opción') + (c.type === 'password' ? ' (nueva)' : ': ' + valor(c)));
+    });
+    return lista;
+  }
+  function pintar() {
+    var l = cambios();
+    f.querySelectorAll('.fun').forEach(function (b) {
+      b.classList.toggle('cambiada', Array.prototype.some.call(b.querySelectorAll('input, select, textarea'), function (c) {
+        return campos.indexOf(c) >= 0 && String(valor(c)) !== c.dataset.antes; }));
+    });
+    barra.hidden = !l.length;
+    document.getElementById('guardar-texto').textContent = l.length === 1 ? 'Tienes 1 cambio sin guardar.'
+      : 'Tienes ' + l.length + ' cambios sin guardar.';
+    f.dataset.confirm = 'Vas a guardar: ' + l.join('; ') + '.';
+  }
+  f.addEventListener('input', pintar); f.addEventListener('change', pintar);
+  document.getElementById('guardar-deshacer').addEventListener('click', function () {
+    campos.forEach(function (c) { if (c.type === 'checkbox') c.checked = c.dataset.antes === 'true'; else c.value = c.dataset.antes; });
+    pintar();
+  });
+  f.addEventListener('submit', function () { if (f.dataset.confirmado === '1') enviando = true; });
+  window.addEventListener('beforeunload', function (e) {
+    if (!enviando && cambios().length) { e.preventDefault(); e.returnValue = ''; }
+  });
+})();
+</script>
 {% endblock %}
