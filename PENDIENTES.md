@@ -65,6 +65,11 @@ Hacer después de terminar la prueba de copia y recuperación. Cada uno con su p
 - [ ] **Los avisos se miran unos a otros**: «almacén bloqueado» no debe salir si el bloqueo es de una copia que está
   en marcha (el panel ya lo sabe). Si sale, que diga «Hay una copia en marcha; se libera sola al acabar», no «no he
   podido arreglarlo». Y que desaparezca solo en cuanto acabe la copia, sin pulsar nada.
+- [ ] **«Copiando…» en vez de «Hacer copia ahora» mientras hay una copia en marcha** (en el aviso, la ficha y
+  Inicio): botón apagado, con cuánto lleva (GB copiados y desde cuándo), para que nadie lo pulse sin parar. Y en el
+  servidor, que una petición de copia **no se repita**: si ese equipo ya tiene una copia en marcha o en cola, se
+  responde «ya se está copiando» y no se encola otra (desde la 3.1.5 las órdenes esperan su turno: 300 pulsaciones
+  serían 300 copias seguidas).
 - [ ] **El aviso «almacén bloqueado» sale repetido** dos veces en Inicio.
 - [ ] **Instrucciones de Linux en un servidor Windows**: la regla 3-2-1 dice «sudo bash octopus.sh ajustes». En
   Windows y Mac tiene que decir lo que sirve allí (o el botón del panel).
