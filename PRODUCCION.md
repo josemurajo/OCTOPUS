@@ -191,7 +191,7 @@ que ha hecho OCTOPUS y el resultado. Un mensaje por problema, sin repetidos. Cop
 - **Ajustes → Mantenimiento → Descargar diagnóstico**: un .zip para el soporte, sin contraseñas, claves ni nombres
   de archivos (los equipos salen como equipo-1, equipo-2...).
 - **Ajustes → Avisos por correo**: se puede elegir quién recibe cada tipo de aviso (ataques, copias, servidor, informe).
-- Los instaladores dejan también sus banderines: `C:\ProgramData\OCTOPUS-Servidor-instalacion.txt` en Windows,
+- Los instaladores dejan también sus banderines: `instalacion.txt` dentro de la carpeta de OCTOPUS en Windows (`C:\ProgramData\OCTOPUS-Servidor\instalacion.txt` si no se eligió otra),
   `/var/log/octopus/instalacion*_progreso.txt` en Linux y `/Library/Logs/OCTOPUS-Servidor-instalacion.txt` en Mac.
 
 ## 7. Si atacan un equipo (ransomware)

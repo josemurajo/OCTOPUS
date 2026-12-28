@@ -60,7 +60,8 @@
         <td>{% if not x.ya_tiene %}<input type="text" name="grupo_{{ x.ip }}" list="grupos" value="{{ 'Servidores' if x.so == 'linux' else 'Oficina' }}" style="max-width:160px">{% endif %}</td>
         <td class="small">{% if x.ya_tiene %}<span class="pill ok">Ya protegido</span>
           {% elif x.ssh %}<span class="pill ok">Se puede instalar desde aquí</span>
-          {% else %}<span class="pill atencion">Sin SSH: instalador de doble clic</span>{% endif %}</td>
+          {% else %}<span class="pill atencion">Sin SSH: instalador de doble clic</span>
+            <div style="margin-top:4px"><a href="{{ url_for('equipo_nuevo', hostname=x.nombre, so=x.so, ip=x.ip) }}">Añadir solo este →</a></div>{% endif %}</td>
       </tr>
       {% endfor %}
     </table>

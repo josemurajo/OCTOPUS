@@ -44,7 +44,7 @@
   {% endif %}
 </div>
 {% endif %}
-{% if sys.os_family in ('linux', 'macos', 'windows') %}
+{% macro tarjeta_remota() %}
 <div class="card" style="margin-bottom:18px">
   <h2>Instalar desde aquí, sin ir al equipo</h2>
   <p>Escribe los datos de un usuario <strong>administrador</strong> de {{ sys.hostname }}. El servidor entra una sola vez,
@@ -68,6 +68,9 @@
     <p style="margin-top:12px"><button class="btn btn-primary btn-big" type="submit">Instalar ahora</button></p>
   </form>
 </div>
+{% endmacro %}
+{% if sys.os_family in ('linux', 'macos') %}
+{{ tarjeta_remota() }}
 <p class="muted" style="margin:6px 0 12px">O, si prefieres hacerlo en el propio equipo:</p>
 {% endif %}
 <div class="grid">
@@ -110,4 +113,10 @@
     <p style="margin-top:10px"><a class="btn" href="{{ url_for('equipo', system_id=sys.id) }}">Ver el equipo</a></p>
   </div>
 </div>
+{% if sys.os_family == 'windows' %}
+<details style="margin-top:18px">
+  <summary class="muted" style="cursor:pointer">Avanzado (para informáticos): instalar desde aquí entrando por SSH</summary>
+  <div style="margin-top:12px">{{ tarjeta_remota() }}</div>
+</details>
+{% endif %}
 {% endblock %}

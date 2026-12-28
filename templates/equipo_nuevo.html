@@ -3,18 +3,28 @@
 {% block content %}
 <p class="small"><a href="{{ url_for('equipos') }}">← Equipos</a></p>
 <h1>Añadir un equipo</h1>
+{% if funcion_activa('buscar_equipos') and not pre.hostname %}
+<div class="card" style="max-width:720px">
+  <h2>Lo más fácil: que OCTOPUS lo busque</h2>
+  <p>Enciende el otro ordenador y pulsa el botón. OCTOPUS mira qué equipos hay en tu red y tú solo eliges cuál proteger:
+    sin escribir nombres ni direcciones.</p>
+  <p style="margin-top:12px"><a class="btn btn-primary btn-big" href="{{ url_for('buscar_equipos') }}">Buscar los equipos de mi red</a></p>
+</div>
+<p class="muted" style="margin:6px 0 12px">O, si no aparece, añádelo a mano:</p>
+{% else %}
 <p class="lead">Dinos qué equipo es y cómo llegar a él. OCTOPUS se instala solo y el equipo queda protegido como los demás.</p>
+{% endif %}
 <div class="card" style="max-width:720px">
   <form method="post" id="form-equipo" autocomplete="off" data-confirm="Se entra en ese equipo con el usuario y la contraseña que has puesto y se instala OCTOPUS (la contraseña no se guarda)." data-si="Sí, instalar">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="field"><label for="os_family">¿Qué sistema tiene?</label>
       <select id="os_family" name="os_family">
-        <option value="linux">Linux (Ubuntu, Debian, Rocky, Fedora…)</option>
-        <option value="macos">Mac (macOS 11 o posterior)</option>
-        <option value="windows">Windows 10 / 11 / Server</option>
+        <option value="linux" {{ 'selected' if pre.so == 'linux' }}>Linux (Ubuntu, Debian, Rocky, Fedora…)</option>
+        <option value="macos" {{ 'selected' if pre.so == 'macos' }}>Mac (macOS 11 o posterior)</option>
+        <option value="windows" {{ 'selected' if pre.so == 'windows' }}>Windows 10 / 11 / Server</option>
       </select></div>
     <div class="field"><label for="hostname">Nombre del equipo</label>
-      <input type="text" id="hostname" name="hostname" maxlength="63" placeholder="PC-ANA" required pattern="[A-Za-z0-9][A-Za-z0-9._\-]*">
+      <input type="text" id="hostname" name="hostname" maxlength="63" placeholder="PC-ANA" value="{{ pre.hostname }}" required pattern="[A-Za-z0-9][A-Za-z0-9._\-]*">
       <p class="hint">El nombre exacto del equipo. En Windows: Configuración → Sistema → Información → «Nombre del dispositivo».
         En Mac: Ajustes → General → Compartir → «Nombre local» (sin «.local»). En Linux: el comando <code>hostname</code>.</p></div>
     <div class="field"><label for="rutas">Carpetas que se van a proteger</label>
@@ -32,7 +42,7 @@
 
     <div id="bloque-remoto">
       <div class="field"><label for="ip_address">Dirección IP del equipo</label>
-        <input type="text" id="ip_address" name="ip_address" placeholder="192.168.1.25"></div>
+        <input type="text" id="ip_address" name="ip_address" placeholder="192.168.1.25" value="{{ pre.ip }}"></div>
       <div class="field"><label for="usuario">Usuario del equipo (administrador)</label>
         <input type="text" id="usuario" name="usuario" placeholder="ana" autocomplete="off"></div>
       <div class="field"><label for="password">Contraseña de ese usuario</label>
@@ -73,13 +83,14 @@
     }
     so.addEventListener('change', pintar);
     f.querySelectorAll('input[name=modo]').forEach(function (r) { r.addEventListener('change', pintar); });
-    f.addEventListener('submit', function (e) {
-      if (modo() !== 'remoto') return;
+    // «¿Seguro?» solo cuando de verdad se va a entrar en el equipo (antes salía también al preparar el instalador)
+    f.addEventListener('submit', function () {
+      if (modo() !== 'remoto') { delete f.dataset.confirm; return; }
+      if (f.dataset.confirmado === '1') { boton.disabled = true; boton.textContent = 'Conectando…'; return; }
       var nombre = document.getElementById('hostname').value, ip = document.getElementById('ip_address').value;
       var usuario = document.getElementById('usuario').value;
-      if (!confirm('Se va a proceder a conectarse a la máquina «' + nombre + '» (' + ip + ') con el usuario «' + usuario +
-                   '» y a instalar OCTOPUS.\n\nTarda unos minutos. ¿Continuar?')) { e.preventDefault(); return; }
-      boton.disabled = true; boton.textContent = 'Conectando…';
+      f.dataset.confirm = 'Se entra en «' + nombre + '» (' + ip + ') con el usuario «' + usuario + '» y se instala ' +
+                          'OCTOPUS. Tarda unos minutos. La contraseña no se guarda.';
     });
     pintar();
   })();

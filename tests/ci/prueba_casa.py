@@ -68,6 +68,23 @@ def unidad():
     chk(c.get("/inicio").status_code == 200, "en casa no exige activar el móvil")
     chk("Tu ordenador" in t and "Ordenadores" in t and ">Incidentes" not in t, "menú de casa, más sencillo")
     chk("Proteger este ordenador" in t, "Inicio invita a proteger este ordenador")
+    # en casa también hay varios ordenadores: el barrido de red se ve (antes el modo casa lo apagaba)
+    chk(cm.get_config("buscar_equipos") is True and "Buscar los otros ordenadores de casa" in t,
+        "en casa, Inicio también ofrece buscar los otros ordenadores de la red")
+    t = c.get("/equipos").get_data(as_text=True)
+    chk("Buscar equipos en la red" in t, "y en «Ordenadores» está el botón de buscar")
+    t = c.get("/equipos/nuevo").get_data(as_text=True)
+    chk("Buscar los equipos de mi red" in t, "«Añadir equipo» empieza ofreciendo buscarlo en la red")
+    t = c.get("/equipos/nuevo?hostname=PC-SALON&so=windows&ip=192.168.1.40").get_data(as_text=True)
+    chk('value="PC-SALON"' in t and 'value="windows" selected' in t and 'value="192.168.1.40"' in t
+        and "Buscar los equipos de mi red" not in t, "desde la búsqueda llega con nombre, sistema e IP ya puestos")
+    # servidores ya instalados en casa con la versión anterior: se enciende una sola vez al actualizar
+    cm.set_config("buscar_equipos", False)
+    casa.arreglos_al_actualizar(cm)
+    chk(cm.get_config("buscar_equipos") is False, "el arreglo ya hecho no vuelve a tocar lo que elija el usuario")
+    cm.set_config("arreglo_315_buscar_equipos", False)
+    casa.arreglos_al_actualizar(cm)
+    chk(cm.get_config("buscar_equipos") is True, "al actualizar, el modo casa vuelve a tener la búsqueda en la red")
     t = c.get("/casa").get_data(as_text=True)
     chk(c.get("/casa").status_code == 200 and "¿Dónde guardo las copias?" in t or "Docker" in t,
         "la pantalla «Tu ordenador» se abre", t[:200])
@@ -78,6 +95,9 @@ def unidad():
                    "'windows', 'unknown', ?)", (casa.nombre_este_equipo(), json.dumps({"rutas": ["C:/x"]})))
     r = c.get("/casa")
     chk(r.status_code == 200, "«Tu ordenador» con el ordenador ya protegido", r.status_code)
+    t = c.get(f"/equipos/{a._este_equipo()['id']}/instalar").get_data(as_text=True)
+    chk(t.find("Descargar octopus-") < t.find("Instalar desde aquí") and "<details" in t,
+        "Windows: primero el instalador de doble clic; entrar por SSH queda en «Avanzado»")
     # «Pasar a un ordenador nuevo»: la pantalla se abre y propone bien dónde poner cada carpeta
     sid = a._este_equipo()["id"]
     r = c.get(f"/equipos/{sid}/pasar")

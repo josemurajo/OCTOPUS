@@ -5,7 +5,8 @@
 OCTOPUS - MODO DISCRETO: que la copia no se note nunca (lo usa el agente, zerotouch_agent.py).
 
 El usuario es lo primero. Mientras se hace una copia, un «gobernador» mira cada pocos segundos cuánto está usando
-el equipo LA PERSONA (procesador y tarjeta gráfica, sin contar lo que gasta la propia copia) y la batería:
+el equipo LA PERSONA (procesador y tarjeta gráfica, sin contar lo que gasta OCTOPUS ni el antivirus que
+revisa lo que se copia) y la batería:
 
   libre ........ nadie lo está usando a fondo  -> la copia va a toda velocidad (prioridad algo baja, por educación)
   despacio ..... se está trabajando con él      -> prioridad mínima y la copia va a ratos (≈ 1/3 del tiempo)
@@ -38,7 +39,7 @@ import time
 
 SYSTEM = platform.system().lower()
 
-# porcentaje que usa la persona (procesador sin contar la copia / gráfica 3D) a partir del cual se baja el ritmo
+# porcentaje que usa la persona (procesador sin contar OCTOPUS ni el antivirus / gráfica 3D) a partir del cual se baja el ritmo
 UMBRALES = {
     "despacio": {"cpu": 35, "gpu": 15},
     "no_molestar": {"cpu": 75, "gpu": 40},
@@ -52,8 +53,22 @@ NOMBRES = {"libre": "a toda velocidad", "despacio": "despacio (estás usando el 
 
 
 # ------------------------------------------------------------------------------------------- medir el equipo
+# Lo que NO es la persona y por tanto no frena la copia: los programas de OCTOPUS (el motor de copias y el propio
+# agente, que vigila los archivos) y el antivirus, que revisa cada archivo que la copia lee. Antes solo se descontaba
+# el motor de copias de esta copia: en un portátil lento, el agente y el antivirus ya parecían «alguien usándolo».
+NUESTROS = {"restic", "restic.exe"}
+ANTIVIRUS = {"msmpeng.exe", "mpdefendercoreservice.exe", "nissrv.exe", "mssense.exe", "clamd", "freshclam"}
+_PIDS_NUESTROS: set[int] = set()
+
+
+def contar_como_nuestro(pid: int | None) -> None:
+    """El agente principal se apunta aquí (también desde otro proceso, con el archivo del pid) para no contar."""
+    if pid:
+        _PIDS_NUESTROS.add(int(pid))
+
+
 class _Procesador:
-    """Porcentaje de procesador que usa TODO lo demás (sin contar el proceso de la copia) entre dos medidas."""
+    """Porcentaje de procesador que usa LA PERSONA (todo menos OCTOPUS y el antivirus) entre dos medidas."""
 
     def __init__(self):
         self._antes = None
@@ -70,68 +85,130 @@ class _Procesador:
             return None
         total = ahora[0] - antes[0]
         ocupado = ahora[1] - antes[1]
-        hijo = max(0.0, ahora[2] - antes[2])
+        # solo los programas que estaban en las dos medidas (uno que acaba de empezar no suma todo su pasado)
+        nuestro = sum(max(0.0, t - antes[2][k]) for k, t in ahora[2].items() if k in antes[2])
         if total <= 0:
             return None
-        return max(0.0, min(100.0, (ocupado - hijo) * 100.0 / total))
+        return max(0.0, min(100.0, (ocupado - nuestro) * 100.0 / total))
 
     def _leer(self, pid, handle):
+        pids = set(_PIDS_NUESTROS) | {os.getpid()} | ({pid} if pid else set())
         if SYSTEM == "windows":
-            return _win_tiempos(handle)
+            return _win_tiempos(handle, pid, pids)
         if SYSTEM == "linux":
             with open("/proc/stat", encoding="ascii") as fh:
                 v = [float(x) for x in fh.readline().split()[1:9]]
             total, libre = sum(v), v[3] + v[4]
-            hijo = 0.0
-            if pid:
-                try:
-                    with open(f"/proc/{pid}/stat", encoding="ascii") as fh:
-                        campos = fh.read().rsplit(")", 1)[1].split()
-                    hijo = float(campos[11]) + float(campos[12])   # utime + stime (en las mismas unidades)
-                except (OSError, IndexError, ValueError):
-                    pass
-            return total, total - libre, hijo
-        # macOS: ps da un % ya promediado; se convierte a «tiempos» acumulando para usar la misma cuenta
-        salida = subprocess.run(["ps", "-A", "-o", "pid=,%cpu="], capture_output=True, text=True, timeout=10).stdout
-        nucleos = os.cpu_count() or 1
-        todo = hijo_pct = 0.0
-        for linea in salida.splitlines():
-            p = linea.split()
-            if len(p) == 2:
-                try:
-                    c = float(p[1].replace(",", "."))
-                except ValueError:
+            nuestros = {}
+            for nombre in os.listdir("/proc"):
+                if not nombre.isdigit():
                     continue
-                todo += c
-                if pid and p[0] == str(pid):
-                    hijo_pct = c
+                try:
+                    with open(f"/proc/{nombre}/stat", encoding="ascii", errors="replace") as fh:
+                        texto = fh.read()
+                    comm = texto[texto.index("(") + 1:texto.rindex(")")]
+                    if int(nombre) in pids or comm.lower() in NUESTROS | ANTIVIRUS:
+                        campos = texto.rsplit(")", 1)[1].split()
+                        nuestros[int(nombre)] = float(campos[11]) + float(campos[12])   # utime + stime
+                except (OSError, IndexError, ValueError):
+                    continue
+            return total, total - libre, nuestros
+        # macOS: ps da un % ya promediado; se convierte a «tiempos» acumulando para usar la misma cuenta
+        salida = subprocess.run(["ps", "-A", "-o", "pid=,%cpu=,comm="], capture_output=True, text=True,
+                                timeout=10).stdout
+        nucleos = os.cpu_count() or 1
+        todo = nuestro_pct = 0.0
+        for linea in salida.splitlines():
+            p = linea.split(None, 2)
+            if len(p) < 2:
+                continue
+            try:
+                c = float(p[1].replace(",", "."))
+            except ValueError:
+                continue
+            todo += c
+            nombre = os.path.basename(p[2]).lower() if len(p) > 2 else ""
+            if (p[0].isdigit() and int(p[0]) in pids) or nombre in NUESTROS | ANTIVIRUS:
+                nuestro_pct += c
         t = time.monotonic()
         # «tiempo» = % medio * segundos transcurridos (así la resta de dos medidas da el uso del intervalo)
         base = self._antes[0] if self._antes else t - MEDIR_CADA
         dt = max(0.001, t - base)
-        prev = self._antes or (base, 0.0, 0.0)
-        return t, prev[1] + todo / nucleos * dt / 100.0, prev[2] + hijo_pct / nucleos * dt / 100.0
+        prev = self._antes or (base, 0.0, {0: 0.0})
+        return t, prev[1] + todo / nucleos * dt / 100.0, {0: prev[2].get(0, 0.0) + nuestro_pct / nucleos * dt / 100.0}
 
 
-def _win_tiempos(handle):
+def _win_nombres() -> dict[int, str]:
+    """pid -> nombre de todos los programas (CreateToolhelp32Snapshot: rápido y sin permisos especiales)."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Entrada(ctypes.Structure):
+        _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ProcessID", wintypes.DWORD),
+                    ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wintypes.DWORD),
+                    ("cntThreads", wintypes.DWORD), ("th32ParentProcessID", wintypes.DWORD),
+                    ("pcPriClassBase", ctypes.c_long), ("dwFlags", wintypes.DWORD),
+                    ("szExeFile", ctypes.c_wchar * 260)]
+    k32 = ctypes.windll.kernel32
+    k32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    snap = k32.CreateToolhelp32Snapshot(0x2, 0)            # TH32CS_SNAPPROCESS
+    if not snap or snap == wintypes.HANDLE(-1).value:
+        return {}
+    nombres = {}
+    try:
+        e = Entrada()
+        e.dwSize = ctypes.sizeof(Entrada)
+        ok = k32.Process32FirstW(wintypes.HANDLE(snap), ctypes.byref(e))
+        while ok:
+            nombres[int(e.th32ProcessID)] = e.szExeFile.lower()
+            ok = k32.Process32NextW(wintypes.HANDLE(snap), ctypes.byref(e))
+    finally:
+        k32.CloseHandle(wintypes.HANDLE(snap))
+    return nombres
+
+
+def _win_tiempos(handle, pid=None, pids=None):
     import ctypes
     from ctypes import wintypes
 
     def n(ft):
         return (ft.dwHighDateTime << 32) | ft.dwLowDateTime
+    k32 = ctypes.windll.kernel32
     idle, kern, user = wintypes.FILETIME(), wintypes.FILETIME(), wintypes.FILETIME()
-    if not ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kern), ctypes.byref(user)):
+    if not k32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kern), ctypes.byref(user)):
         return None
     total = float(n(kern) + n(user))          # el tiempo del núcleo ya incluye el tiempo libre
-    ocupado = total - n(idle)
-    hijo = 0.0
-    if handle:
+
+    def tiempos(h) -> float | None:
         c, e, k, u = (wintypes.FILETIME() for _ in range(4))
-        if ctypes.windll.kernel32.GetProcessTimes(wintypes.HANDLE(int(handle)), ctypes.byref(c), ctypes.byref(e),
-                                                   ctypes.byref(k), ctypes.byref(u)):
+        if k32.GetProcessTimes(wintypes.HANDLE(int(h)), ctypes.byref(c), ctypes.byref(e), ctypes.byref(k),
+                               ctypes.byref(u)):
             # los tiempos de proceso se suman en TODOS los núcleos; los del sistema también: misma escala
-            hijo = float(n(k) + n(u))
-    return total, ocupado, hijo
+            return float(n(k) + n(u))
+        return None
+    nuestros = {}
+    if handle and pid:
+        t = tiempos(handle)
+        if t is not None:
+            nuestros[int(pid)] = t
+    try:
+        nombres = _win_nombres()
+    except Exception:
+        nombres = {}
+    k32.OpenProcess.restype = wintypes.HANDLE
+    for p, nombre in nombres.items():
+        if p in nuestros or not (p in (pids or ()) or nombre in NUESTROS or nombre in ANTIVIRUS):
+            continue
+        h = k32.OpenProcess(0x1000, False, p)               # PROCESS_QUERY_LIMITED_INFORMATION (vale con el antivirus)
+        if not h:
+            continue
+        try:
+            t = tiempos(h)
+            if t is not None:
+                nuestros[p] = t
+        finally:
+            k32.CloseHandle(wintypes.HANDLE(h))
+    return total, total - n(idle), nuestros
 
 
 class _Grafica:

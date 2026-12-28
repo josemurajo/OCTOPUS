@@ -43,6 +43,16 @@ $log = Get-Content "$R\datos\logs\servidor.log" -Raw -ErrorAction SilentlyContin
 Resultado ($log -match "cheroot en .* \(HTTPS") "panel con cheroot y HTTPS"
 Resultado ([bool](Get-NetFirewallRule -DisplayName "OCTOPUS 8080" -ErrorAction SilentlyContinue)) "puertos abiertos en el Firewall de Windows"
 Resultado (Test-Path "$R\data\CREDENCIALES_INICIALES.txt") "contrasena inicial creada"
+# un agente que pide cerrar al acabar y manda datos que la ruta no lee (asi lo hace urllib): antes se quedaba sin
+# respuesta (IncompleteRead / RemoteDisconnected) con el servidor en Windows
+$py = @"
+import http.client, ssl
+c = http.client.HTTPSConnection('127.0.0.1', 8080, context=ssl._create_unverified_context(), timeout=20)
+c.request('POST', '/api/agente/ajustes', body=b'{"relleno": "' + b'x' * 5000 + b'"}', headers={'Connection': 'close', 'Content-Type': 'application/json', 'X-Octopus-Token': 'malo'})
+r = c.getresponse(); b = r.read(); print(r.status, len(b))
+"@
+$resp = (& "$R\python\python.exe" -c $py 2>&1 | Out-String).Trim()
+Resultado ($resp -match "^401 \d+") "el agente recibe la respuesta entera aunque la ruta no lea lo que manda" $resp
 
 # 2. si se cae, se levanta solo
 $procs | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }

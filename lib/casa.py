@@ -46,11 +46,24 @@ def nativo() -> bool:
 # ------------------------------------------------------------------------------------------- ajustes de cada modo
 PRESETS = {
     # en casa el panel solo se usa desde este mismo ordenador: menos pasos, nada de correos
-    "casa": {"dosfa": False, "informe_mensual": False, "multiempresa": False, "buscar_equipos": False,
+    # buscar los equipos de la red sigue encendido: en casa también hay varios ordenadores (antes se apagaba y el
+    # barrido de red, lo primero que hace falta, no aparecía por ningún lado)
+    "casa": {"dosfa": False, "informe_mensual": False, "multiempresa": False, "buscar_equipos": True,
              "monitorizacion": False, "discreto": True, "bloqueo_atacantes": True, "senuelos": True,
              "icono_usuario": True},
     "empresa": {"dosfa": True, "discreto": True},
 }
+
+
+def arreglos_al_actualizar(cm) -> None:
+    """Lo que hay que corregir una sola vez en servidores ya instalados (al arrancar la versión nueva)."""
+    try:
+        if not cm.get_config("arreglo_315_buscar_equipos"):
+            if cm.get_config("modo_uso") == "casa":
+                cm.set_config("buscar_equipos", True)    # el modo casa lo apagaba (3.1.4 y antes)
+            cm.set_config("arreglo_315_buscar_equipos", True)   # una sola vez: luego manda lo que elija el usuario
+    except Exception:
+        pass
 
 
 def aplicar_preset(modo: str, cm, usuario_id=None) -> None:

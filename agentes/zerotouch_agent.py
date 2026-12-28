@@ -32,9 +32,66 @@ from pathlib import Path
 
 PORT = int(os.environ.get("OCTOPUS_AGENT_PORT", "9999"))
 AGENT_VERSION = "3.3"
-_BACKUP_LOCK = threading.Lock()
-_BD_LOCK = threading.Lock()        # las copias de bases de datos van aparte: no esperan a una copia larga de discos
 SYSTEM = platform.system().lower()
+
+
+class CandadoCopia:
+    """Una sola copia a la vez en el equipo, aunque la pidan dos programas distintos.
+
+    Antes era solo un candado dentro del agente: la copia que lanza el instalador (`--copia`, otro proceso) y la que
+    hace el agente al arrancar se ponían a copiar lo mismo a la vez, y cada una frenaba a la otra. Ahora, además, se
+    bloquea un archivo pequeño junto al registro: si otro proceso ya lo tiene, esta copia no empieza. El sistema lo
+    suelta solo si el proceso se muere, así que nunca se queda atascado."""
+
+    def __init__(self, nombre: str):
+        self._hilo = threading.Lock()
+        self._nombre = nombre
+        self._fh = None
+
+    def ruta(self) -> Path:
+        return log_file().parent / self._nombre
+
+    def acquire(self, blocking: bool = False) -> bool:
+        if not self._hilo.acquire(blocking=blocking):
+            return False
+        try:
+            fh = open(self.ruta(), "a+b")
+        except OSError:
+            return True              # sin sitio para el archivo: al menos el candado de dentro del agente
+        try:
+            if SYSTEM == "windows":
+                import msvcrt
+                fh.seek(0)
+                msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            fh.close()
+            self._hilo.release()
+            return False
+        self._fh = fh
+        return True
+
+    def release(self) -> None:
+        fh, self._fh = self._fh, None
+        if fh is not None:
+            try:
+                if SYSTEM == "windows":
+                    import msvcrt
+                    fh.seek(0)
+                    msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+            except OSError:
+                pass
+            fh.close()
+        self._hilo.release()
+
+
+_BACKUP_LOCK = CandadoCopia("copia.candado")
+_BD_LOCK = CandadoCopia("copia_bd.candado")   # las copias de bases de datos van aparte: no esperan a una copia larga
 
 
 def app_dir() -> Path:
@@ -560,8 +617,9 @@ def aceptar_senuelos_actuales() -> None:
     _guardar_senuelos(estado)
 
 
-def _escanear(cfg: dict) -> dict | None:
-    """Compara el estado actual con el anterior y devuelve una alerta si parece un ataque."""
+def _escanear(cfg: dict, recorrer: bool = True) -> dict | None:
+    """Compara el estado actual con el anterior y devuelve una alerta si parece un ataque.
+    Con recorrer=False solo mira los señuelos (es muy rápido: se hace siempre, aunque el repaso completo espere)."""
     now = time.time()
     if senuelos_activos(cfg) and now >= _detector_state["suspended_until"]:
         tocados = revisar_senuelos()
@@ -570,11 +628,15 @@ def _escanear(cfg: dict) -> dict | None:
             return {"severidad": "critica", "motivo": "Archivo señuelo tocado (casi seguro un ransomware): " +
                     "; ".join(tocados[:5]), "evidencias": [t.rsplit(" (", 1)[0] for t in tocados][:80],
                     "detectado": datetime.now().astimezone().isoformat()}
+    if not recorrer:
+        return None
     previo = _detector_state["mtimes"]
     actual, cambiados, nuevos = {}, [], []
     contados = 0
     for base in backup_paths(cfg):
         for root, dirs, files in os.walk(base):
+            # lo que la copia tampoco guarda (cachés de programas que cambian sin parar): ni se mira
+            dirs[:] = [d for d in dirs if d.lower() not in _DETECTOR_SALTAR]
             for name in files:
                 p = os.path.join(root, name)
                 try:
@@ -627,16 +689,29 @@ def _escanear(cfg: dict) -> dict | None:
 
 def _https(cfg: dict, ruta: str, datos: dict, timeout: float = 30) -> dict:
     """Peticion al servidor OCTOPUS por HTTPS, comprobando su certificado con la autoridad de OCTOPUS."""
+    # Con http.client y sin «Connection: close» (urllib lo pone siempre): el servidor en Windows (cheroot) cerraba la
+    # conexión antes de mandar la respuesta cuando la ruta no leía lo enviado («IncompleteRead»). Visto en un portátil.
+    import http.client
+    import io
     import ssl
-    import urllib.request
+    import urllib.error
+    from urllib.parse import urlsplit
     url = str(cfg.get("panel_url") or f"https://{cfg.get('servidor') or cfg.get('ip_cerebro')}:8080").rstrip("/") + ruta
     ca = ca_servidor(cfg)
     ctx = ssl.create_default_context(cafile=ca) if ca else ssl.create_default_context()
-    req = urllib.request.Request(url, data=json.dumps(datos).encode(), method="POST", headers={
-        "Content-Type": "application/json", "User-Agent": f"octopus-agente/{AGENT_VERSION}",
-        "X-Octopus-Equipo": agent_host(cfg), "X-Octopus-Token": str(cfg.get("agent_token") or "")})
-    with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
-        return json.loads(r.read().decode("utf-8") or "{}")
+    u = urlsplit(url)
+    con = http.client.HTTPSConnection(u.hostname, u.port or 443, context=ctx, timeout=timeout)
+    try:
+        con.request("POST", (u.path or "/") + (f"?{u.query}" if u.query else ""), body=json.dumps(datos).encode(),
+                    headers={"Content-Type": "application/json", "User-Agent": f"octopus-agente/{AGENT_VERSION}",
+                             "X-Octopus-Equipo": agent_host(cfg), "X-Octopus-Token": str(cfg.get("agent_token") or "")})
+        r = con.getresponse()
+        cuerpo = r.read()
+        if r.status >= 400:
+            raise urllib.error.HTTPError(url, r.status, r.reason, r.headers, io.BytesIO(cuerpo))
+        return json.loads(cuerpo.decode("utf-8") or "{}")
+    finally:
+        con.close()
 
 
 def _avisar_cerebro(cfg: dict, alerta: dict) -> bool:
@@ -651,9 +726,23 @@ def _avisar_cerebro(cfg: dict, alerta: dict) -> bool:
     return False
 
 
+# carpetas que el detector no recorre: las mismas que la copia deja fuera (AppData\\Local, cachés...)
+_DETECTOR_SALTAR = {"local", "locallow", "temp", "cache", "caches", "node_modules", "$recycle.bin"}
+# el detector nunca debe gastar más que esta parte del tiempo de un núcleo: en un equipo lento con muchos archivos
+# repasarlo todo cada 10 s se comía el procesador (y además frenaba la copia, que lo veía como «el usuario»)
+DETECTOR_PARTE_MAX = 0.05
+
+
+def _espera_detector(intervalo: float, duro: float) -> float:
+    """Segundos hasta el próximo repaso: el intervalo elegido, o más si repasar tarda mucho en este equipo."""
+    return max(float(intervalo), duro / DETECTOR_PARTE_MAX - duro)
+
+
 def detector_loop() -> None:
     log("Detector de ataques activo")
+    duro, avisado, proximo = 0.0, False, 0.0
     while True:
+        intervalo = 10
         try:
             cfg = load_config()
             if cfg.get("detector", True) and not esta_aislado():
@@ -661,15 +750,26 @@ def detector_loop() -> None:
                     preparar_senuelos(cfg)
                 except Exception as exc:
                     log(f"Señuelos: {exc}")
+                intervalo = int(cfg.get("detector_intervalo", 10))
+                t0 = time.monotonic()
+                recorrer = t0 >= proximo
                 with _detector_lock:
-                    alerta = _escanear(cfg)
+                    alerta = _escanear(cfg, recorrer)
+                if recorrer:
+                    duro = time.monotonic() - t0
+                    proximo = time.monotonic() + _espera_detector(intervalo, duro)
                 if alerta and time.time() - _detector_state["last_alert"] > 600:
                     _detector_state["last_alert"] = time.time()
                     log(f"ATAQUE DETECTADO: {alerta['motivo']}")
                     _avisar_cerebro(cfg, alerta)
         except Exception as exc:
             log(f"Detector: error {exc}")
-        time.sleep(int(load_config().get("detector_intervalo", 10)))
+        espera = _espera_detector(intervalo, duro)
+        if espera > 60 and not avisado:
+            avisado = True
+            log(f"Detector: repasar los archivos tarda {duro:.0f} s en este equipo; se repasan cada {espera:.0f} s "
+                "para no gastar procesador (los señuelos se siguen mirando cada pocos segundos)")
+        time.sleep(intervalo)
 
 
 # ---------------------------------------------------------------------------
@@ -1285,6 +1385,8 @@ def ejecutar_copia(cmd: list[str], env: dict) -> subprocess.CompletedProcess:
     o usa el equipo a fondo, y a toda velocidad cuando lo deja. El resultado lleva .discreto con lo que pasó."""
     mod, aj = _discreto_mod(), ajustes_discreto()
     if mod and aj.get("activo", True):
+        if hasattr(mod, "contar_como_nuestro"):
+            mod.contar_como_nuestro(pid_agente())   # el agente vigilando archivos no es «la persona usando el equipo»
         return mod.ejecutar(cmd, env=env, timeout=12 * 3600, cuidar_bateria=bool(aj.get("bateria", True)), log=log)
     return run_cmd(cmd, env=env)
 
@@ -2002,8 +2104,24 @@ def monitor_loop() -> None:
                 log(f"Monitorizacion: {exc.__class__.__name__}")
 
 
+def _archivo_pid() -> Path:
+    return log_file().parent / "agente.pid"
+
+
+def pid_agente() -> int | None:
+    """El número del agente principal (lo apunta al arrancar), para que la copia lanzada aparte sepa cuál es."""
+    try:
+        return int(_archivo_pid().read_text().strip())
+    except (OSError, ValueError):
+        return None
+
+
 def main() -> None:
     log("Iniciando agente OCTOPUS")
+    try:
+        _archivo_pid().write_text(str(os.getpid()))
+    except OSError:
+        pass
     log(f"Directorio: {app_dir()}")
     if _discreto_mod():
         _discreto_mod().bajar_prioridad_propia()   # el agente vigila en segundo plano: el usuario es lo primero

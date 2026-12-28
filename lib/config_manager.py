@@ -88,6 +88,8 @@ class ConfigManager:
 
         # «casa» (OCTOPUS en el propio ordenador de una persona) o «empresa»; vacío = se pregunta al entrar
         "modo_uso": "",
+        # arreglos que se hacen una sola vez al actualizar (lib/casa.py, arreglos_al_actualizar)
+        "arreglo_315_buscar_equipos": False,
 
         # Arreglar solos los avisos sin riesgo (repetir copias, quitar bloqueos...); lo que borra datos pide permiso
         "autoarreglo": True,

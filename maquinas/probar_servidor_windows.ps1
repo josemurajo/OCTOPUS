@@ -51,7 +51,7 @@ Write-Log "Instalando el servidor nativo en $VM (unos minutos: descarga Python, 
 $t0 = Get-Date
 $i = Invoke-WinVM $VM "Remove-Item 'C:\OctopusServidor' -Recurse -Force -ErrorAction SilentlyContinue; robocopy C:\OCTOPUS C:\OctopusServidor /MIR /XD __pycache__ .git data datos /XF .env /NFL /NDL /NJH /NJS | Out-Null; & powershell -NoProfile -ExecutionPolicy Bypass -File C:\OctopusServidor\instalar_servidor_windows.ps1 -SinPreguntas -IP $IP -Registro C:\OctopusServidor\instalacion.log; `"CODIGO=`$LASTEXITCODE`""
 $codigo = if (($i.Output -join " ") -match "CODIGO=(-?\d+)") { [int]$Matches[1] } else { -1 }
-Invoke-WinVM $VM "Copy-Item C:\OctopusServidor\instalacion.log C:\vagrant_host\reportes\servidor_windows_instalacion.log -Force -ErrorAction SilentlyContinue; Copy-Item `$env:ProgramData\OCTOPUS-Servidor-instalacion.txt C:\vagrant_host\reportes\servidor_windows_progreso.txt -Force -ErrorAction SilentlyContinue" | Out-Null
+Invoke-WinVM $VM "Copy-Item C:\OctopusServidor\instalacion.log C:\vagrant_host\reportes\servidor_windows_instalacion.log -Force -ErrorAction SilentlyContinue; Copy-Item `$env:ProgramData\OCTOPUS-Servidor\instalacion.txt C:\vagrant_host\reportes\servidor_windows_progreso.txt -Force -ErrorAction SilentlyContinue" | Out-Null
 if ($codigo -eq 0) { Add-Result "PASS" "${VM}: instalador nativo terminado sin errores" ("{0:N0} s, sin WSL2 ni Docker" -f ((Get-Date) - $t0).TotalSeconds) }
 else { Add-Result "FAIL" "${VM}: instalador nativo" ("codigo $codigo. " + (($i.Output | Select-Object -Last 8) -join " | ")); exit (Write-Report) }
 

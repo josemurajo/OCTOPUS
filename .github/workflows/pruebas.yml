@@ -43,6 +43,8 @@ jobs:
         run: python tests/ci/prueba_monitor_colector.py
       - name: Modo discreto (no molestar si el usuario juega o usa el equipo a fondo)
         run: python tests/ci/prueba_discreto.py
+      - name: Una sola copia a la vez (y el detector sin comerse el procesador)
+        run: python tests/ci/prueba_candado.py
       - name: Copias cortadas o fallidas (se repiten solas)
         run: python tests/ci/prueba_reintentos.py
       - name: Avisos por Telegram (largos, sin token, aviso si fallan)
@@ -223,7 +225,7 @@ jobs:
         if: failure()
         shell: pwsh
         run: |
-          foreach ($f in @("$env:ProgramData\OCTOPUS-Servidor-instalacion.txt", "$env:RUNNER_TEMP\instalacion.log",
+          foreach ($f in @("$env:ProgramData\OCTOPUS-Servidor\instalacion.txt", "$env:RUNNER_TEMP\instalacion.log",
                            "$env:ProgramData\OCTOPUS-Servidor\datos\logs\servidor.log", "$env:ProgramData\OCTOPUS-Servidor\datos\logs\actualizador.log",
                            "C:\ProgramData\Octopus\agent.log")) {
             if (Test-Path $f) { Write-Host "===== $f"; Get-Content $f -Tail 80 }

@@ -3062,7 +3062,11 @@ def equipo_nuevo():
             flash(f'Conectando con {nombre} ({ip}) para instalar OCTOPUS. Tarda unos minutos; esta página se actualiza sola.', 'success')
             return redirect(url_for('equipo', system_id=sid))
         return redirect(url_for('equipo_instalar', system_id=sid))
-    return render_template('equipo_nuevo.html', rutas_defecto=alta_equipos.RUTAS_POR_DEFECTO,
+    # viene de «Buscar equipos en la red»: el nombre, el sistema y la IP ya rellenos
+    pre = {'hostname': (request.args.get('hostname') or '')[:63],
+           'so': request.args.get('so') if request.args.get('so') in ('linux', 'windows', 'macos') else '',
+           'ip': (request.args.get('ip') or '')[:45]}
+    return render_template('equipo_nuevo.html', rutas_defecto=alta_equipos.RUTAS_POR_DEFECTO, pre=pre,
                            multi=_fun.activa('multiempresa'), clientes=_clientes_lista() if _fun.activa('multiempresa') else [])
 
 
@@ -3449,6 +3453,7 @@ def _inyectar_incidentes():
 import ordenes as _ordenes
 # primero las tablas del panel: en una instalacion nueva, ordenes.init anade columnas a «systems» y tiene que existir ya
 init_db()
+_casa.arreglos_al_actualizar(config_manager)
 _ordenes.init(DB_FILE)
 _seg.init(DB_FILE)
 _mon.init(DB_FILE)

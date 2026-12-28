@@ -19,6 +19,31 @@ sys.path.insert(0, str(BASE_DIR / "lib"))
 os.chdir(BASE_DIR / "lib")
 
 
+LEER_ANTES_MAX = 32 * 1024 * 1024   # 32 MB: lo que mandan los agentes (ajustes, avisos, monitorización) cabe de sobra
+
+
+def leer_cuerpo_antes(app):
+    """Lee entera la petición ANTES de contestar.
+
+    Con HTTPS en cheroot, si una ruta contesta sin leer lo que le han mandado (p. ej. «no autorizado», o los ajustes
+    del agente, que no necesitan el cuerpo) y el agente pidió cerrar la conexión al acabar (urllib lo pide siempre),
+    cheroot cierra con datos sin leer y Windows corta la conexión de golpe: el agente se quedaba sin respuesta
+    («IncompleteRead» / «RemoteDisconnected»). Visto en un portátil real con el servidor en Windows."""
+    import io
+
+    def envoltorio(environ, start_response):
+        try:
+            n = int(environ.get("CONTENT_LENGTH") or 0)
+        except ValueError:
+            n = 0
+        if 0 < n <= LEER_ANTES_MAX:
+            datos = environ["wsgi.input"].read(n)
+            environ["wsgi.input"] = io.BytesIO(datos)
+            environ["CONTENT_LENGTH"] = str(len(datos))
+        return app(environ, start_response)
+    return envoltorio
+
+
 def main() -> int:
     from cheroot import wsgi
     import admin_panel
@@ -28,7 +53,7 @@ def main() -> int:
     puerto = int(os.environ.get("ADMIN_PORT") or env.get("ADMIN_PORT") or "8080")
     bind = os.environ.get("ADMIN_BIND") or env.get("ADMIN_BIND") or "0.0.0.0"
     hilos = int(os.environ.get("PANEL_THREADS", "32"))
-    servidor = wsgi.Server((bind, puerto), admin_panel.app, numthreads=hilos, request_queue_size=64,
+    servidor = wsgi.Server((bind, puerto), leer_cuerpo_antes(admin_panel.app), numthreads=hilos, request_queue_size=64,
                            timeout=300, server_name="octopus")
     if admin_panel.USE_HTTPS:
         from cheroot.ssl.builtin import BuiltinSSLAdapter

@@ -45,6 +45,28 @@ try:
 except Exception as exc:
     chk(False, "gráfica: no debe romper nada", exc)
 
+# 2a. lo de OCTOPUS (y el antivirus) no cuenta como «la persona»: un programa que gasta procesador se descuenta
+#     en cuanto se apunta como nuestro (así pasaba en el portátil: el agente vigilando archivos frenaba la copia)
+quemar = subprocess.Popen([sys.executable, "-c", "import time\nt=time.time()\nwhile time.time()-t<20: pass"])
+try:
+    def medida(apuntar: bool) -> float:
+        d._PIDS_NUESTROS.discard(quemar.pid)
+        if apuntar:
+            d.contar_como_nuestro(quemar.pid)
+        m = d._Procesador()
+        m.medir(None)
+        time.sleep(2)
+        return m.medir(None) or 0.0
+    time.sleep(0.5)
+    sin, con = medida(False), medida(True)
+    nucleos = __import__("os").cpu_count() or 1
+    chk(sin - con >= 50 / nucleos, "un programa nuestro que gasta no frena la copia", f"sin descontar {sin:.0f}% · "
+        f"descontado {con:.0f}% · {nucleos} núcleos")
+finally:
+    quemar.kill()
+    d._PIDS_NUESTROS.discard(quemar.pid)
+chk("restic.exe" in d.NUESTROS and "msmpeng.exe" in d.ANTIVIRUS, "el motor de copias y el antivirus se descuentan")
+
 # 2b. gráfica AMD en Linux (gpu_busy_percent): se simula la carpeta del sistema con dos tarjetas
 import tempfile  # noqa: E402
 import os  # noqa: E402

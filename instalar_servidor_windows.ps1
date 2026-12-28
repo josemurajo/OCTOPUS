@@ -37,9 +37,10 @@ $REST_URL   = "https://github.com/restic/rest-server/releases/download/v0.13.0/r
 $REST_SHA   = "b8c465acfc242985767ed53297eb71ee48eba666d16fafbe324a8883a59251d4"
 
 # Banderines: cada paso queda apuntado con la hora, para saber siempre hasta donde llego y por que se paro
-$Progreso = Join-Path $env:ProgramData "OCTOPUS-Servidor-instalacion.txt"
+# (dentro de la carpeta de OCTOPUS: todo lo de la instalación queda en un solo sitio, también con -Destino)
+$Progreso = Join-Path $R "instalacion.txt"
 function Marca($t) {
-    try { Add-Content -Path $Progreso -Value ("[{0}] {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $t) -Encoding UTF8 } catch { }
+    try { if (-not (Test-Path $R)) { New-Item -ItemType Directory -Force -Path $R | Out-Null }; Add-Content -Path $Progreso -Value ("[{0}] {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $t) -Encoding UTF8 } catch { }
 }
 function Paso($t)  { Marca "==> $t"; Write-Host ""; Write-Host "==> $t" -ForegroundColor Cyan }
 function Bien($t)  { Marca "OK  $t"; Write-Host "    $t" -ForegroundColor Green }
@@ -307,7 +308,10 @@ Write-Host "  Panel:        https://$($IP):$pPanel   (el navegador avisara del c
 Write-Host "  Usuario:      admin"
 if (Test-Path $credOrig) {   # se ve aqui mismo: el servidor puede no tener escritorio (Server Core, por SSH)
     $clave = (Select-String -Path $credOrig -Pattern 'contrasena' | Select-Object -First 1).Line -replace '^[^:]*:\s*', ''
+    # la contraseña sale en pantalla pero NO en el registro de la instalación (-Registro): ese archivo se queda
+    if ($Registro) { Stop-Transcript | Out-Null }
     if ($clave) { Write-Host "  Contrasena:   $clave   (un solo uso: el panel te pedira cambiarla)" }
+    if ($Registro) { try { Start-Transcript -Path $Registro -Append -ErrorAction Stop | Out-Null } catch { } }
     Write-Host "                (tambien en $credOrig; borralo despues de entrar)"
 }
 Write-Host "  Copias en:    $Boveda"
