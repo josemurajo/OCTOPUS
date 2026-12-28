@@ -3,7 +3,7 @@
 Cada versión publicada va firmada por José Murillo Rajo. Los servidores se actualizan solos (o desde el panel) y solo
 instalan versiones con esa firma. Lo más nuevo, arriba.
 
-## 3.1.6 - en preparación
+## 3.1.6 - 2026-12-28 (modo oscuro y primer paso de «Reinstalar o cambiar de sistema»)
 
 - **Modo oscuro**: botón 🌙 arriba a la derecha en todas las pantallas (también en la de entrar). Se recuerda en
   cada navegador, y la primera vez sigue lo que tenga elegido el ordenador o el móvil.
