@@ -51,8 +51,9 @@ Se hacen al acabar la prueba de copia y recuperación, cada uno con su prueba en
   el aviso, en vez de «Hacer copia ahora»; pulsar mil veces no pide otra copia (3.1.7).
 - ✅ «Almacén bloqueado» ya no sale mientras un equipo está copiando, y no sale repetido (3.1.7).
 - ✅ Ajustes → Funciones con **un solo «Guardar cambios»** al final (antes, uno por función) (3.1.7).
-- ⬜ Pantalla «Todo lo que puede hacer OCTOPUS»: cada función, si está encendida y un botón para encenderla, para que
-  nada quede escondido (en modo casa y básico se ven pocas).
+- ✅ Ajustes: la tarjeta «Funciones» enseña lo encendido y lo apagado, con enlace a cada una (3.1.7).
+- ✅ Monitorización: temperaturas de gráfica y discos cuando Windows no da la del procesador; «Estabilidad» más
+  clara; gráficas con los primeros puntos (3.1.7).
 - ⬜ Que los demás avisos también se miren unos a otros (que no digan «no he podido arreglarlo» cuando solo hay
   que esperar).
 - ⬜ **Comandos de Linux en un servidor Windows** («sudo bash octopus.sh ajustes» en la regla 3-2-1).

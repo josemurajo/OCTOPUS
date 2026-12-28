@@ -3272,7 +3272,13 @@ def ajustes():
     import mantenimiento as _mant
     with get_db_connection() as c:
         kit = c.execute("SELECT timestamp FROM audit_logs WHERE action = 'RECOVERY_KIT' ORDER BY timestamp DESC LIMIT 1").fetchone()
-    return render_template('ajustes.html', user=user, eventos=eventos, https=USE_HTTPS, cfg=cfg,
+    # resumen para la tarjeta «Funciones»: qué está encendido y qué no (para que nada quede escondido)
+    _enc = [f for f in _fun.FUNCIONES if _fun.activa(f['clave'])]
+    _apag = [f for f in _fun.FUNCIONES if not _fun.activa(f['clave'])]
+    resumen_fun = {'encendidas': [(f['clave'], f['nombre']) for f in _enc], 'apagadas': [(f['clave'], f['nombre']) for f in _apag],
+                   'en_pruebas': sum(1 for f in _apag if f.get('en_pruebas')),
+                   'experto': sum(1 for f in _apag if f['nivel'] == 'experto')}
+    return render_template('ajustes.html', user=user, eventos=eventos, https=USE_HTTPS, cfg=cfg, resumen_fun=resumen_fun,
                            aprobaciones=_seg.pendientes(DB_FILE),
                            mant=_mant.leer_estado(), mant_nombres=_mant.NOMBRES,
                            kit_fecha=kit['timestamp'] if kit else None,

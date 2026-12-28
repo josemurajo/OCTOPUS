@@ -368,15 +368,16 @@ def explicar_fallos(lento: dict) -> list[str]:
         else:
             out.append(f"Pantallazo {cod}: busca ese código en Internet o enséñaselo a un técnico.")
     if fa.get("reinicios"):
-        out.append(f"Se apagó de golpe {fa['reinicios']} vez/veces sin pantallazo: suele ser un corte de luz, el botón "
-                   "de apagado o la fuente de alimentación.")
+        n = fa['reinicios']
+        out.append(f"Se apagó de golpe {'1 vez' if n == 1 else f'{n} veces'} sin pantallazo: suele ser un corte de luz, "
+                   "mantener pulsado el botón de apagado o la fuente de alimentación.")
     for c in lento.get("cuelgues") or []:
         if (c.get("veces") or 0) < 2:
             continue
         prog, mod = c.get("programa") or "?", (c.get("modulo") or "").strip()
         ml = mod.lower()
         if mod == "(no responde)":
-            por = "se quedó colgado (sin responder)"
+            por = None
         elif re.match(r"^(nv|amd|ati|ig|intel).*\.dll$", ml):
             por = "por el controlador de la tarjeta gráfica: actualízalo"
         elif not mod or ml == prog.lower():
@@ -385,7 +386,10 @@ def explicar_fallos(lento: dict) -> list[str]:
             por = "por un fallo interno (a menudo un complemento o archivos del programa dañados): actualízalo o reinstálalo"
         else:
             por = f"por una pieza llamada «{mod}» (a menudo un complemento): quita complementos o reinstala"
-        out.append(f"«{prog}» se cerró {c['veces']} veces {por}.")
+        if por is None:
+            out.append(f"«{prog}» se quedó colgado {c['veces']} veces (dejó de responder y hubo que cerrarlo).")
+        else:
+            out.append(f"«{prog}» se cerró {c['veces']} veces {por}.")
     return out
 
 

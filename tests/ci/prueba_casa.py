@@ -119,6 +119,9 @@ def unidad():
     chk("data-progreso-sid" in c.get("/inicio").get_data(as_text=True), "Inicio también enseña la barra")
     _o.guardar_progreso(eq["hostname"], None)
     chk(c.get(f"/api/equipos/{eq['id']}/progreso").get_json()["copiando"] is None, "al acabar la copia, la barra se va")
+    t = c.get("/ajustes").get_data(as_text=True)
+    chk("Encendidas (" in t and "Apagadas (" in t and 'class="chip-fun' in t,
+        "Ajustes: la tarjeta «Funciones» enseña qué está encendido y qué no")
     # Ajustes → Funciones: un solo «Guardar cambios» para todo (antes, un botón por función)
     t = c.get("/ajustes/funciones").get_data(as_text=True)
     chk(t.count('type="submit" id="guardar-boton"') == 1 and ">Guardar</button>" not in t and 'onchange="this.form.submit()"' not in t,

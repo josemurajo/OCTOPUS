@@ -24,12 +24,22 @@
     <p class="small muted" style="margin-top:10px">Últimos accesos:</p>
     <table class="small">{% for e in eventos %}<tr><td>{{ e.timestamp | hace }}</td><td>{{ 'Correcto' if e.action == 'LOGIN' else 'Fallido' if e.action == 'LOGIN_FAILED' else 'Bloqueado' }}</td><td class="muted">{{ e.ip_address }}</td></tr>{% endfor %}</table>
   </div>
-  <div class="card">
+  <div class="card" style="grid-column: 1 / -1">
     <h2>Funciones</h2>
-    <p class="muted small">Encender, apagar y ajustar todo lo que hace OCTOPUS. Modo {{ 'experto' if modo_experto() else 'básico' }}.</p>
-    <div class="actions" style="margin-top:10px">
-      <a class="btn" href="{{ url_for('ajustes_funciones') }}">Ver todas las funciones</a>
+    <p class="muted small">Encender, apagar y ajustar todo lo que hace OCTOPUS. Estás en modo {{ 'experto' if modo_experto() else 'básico' }}.</p>
+    <p class="small" style="margin:12px 0 6px"><strong>Encendidas ({{ resumen_fun.encendidas | length }})</strong></p>
+    <div class="chips-fun">{% for k, n in resumen_fun.encendidas %}<a class="chip-fun on" href="{{ url_for('ajustes_funciones') }}#{{ k }}">● {{ n }}</a>{% else %}<span class="muted small">Ninguna</span>{% endfor %}</div>
+    <p class="small" style="margin:14px 0 6px"><strong>Apagadas ({{ resumen_fun.apagadas | length }})</strong>
+      {% if resumen_fun.en_pruebas %}<span class="muted"> · {{ resumen_fun.en_pruebas }} en pruebas</span>{% endif %}
+      {% if resumen_fun.experto and not modo_experto() %}<span class="muted"> · {{ resumen_fun.experto }} solo en modo experto</span>{% endif %}</p>
+    <div class="chips-fun">{% for k, n in resumen_fun.apagadas %}<a class="chip-fun" href="{{ url_for('ajustes_funciones') }}#{{ k }}">○ {{ n }}</a>{% endfor %}</div>
+    <div class="actions" style="margin-top:14px">
+      <a class="btn btn-primary" href="{{ url_for('ajustes_funciones') }}">Encender o apagar funciones</a>
     </div>
+    <style>.chips-fun { display: flex; flex-wrap: wrap; gap: 6px; }
+      .chip-fun { font-size: 12.5px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+      .chip-fun:hover { text-decoration: none; border-color: var(--accent); }
+      .chip-fun.on { background: var(--ok-soft); color: var(--ok); border-color: transparent; }</style>
   </div>
   <div class="card">
     <h2>Avisos</h2>

@@ -48,6 +48,10 @@ table.procs .mini > i { display: block; height: 100%; width: 0; background: var(
 .disco dt { color: var(--muted); } .disco dd { text-align: right; }
 .kv2 { display: grid; grid-template-columns: max-content 1fr; gap: 5px 16px; font-size: 14px; }
 .kv2 dt { color: var(--muted); } .kv2 dd { overflow-wrap: anywhere; }
+.explica-lista { list-style: none; margin: 14px 0 0; padding: 0; font-size: 14px; line-height: 1.5; }
+.explica-lista:empty { display: none; }
+.explica-lista li { padding: 8px 0 8px 22px; border-top: 1px solid var(--line); position: relative; }
+.explica-lista li::before { content: "›"; position: absolute; left: 6px; color: var(--muted); font-weight: 700; }
 .rangos { display: inline-flex; gap: 4px; }
 .rangos button { border: 1px solid var(--line); background: var(--card); border-radius: 7px; padding: 3px 10px; font-size: 13px; cursor: pointer; color: var(--muted); }
 .rangos button.act { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-soft); }
@@ -111,13 +115,13 @@ table.procs .mini > i { display: block; height: 100%; width: 0; background: var(
     <div class="discos-salud" id="s-discos"><span class="muted small">Se mira cada 10 minutos. Los primeros datos tardan un poco.</span></div></div>
 
   <div class="cols">
-    <div class="card"><h2>Temperaturas y ventiladores</h2><div id="tv"><span class="muted small">–</span></div></div>
+    <div class="card"><h2>Temperaturas y ventiladores</h2><div id="tv"><span class="muted small">–</span></div><p class="small muted" id="tv-nota" style="margin-top:6px"></p></div>
     <div class="card"><h2>Batería</h2><div id="bat"><span class="muted small">Este equipo no tiene batería (o no la da a conocer).</span></div></div>
   </div>
 
   <div class="cols">
     <div class="card"><h2>Estabilidad <small>últimos 7 días</small></h2><dl class="kv2" id="est"><dt class="muted">–</dt><dd></dd></dl>
-      <ul class="small" id="est-porque" style="margin:8px 0 0"></ul></div>
+      <ul class="explica-lista" id="est-porque"></ul></div>
     <div class="card"><h2>Internet</h2><dl class="kv2" id="inet"><dt class="muted">Se comprueba cada 5 minutos…</dt><dd></dd></dl></div>
   </div>
 
@@ -284,10 +288,17 @@ table.procs .mini > i { display: block; height: 100%; width: 0; background: var(
     if (tmax != null) { txt('t-temp', nf0.format(tmax) + ' °C'); cls('t-temp', 'val ' + nivel(tmax, 80, 92)); empuja('temp', tmax);
       txt('t-temp-sub', temps.find(t => t.c === tmax).nombre); } else { txt('t-temp', '–'); txt('t-temp-sub', 'el equipo no la da a conocer'); }
     spark('g-temp', serie.temp, 0, C.bad);
+    // si el equipo no da la del procesador (casi todos los Windows), al menos las de la tarjeta gráfica y los discos
+    const gt = (d.gpu || []).filter(x => x.temp != null).map(x => ({ k: 'g' + x.nombre, n: '🎮 ' + (x.nombre || 'Tarjeta gráfica'), p: x.temp, v: nf0.format(x.temp) + ' °C', a: 80, b: 90 }));
+    const dt = (L.discos_salud || []).filter(x => x.temperatura != null).map(x => ({ k: 'd' + (x.nombre || x.modelo), n: '💽 ' + (x.modelo || x.nombre || 'Disco'), p: x.temperatura, v: x.temperatura + ' °C', a: 55, b: 65 }));
     const tv = temps.map(t => ({ k: 't' + t.nombre, n: t.nombre, p: t.c, v: nf0.format(t.c) + ' °C', a: 75, b: 90 }))
+      .concat(gt, dt)
       .concat((d.ventiladores || []).map(f => ({ k: 'f' + f.nombre, n: '🌀 ' + f.nombre, p: Math.min(100, f.rpm / 50), v: nf0.format(f.rpm) + ' rpm', a: 101, b: 101 })));
-    if (!lista('tv', tv, x => x.k, filaBarra, (el, x) => { txt(el.children[0], x.n); barra(el.querySelector('i'), x.p, x.a, x.b); txt(el.children[2], x.v); }))
-      txt('tv', d.so === 'darwin' ? 'macOS no deja leer las temperaturas sin herramientas extra.' : 'Este equipo no da a conocer sus temperaturas.');
+    const hayTv = lista('tv', tv, x => x.k, filaBarra, (el, x) => { txt(el.children[0], x.n); barra(el.querySelector('i'), x.p, x.a, x.b); txt(el.children[2], x.v); });
+    txt('tv-nota', temps.length ? '' : (d.so === 'darwin' ? 'macOS no deja leer la temperatura del procesador sin herramientas extra.'
+      : 'Windows no deja leer la temperatura del procesador sin un programa del fabricante (o un controlador que el antivirus suele bloquear).')
+      + (hayTv ? ' Arriba, las que sí se pueden leer.' : ' Tampoco la dan la tarjeta gráfica ni los discos.'));
+    if (!hayTv) txt('tv', '');
     // bateria
     const b = d.bateria;
     if (b && b.porcentaje != null) {
@@ -428,7 +439,11 @@ table.procs .mini > i { display: block; height: 100%; width: 0; background: var(
     function linea(d, col, relleno) { x.beginPath(); let empezado = false, ant = null;
       d.forEach((v, i) => { if (v == null) { empezado = false; return; } const px = izq + (ts[i] - t0) / (t1 - t0) * (w - izq), py = 4 + alto * (1 - Math.min(v, tope) / tope);
         if (!empezado || (ant != null && ts[i] - ant > 3 * pasoH)) { x.moveTo(px, py); empezado = true; } else x.lineTo(px, py); ant = ts[i]; });
-      x.strokeStyle = col; x.lineWidth = 1.6; x.lineJoin = 'round'; x.stroke(); }
+      x.strokeStyle = col; x.lineWidth = 1.6; x.lineJoin = 'round'; x.stroke();
+      // un punto sin vecinos (p. ej. recién activada la monitorización) no hace línea: se pinta como un punto
+      x.fillStyle = col; d.forEach((v, i) => { if (v == null || d[i - 1] != null || d[i + 1] != null) return;
+        const px = izq + (ts[i] - t0) / (t1 - t0) * (w - izq), py = 4 + alto * (1 - Math.min(v, tope) / tope);
+        x.beginPath(); x.arc(px, py, 2.5, 0, 6.3); x.fill(); }); }
     linea(datos, color); if (datos2) linea(datos2, color2);
   }
   let pasoH = 60;

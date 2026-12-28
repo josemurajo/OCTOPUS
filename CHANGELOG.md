@@ -13,6 +13,11 @@ instalan versiones con esa firma. Lo más nuevo, arriba.
   pulsar). Ahora tocas lo que quieras, abajo sale «Tienes 3 cambios sin guardar» con «Guardar cambios» y «Deshacer»,
   y antes de guardar te dice la lista de lo que vas a cambiar. Si algo está mal, no se guarda nada a medias; y si
   intentas salir de la página sin guardar, te avisa.
+- **Ajustes enseña qué tienes**: la tarjeta «Funciones» lista lo encendido (en verde) y lo apagado, con cuántas están
+  en pruebas o solo en modo experto; cada una lleva directo a su sitio para encenderla.
+- **Monitorización más clara**: si Windows no deja leer la temperatura del procesador, salen al menos las de la
+  tarjeta gráfica y los discos, y explica por qué; las explicaciones de «Estabilidad» van separadas y sin «vez/veces»
+  («se quedó colgado 20 veces»); y las gráficas recién activadas enseñan sus primeros puntos.
 - **Menos avisos que asustan**: «El almacén se ha quedado bloqueado» ya no sale mientras un equipo está copiando (el
   bloqueo es de esa copia y se va solo), y los avisos del almacén ya no salen repetidos.
 
