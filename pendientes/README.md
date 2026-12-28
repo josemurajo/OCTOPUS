@@ -2,7 +2,7 @@
 
 ✅ = hecho · ⬜ = falta · 🟡 = hecho pero «en pruebas» (falta probarlo en algo real)
 
-Actualizado: 28/12/2026 (3.1.6 publicada; prueba real con el portátil HP en marcha).
+Actualizado: 28/12/2026 07:00 (3.1.6 publicada; 3.1.7 en pruebas de GitHub; prueba con el portátil en pausa).
 El detalle antiguo, con la historia de cada cosa, está en [historial.md](historial.md).
 
 ## Índice
@@ -25,7 +25,12 @@ Cada paso se comprueba con datos, sin dar nada por hecho.
 - ✅ Agente instalado en el portátil; se conecta solo por HTTPS al PC.
 - ✅ Actualizado el servidor 3.1.4 → 3.1.5 → 3.1.6 desde el panel (firma comprobada).
 - ✅ Agente nuevo en el portátil (una sola copia a la vez, el freno ya no cuenta a OCTOPUS ni al antivirus).
-- ⬜ Primera copia completa del portátil (en marcha: ~56 GB, de ellos 30,6 GB de una máquina de VirtualBox).
+- ⬜ Primera copia completa del portátil (en marcha: 41,6 de ~56 GB a las 06:48; de ellos 30,6 GB de una máquina de
+  VirtualBox). **Parado aquí a petición de José (28/12, 07:00) hasta que vuelva: no seguir solo.**
+- Orden al volver: 1) mirar que la copia terminó bien; 2) José pulsa «Hacer copia ahora»; 3) borrar «PRUEBA OCTOPUS»
+  (preguntar antes) y recuperarla desde el panel; 4) comprobar las huellas (foto_falsa.jpg 069750240DA6465B,
+  lista_compra.csv 87CBB4E9A429FA10, nota de prueba.txt E540BBB644C761E7, subcarpeta\otro archivo.txt
+  C107711358F2049C); 5) preparar la 3.1.7 si la CI está en verde; 6) lanzar la investigación de temperaturas.
 - ⬜ Copia con la carpeta de prueba «PRUEBA OCTOPUS» del escritorio, borrarla y recuperarla desde el panel;
   comprobar que los 4 archivos vuelven idénticos (huella SHA-256).
 - ⬜ Imagen de disco de Windows (en el pen de 84 GB o en el PC) y recuperarla.
@@ -117,7 +122,11 @@ Viene apagado hasta probarlo en algo real (se enciende en Ajustes → Funciones,
 - ⬜ Imagen ISO «todo en uno» y VMware ESXi.
 - ⬜ Botón «No he sido yo» en el aviso de acceso desde un navegador nuevo.
 - ⬜ Correo de soporte además de Telegram, y sugerencias en GitHub (opcional).
-- ⬜ Temperaturas en Windows y Mac (muchos equipos no las dan sin programas del fabricante).
+- ⬜ **Temperatura del procesador en Windows y Mac**: Windows solo la da con un controlador del núcleo. Opción buena:
+  LibreHardwareMonitor (libre) con el controlador PawnIO, como función **opcional, apagada de serie, por equipo**,
+  con aviso (instala un controlador; algunos antitrampas de juegos podrían detectarlo) y desinstalación al apagarla.
+  También leer de HWiNFO si el usuario ya lo tiene. Antes, la investigación (prompt preparado el 28/12: qué usa la
+  gente, qué quiere y cómo, y la mejor manera en Windows, Linux y Mac) — no se lanzó por falta de uso.
 - ⬜ Monitorización: decidir si se puede entrar al equipo a distancia desde ahí.
 - ⬜ «Prueba de las pruebas» (comprobar que las pruebas detectan fallos a propósito) y guía «sin portátil».
 
