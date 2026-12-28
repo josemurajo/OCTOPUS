@@ -22,7 +22,7 @@ Léelo antes de tocar nada. Son las reglas del proyecto que José ha ido dejando
 ## Antes de construir algo
 - **Mira si ya existe**: la lista de `lib/funciones.py`, `git log --oneline`, `ls agentes lib templates`. Ya pasó
   una vez que se hizo dos veces lo mismo (las copias de bases de datos).
-- Lee `MAPA_DEL_CODIGO.md` (dónde está cada cosa) y `PENDIENTES.md` (qué falta y qué necesita José).
+- Lee `MAPA_DEL_CODIGO.md` (dónde está cada cosa) y `pendientes/README.md` (qué falta y qué necesita José, todo en una lista).
 
 ## Pruebas
 - Cada push pasa `.github/workflows/pruebas.yml` en Linux, Windows y Mac reales. No des nada por terminado con

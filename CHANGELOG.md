@@ -11,7 +11,7 @@ instalan versiones con esa firma. Lo más nuevo, arriba.
   «Reinstalar o cambiar de sistema» comprueba si está listo (copia reciente, espacio, cargador, arranque moderno,
   Secure Boot, chip TPM, cifrado, licencia de Windows en la BIOS…) y dice qué se le podría poner: Windows 11 o 10,
   Linux, o reinstalar macOS en un Mac. De momento solo comprueba: no borra ni cambia nada. Lo siguiente, por partes
-  y probado antes en un equipo de pruebas, es la reinstalación de verdad (ver PENDIENTES.md).
+  y probado antes en un equipo de pruebas, es la reinstalación de verdad (ver pendientes/README.md).
 
 ## 3.1.5 - 2026-12-28 (arreglos de la primera prueba en un portátil de verdad)
 
