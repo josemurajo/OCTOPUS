@@ -3,6 +3,34 @@
 Cada versión publicada va firmada por José Murillo Rajo. Los servidores se actualizan solos (o desde el panel) y solo
 instalan versiones con esa firma. Lo más nuevo, arriba.
 
+## 3.1.5 - 2026-12-28 (arreglos de la primera prueba en un portátil de verdad)
+
+Probado con el servidor en un PC con Windows 11 y un portátil viejo (2 núcleos, 4 GB) en la misma red.
+
+- **Una sola copia a la vez**: el instalador lanzaba la primera copia y el agente, al arrancar, otra igual. Las dos
+  copiaban lo mismo a la vez y cada una frenaba a la otra (en 8 minutos, 0,1 GB). Ahora la segunda espera su turno,
+  también si la pide otro programa; y si el que copiaba se cierra de golpe, el turno queda libre solo.
+- **El modo discreto ya no se frena por culpa de OCTOPUS**: para saber si estás usando el equipo, descuenta todo lo de
+  OCTOPUS (el motor de copias y el propio agente) y el antivirus de Windows, que revisa cada archivo que se copia.
+  Antes solo descontaba el motor de copias, y en un portátil sin nadie delante se ponía en «no molestar» sin parar.
+- **El detector de ataques no se come el procesador**: repasaba todos los archivos cada 10 segundos (en el portátil,
+  un 30 % del procesador sin hacer nada). Ahora no mira las carpetas que la copia tampoco guarda (cachés de
+  programas) y, si repasar tarda mucho en ese equipo, espera más entre repasos (como mucho un 5 % del tiempo). Los
+  archivos trampa se siguen mirando cada pocos segundos, así que un ataque se nota igual de rápido.
+- **El agente recibe siempre la respuesta del servidor en Windows**: algunas respuestas llegaban cortadas
+  («IncompleteRead»), y fallaban los ajustes de la copia y la monitorización. Arreglado en los dos lados: el servidor
+  lee entera cada petición antes de contestar y el agente ya no pide cerrar la conexión.
+- **Buscar los equipos de la red, a la vista**: en modo casa se apagaba la búsqueda, y no salía por ningún lado. Ahora
+  Inicio ofrece «Buscar los otros ordenadores de casa», «Añadir equipo» empieza por «Buscar los equipos de mi red», y
+  desde la búsqueda se añade un equipo con el nombre, el sistema y la IP ya puestos. Los servidores en modo casa la
+  encienden solos al actualizar (una vez; luego manda lo que elijas).
+- **Instalar en un Windows, sin líos**: primero el instalador de doble clic; lo de entrar por SSH con usuario y
+  contraseña queda escondido en «Avanzado» (Windows no trae SSH encendido). Y al preparar el instalador ya no sale el
+  aviso de «se entra en ese equipo con tu contraseña», que solo vale para el otro modo.
+- **Detalles**: la pantalla «Tu ordenador» ya no se ve descentrada; el instalador del servidor en Windows deja su
+  registro de pasos dentro de la carpeta de OCTOPUS (antes en `C:\ProgramData`, aunque se eligiera otra), y la
+  contraseña de un solo uso ya no queda escrita en el registro de la instalación (`-Registro`).
+
 ## 3.1.4 - 2026-12-18 (instalación más clara, guías para leer en el móvil, modo discreto con AMD en Linux)
 
 - **Modo discreto con gráfica AMD en Linux**: la copia ya nota que estás jugando también con una AMD en Linux (lee el

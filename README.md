@@ -43,11 +43,13 @@ contraseña de administrador una vez y lo demás lo hace solo. Más detalles: [P
 ¿Tienes un **NAS Synology o QNAP, Unraid, Portainer o Proxmox**? Se instala pegando un archivo, sin compilar
 nada: ver [INSTALAR_EN_NAS.md](INSTALAR_EN_NAS.md).
 
-Después, en el panel: **Equipos → Añadir equipo**.
+Después, en el panel: **Ordenadores → Buscar equipos en la red**. OCTOPUS encuentra los ordenadores encendidos de tu
+red y tú eliges cuáles proteger, sin escribir nombres ni direcciones (si alguno no aparece: **Añadir equipo**).
 
-- **Linux y Mac**: "Desde aquí" — se pone la IP, el usuario y la contraseña del equipo y el servidor
-  entra y lo instala todo (la contraseña no se guarda).
-- **Windows**: se descarga un instalador y se ejecuta con doble clic en el equipo.
+- **Windows**: se descarga un instalador y se abre con doble clic en ese ordenador. No pregunta nada: ya sabe
+  dónde está el servidor.
+- **Linux y Mac**: "Desde aquí" — se pone el usuario y la contraseña del equipo y el servidor entra y lo instala
+  todo (la contraseña no se guarda).
 
 ## Qué hace
 
@@ -144,7 +146,9 @@ siempre dice **qué pasa**, **por qué suele pasar** y **cómo se arregla**; si 
 La primera vez que entras, OCTOPUS pregunta **«¿Para casa o para una empresa?»**:
 
 - **Casa:** en tu propio ordenador. Se protege con un clic, guarda las copias en un disco USB y **no se nota**: si
-  juegas o usas el PC a fondo, la copia se pone sola en «no molestar» y vuelve a toda velocidad cuando lo dejas.
+  juegas o usas el PC a fondo, la copia se pone sola en «no molestar» y vuelve a toda velocidad cuando lo dejas
+  (lo que gasta el propio OCTOPUS o el antivirus no cuenta como que lo estés usando). ¿Más ordenadores en casa?
+  «Buscar los otros ordenadores de casa», en Inicio.
 - **Empresa:** en una **máquina aparte y siempre encendida**, no en el servidor de la empresa. Vale un PC viejo, un
   mini PC o el NAS. Se maneja desde el navegador de tu PC, con un icono en el escritorio.
 
