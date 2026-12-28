@@ -58,6 +58,32 @@ claves y optimización con medidas reales (8.8).
 
 ---
 
+## PARA ARREGLAR (vistos en la prueba con el portátil, 28/12/2026)
+
+Hacer después de terminar la prueba de copia y recuperación. Cada uno con su prueba en `tests/ci/`.
+
+- [ ] **Los avisos se miran unos a otros**: «almacén bloqueado» no debe salir si el bloqueo es de una copia que está
+  en marcha (el panel ya lo sabe). Si sale, que diga «Hay una copia en marcha; se libera sola al acabar», no «no he
+  podido arreglarlo». Y que desaparezca solo en cuanto acabe la copia, sin pulsar nada.
+- [ ] **El aviso «almacén bloqueado» sale repetido** dos veces en Inicio.
+- [ ] **Instrucciones de Linux en un servidor Windows**: la regla 3-2-1 dice «sudo bash octopus.sh ajustes». En
+  Windows y Mac tiene que decir lo que sirve allí (o el botón del panel).
+- [ ] **La página de actualización no se refresca sola**: se quedó en «en marcha» después de acabar (tardó 1 min 16 s);
+  que se actualice sola y diga «Listo, ya tienes la 3.1.6».
+- [ ] **Horas con una hora de menos en el servidor Windows** (salió «04:41» siendo las 05:41): Python en Windows no
+  entiende la zona «Europe/Madrid» del .env y usa la hora universal. Afecta a todas las horas del panel.
+- [ ] **La copia de la versión anterior va fuera de la carpeta** (`D:\OCTOPUS.anterior`): que vaya dentro de
+  `D:\OCTOPUS` sin que el actualizador ni la vuelta atrás dejen de funcionar (y sin copiarse a sí misma).
+- [ ] **Los agentes no se actualizan solos** cuando se actualiza el servidor: hoy hubo que copiar los archivos a mano
+  por SSH. Que el servidor les mande la versión nueva (firmada) y se pongan solos.
+- [ ] **Los discos de máquinas virtuales entran en la copia normal** (30,6 GB de «VirtualBox VMs» en el portátil):
+  pueden salir rotos si la máquina está encendida y cambian enteros cada día. Si la función de copias de máquinas
+  virtuales está activa, la copia normal se los salta; si no, avisar y proponerla.
+- [ ] **Pruebas más reales en la CI**: una con miles de archivos (no 2) y que falle si el registro del agente tiene
+  errores aunque la copia salga bien (así habría salido el «IncompleteRead»).
+- [ ] **Invoke-WebRequest desde Windows 10 (PowerShell 5.1)** no conecta con el panel («Error inesperado de envío»),
+  aunque curl y Python sí: mirar el TLS del servidor Windows (por si algún script o el usuario lo usa).
+
 ## EN MARCHA (28/12/2026) — Reinstalar o cambiar de sistema a distancia
 
 Basado en dos investigaciones (28/12/2026). Idea: con el sistema viejo todavía funcionando, el agente deja en el
