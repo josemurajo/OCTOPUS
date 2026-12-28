@@ -51,7 +51,17 @@ class CandadoCopia:
     def ruta(self) -> Path:
         return log_file().parent / self._nombre
 
-    def acquire(self, blocking: bool = False) -> bool:
+    def acquire(self, blocking: bool = False, espera: float = 0) -> bool:
+        """espera > 0: si hay otra copia, esperar hasta esos segundos a que acabe (lo que pide el panel no se pierde)."""
+        fin = time.monotonic() + espera
+        while True:
+            if self._coger(blocking):
+                return True
+            if time.monotonic() >= fin:
+                return False
+            time.sleep(2)
+
+    def _coger(self, blocking: bool) -> bool:
         if not self._hilo.acquire(blocking=blocking):
             return False
         try:
@@ -91,6 +101,7 @@ class CandadoCopia:
 
 
 _BACKUP_LOCK = CandadoCopia("copia.candado")
+ESPERA_ORDEN = 1800   # una copia pedida desde el panel espera hasta 30 min a que acabe la que está en marcha
 _BD_LOCK = CandadoCopia("copia_bd.candado")   # las copias de bases de datos van aparte: no esperan a una copia larga
 
 
@@ -1038,9 +1049,9 @@ def rutas_completas() -> list[str]:
     return ["/"]
 
 
-def copia_completa(cfg: dict) -> dict:
+def copia_completa(cfg: dict, esperar: float = 0) -> dict:
     """Copia de todo el disco del sistema (etiqueta 'completa'), aparte de la copia diaria de las carpetas."""
-    if not _BACKUP_LOCK.acquire(blocking=False):
+    if not _BACKUP_LOCK.acquire(espera=esperar):
         return {"status": "error", "message": "Ya hay una copia en curso en este equipo"}
     try:
         log("Copia completa del equipo")
@@ -1172,12 +1183,12 @@ def _ctx_vms(cfg: dict) -> dict:
     return {"bin": restic_bin(), "env": restic_env(cfg), "host": agent_host(cfg), "opts": opts, "dir": str(STATE_DIR)}
 
 
-def copia_vms(cfg: dict, solo=None) -> dict:
+def copia_vms(cfg: dict, solo=None, esperar: float = 0) -> dict:
     """Copia completa de cada máquina virtual del equipo (salvo las que el panel haya dejado fuera)."""
     mod = _vms_mod()
     if mod is None:
         return {"status": "error", "message": "Falta octopus_vms.py junto al agente (reinstala el agente desde el panel)"}
-    if not _BACKUP_LOCK.acquire(blocking=False):
+    if not _BACKUP_LOCK.acquire(espera=esperar):
         return {"status": "error", "message": "Ya hay una copia en curso en este equipo"}
     pasos: list[str] = []
 
@@ -1499,8 +1510,8 @@ def copia_atrasada_loop() -> None:
         time.sleep(600)
 
 
-def backup_forense(cfg: dict, path=None) -> dict:
-    if not _BACKUP_LOCK.acquire(blocking=False):
+def backup_forense(cfg: dict, path=None, esperar: float = 0) -> dict:
+    if not _BACKUP_LOCK.acquire(espera=esperar):
         return {"status": "error", "message": "Ya hay una copia en curso en este equipo"}
     try:
         return _backup_forense(cfg, path)
@@ -1891,7 +1902,7 @@ def despachar(cfg: dict, metodo: str, ruta: str, datos: dict | None = None) -> d
     if ruta == "/webhook/copia-completa":
         if not AJUSTES_SERVIDOR.get("copia_completa"):
             return {"status": "error", "message": "La copia completa no esta activada para este equipo"}
-        return copia_completa(cfg)
+        return copia_completa(cfg, esperar=ESPERA_ORDEN)
     if ruta == "/webhook/copia-bd":
         if not ajustes_bd().get("activa"):
             return {"status": "error", "message": "La copia de bases de datos no está activada para este equipo"}
@@ -1905,7 +1916,7 @@ def despachar(cfg: dict, metodo: str, ruta: str, datos: dict | None = None) -> d
     if ruta == "/webhook/copia-vms":
         if not ajustes_vms().get("activa"):
             return {"status": "error", "message": "La copia de máquinas virtuales no está activada para este equipo"}
-        return copia_vms(cfg, datos.get("solo"))
+        return copia_vms(cfg, datos.get("solo"), esperar=ESPERA_ORDEN)
     if ruta == "/webhook/restaurar-vm":
         mod = _vms_mod()
         if mod is None:
@@ -1920,7 +1931,7 @@ def despachar(cfg: dict, metodo: str, ruta: str, datos: dict | None = None) -> d
         err = asegurar_repo(cfg, env_destino(d))
         return err or {"status": "success", "message": "El destino responde y está listo para las copias"}
     if ruta in ("/webhook/backup-forense", "/webhook/backup"):
-        return backup_forense(cfg, datos.get("paths") or datos.get("path"))
+        return backup_forense(cfg, datos.get("paths") or datos.get("path"), esperar=ESPERA_ORDEN)
     if ruta == "/webhook/forense":
         return copia_forense(cfg, str(datos.get("incidente") or datetime.now().strftime("%Y%m%d%H%M%S")))
     if ruta == "/webhook/restaurar-limpio":

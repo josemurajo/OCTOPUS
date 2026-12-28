@@ -70,6 +70,20 @@ c2 = Candado("copia.candado")
 chk(c2.acquire(), "si ese programa se muere, el candado queda libre solo")
 c2.release()
 
+# una copia pedida desde el panel no se pierde: espera a que acabe la que está en marcha (la del instalador)
+import time  # noqa: E402
+p = subprocess.Popen([sys.executable, "-c", OTRO.replace("print('SI' if C('x').acquire() else 'NO')",
+                      "k = C('x'); k.acquire(); import time; print('LO TENGO', flush=True); time.sleep(4)"),
+                      str(AGENTES), str(ruta)], stdout=subprocess.PIPE, text=True)
+p.stdout.readline()
+c3 = Candado("copia.candado")
+chk(not c3.acquire(espera=1), "con prisa (1 s) no espera a la otra copia")
+t0 = time.monotonic()
+chk(c3.acquire(espera=60), "lo que pide el panel espera su turno y luego copia", f"{time.monotonic() - t0:.0f} s")
+c3.release()
+p.wait(timeout=30)
+chk(a.ESPERA_ORDEN >= 600, "y espera bastante (la primera copia puede tardar)")
+
 # el detector de ataques: con pocos archivos repasa cada 10 s; si repasar tarda mucho, espera más (≤ 5 % del tiempo)
 chk(a._espera_detector(10, 0.2) == 10, "equipo normal: el detector repasa cada 10 s")
 e = a._espera_detector(10, 30)
