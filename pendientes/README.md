@@ -47,11 +47,11 @@ Se hacen al acabar la prueba de copia y recuperación, cada uno con su prueba en
 - ✅ El barrido de red no salía en modo casa; «Añadir equipo» empieza buscando (3.1.5).
 - ✅ Aviso falso al preparar el instalador; pantalla «Tu ordenador» descentrada; contraseña en el registro de la
   instalación; archivo de progreso en `C:\ProgramData` (3.1.5).
-- ⬜ **«Copiando…» en vez de «Hacer copia ahora»** mientras hay una copia en marcha (botón apagado, con cuánto
-  lleva), y el servidor **no repite** una copia pedida si ya hay una en marcha o en cola.
-- ⬜ **Los avisos se miran unos a otros**: «almacén bloqueado» no sale si el bloqueo es de una copia en marcha; si
-  sale, que no diga «no he podido arreglarlo»; y que se vaya solo al acabar.
-- ⬜ El aviso «almacén bloqueado» sale **repetido** dos veces.
+- ✅ **Barra de carga «Copiando…»** de verdad (porcentaje, GB, archivos y lo que queda) en la ficha, en Inicio y en
+  el aviso, en vez de «Hacer copia ahora»; pulsar mil veces no pide otra copia (3.1.7).
+- ✅ «Almacén bloqueado» ya no sale mientras un equipo está copiando, y no sale repetido (3.1.7).
+- ⬜ Que los demás avisos también se miren unos a otros (que no digan «no he podido arreglarlo» cuando solo hay
+  que esperar).
 - ⬜ **Comandos de Linux en un servidor Windows** («sudo bash octopus.sh ajustes» en la regla 3-2-1).
 - ⬜ La página de actualización **no se refresca sola** (se quedó en «en marcha» tras acabar).
 - ⬜ **Horas con una hora de menos** en el servidor Windows (Python no entiende «Europe/Madrid»).

@@ -99,6 +99,26 @@ def unidad():
     t = c.get(f"/equipos/{a._este_equipo()['id']}/instalar").get_data(as_text=True)
     chk(t.find("Descargar octopus-") < t.find("Instalar desde aquí") and "<details" in t,
         "Windows: primero el instalador de doble clic; entrar por SSH queda en «Avanzado»")
+    # barra de «Copiando…»: con una copia en marcha, se ve la barra y no se puede pedir otra (aunque se pulse mil veces)
+    import ordenes as _o
+    eq = a._este_equipo()
+    _o.guardar_progreso(eq["hostname"], {"tipo": "copia", "fase": "copiando", "porcentaje": 42.3, "inicio": time.time() - 600,
+                                         "bytes_hechos": 12 * 1024 ** 3, "bytes_total": 28 * 1024 ** 3,
+                                         "archivos_hechos": 1200, "archivos_total": 3000, "segundos_restantes": 1500})
+    t = c.get(f"/equipos/{eq['id']}").get_data(as_text=True)
+    chk("Copiando… 42 %" in t and "data-progreso-sid" in t and "12,0 de 28,0 GB" in t and "quedan unos 25 min" in t,
+        "con una copia en marcha, la ficha enseña la barra con GB y lo que queda")
+    chk(f'action="/equipos/{eq["id"]}/copia"' not in t, "y no deja pulsar «Hacer copia ahora»")
+    j = c.get(f"/api/equipos/{eq['id']}/progreso").get_json()
+    chk(j and j["copiando"] and j["copiando"]["porcentaje"] == 42.3, "la barra se actualiza sola (consulta al panel)", j)
+    import agentes as _ag
+    antes = len(_ag.trabajos_de(eq["id"], 50))
+    for _ in range(5):
+        post(f"/equipos/{eq['id']}/copia", {}, f"/equipos/{eq['id']}")
+    chk(len(_ag.trabajos_de(eq["id"], 50)) == antes, "pulsar «copia» 5 veces mientras copia no pide ninguna copia más")
+    chk("data-progreso-sid" in c.get("/inicio").get_data(as_text=True), "Inicio también enseña la barra")
+    _o.guardar_progreso(eq["hostname"], None)
+    chk(c.get(f"/api/equipos/{eq['id']}/progreso").get_json()["copiando"] is None, "al acabar la copia, la barra se va")
     # «Reinstalar o cambiar de sistema» (en pruebas): apagada no se abre; encendida, comprueba y no cambia nada
     r = c.get(f"/equipos/{a._este_equipo()['id']}/reinstalar")
     chk(r.status_code == 302, "reinstalar: en pruebas y apagada, no se abre", r.status_code)

@@ -1073,7 +1073,7 @@ def copia_completa(cfg: dict, esperar: float = 0) -> dict:
             cmd.append("--use-fs-snapshot")
         else:
             cmd.append("--one-file-system")
-        result = ejecutar_copia(cmd, restic_env(cfg))
+        result = ejecutar_copia(cmd, restic_env(cfg), tipo="completa")
         if result.returncode not in (0, 3):
             log(f"Copia completa fallida: {(result.stderr or '').strip()[-300:]}")
             return {"status": "error", "message": (result.stderr or result.stdout)[-1000:]}
@@ -1391,15 +1391,106 @@ def ajustes_discreto() -> dict:
     return v if isinstance(v, dict) else {"activo": True, "bateria": True}
 
 
-def ejecutar_copia(cmd: list[str], env: dict) -> subprocess.CompletedProcess:
+# ---- barra de progreso: lo que va copiando ahora mismo (lo lee el panel, también si la copia es de otro proceso)
+def _archivo_progreso() -> Path:
+    return log_file().parent / "progreso_copia.json"
+
+
+def escribir_progreso(p: dict) -> None:
+    try:
+        tmp = _archivo_progreso().with_suffix(".tmp")
+        tmp.write_text(json.dumps(p), encoding="utf-8")
+        os.replace(tmp, _archivo_progreso())
+    except OSError:
+        pass
+
+
+def borrar_progreso() -> None:
+    try:
+        _archivo_progreso().unlink()
+    except OSError:
+        pass
+
+
+def leer_progreso() -> dict | None:
+    """La copia en marcha (si la hay y su progreso es reciente). Si el proceso que copiaba murió, no se cuenta."""
+    try:
+        f = _archivo_progreso()
+        if time.time() - f.stat().st_mtime > 180:
+            return None
+        return json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+class Progreso:
+    """Lee las líneas de estado de restic (--json) y apunta cuánto lleva: porcentaje, GB, archivos y lo que queda."""
+
+    def __init__(self, tipo: str = "copia"):
+        self.tipo, self.inicio, self._ultimo = tipo, time.time(), 0.0
+        escribir_progreso({"tipo": tipo, "inicio": self.inicio, "porcentaje": 0.0, "fase": "preparando"})
+
+    def linea(self, texto: str) -> None:
+        if '"status"' not in texto:
+            return
+        try:
+            d = json.loads(texto)
+        except ValueError:
+            return
+        if d.get("message_type") != "status":
+            return
+        ahora = time.time()
+        if ahora - self._ultimo < 2:
+            return
+        self._ultimo = ahora
+        p = {"tipo": self.tipo, "inicio": self.inicio, "fase": "copiando",
+             "porcentaje": round(100.0 * float(d.get("percent_done") or 0), 1),
+             "bytes_hechos": int(d.get("bytes_done") or 0), "bytes_total": int(d.get("total_bytes") or 0),
+             "archivos_hechos": int(d.get("files_done") or 0), "archivos_total": int(d.get("total_files") or 0),
+             "segundos_restantes": int(d.get("seconds_remaining") or 0)}
+        escribir_progreso(p)
+
+
+def ejecutar_copia(cmd: list[str], env: dict, tipo: str = "copia") -> subprocess.CompletedProcess:
     """Lanza una copia de restic. Con el modo discreto, vigilada: va despacio o casi parada mientras el usuario juega
-    o usa el equipo a fondo, y a toda velocidad cuando lo deja. El resultado lleva .discreto con lo que pasó."""
-    mod, aj = _discreto_mod(), ajustes_discreto()
-    if mod and aj.get("activo", True):
-        if hasattr(mod, "contar_como_nuestro"):
-            mod.contar_como_nuestro(pid_agente())   # el agente vigilando archivos no es «la persona usando el equipo»
-        return mod.ejecutar(cmd, env=env, timeout=12 * 3600, cuidar_bateria=bool(aj.get("bateria", True)), log=log)
-    return run_cmd(cmd, env=env)
+    o usa el equipo a fondo, y a toda velocidad cuando lo deja. El resultado lleva .discreto con lo que pasó.
+    Mientras copia, va apuntando su progreso para la barra del panel."""
+    env = dict(env, RESTIC_PROGRESS_FPS="0.5")    # restic dice cuánto lleva cada 2 s (si no, solo cada minuto)
+    prog = Progreso(tipo)
+    try:
+        mod, aj = _discreto_mod(), ajustes_discreto()
+        if mod and aj.get("activo", True):
+            if hasattr(mod, "contar_como_nuestro"):
+                mod.contar_como_nuestro(pid_agente())   # el agente vigilando archivos no es «la persona usando el equipo»
+            try:
+                return mod.ejecutar(cmd, env=env, timeout=12 * 3600, cuidar_bateria=bool(aj.get("bateria", True)),
+                                    log=log, al_leer=prog.linea)
+            except TypeError:                           # octopus_discreto.py antiguo, sin barra de progreso
+                return mod.ejecutar(cmd, env=env, timeout=12 * 3600, cuidar_bateria=bool(aj.get("bateria", True)), log=log)
+        return _ejecutar_leyendo(cmd, env, prog.linea, 12 * 3600)
+    finally:
+        borrar_progreso()
+
+
+def _ejecutar_leyendo(cmd: list[str], env: dict, al_leer, timeout: int) -> subprocess.CompletedProcess:
+    """Como run_cmd, pero pasando cada línea de la salida en cuanto llega."""
+    try:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+    except FileNotFoundError as exc:
+        return subprocess.CompletedProcess(cmd, 127, "", f"no encontrado: {exc}")
+    errores: list[str] = []
+    t = threading.Thread(target=lambda: errores.append(proc.stderr.read()), daemon=True)
+    t.start()
+    salida, fin = [], time.time() + timeout
+    for linea in proc.stdout:
+        salida.append(linea)
+        al_leer(linea)
+        if time.time() > fin:
+            proc.kill()
+            break
+    proc.wait()
+    t.join(timeout=30)
+    return subprocess.CompletedProcess(cmd, proc.returncode, "".join(salida), "".join(errores))
 
 
 def resumen_discreto(result) -> str:
@@ -2046,6 +2137,9 @@ def bucle_ordenes() -> None:
             time.sleep(60)
             continue
         datos = {"version": AGENT_VERSION}
+        prog = leer_progreso()
+        if prog:
+            datos["progreso"] = prog       # la barra de «Copiando…» del panel
         if time.time() - ultimo_info > 300:
             datos["info"] = info_equipo(cfg)
         try:

@@ -195,6 +195,17 @@ html[data-tema="oscuro"] .flash.info, html[data-tema="oscuro"] .flash.warning { 
 html[data-tema="oscuro"] .codigo { background: rgba(255,255,255,.05); }
 html[data-tema="oscuro"] [style*="background: #fff"], html[data-tema="oscuro"] [style*="background:#fff"] { background: var(--card) !important; }
 html[data-tema="oscuro"] img:not([src$=".svg"]) { filter: brightness(.9); }
+.btn:disabled, .btn[disabled] { opacity: .7; cursor: not-allowed; }
+/* Barra de «Copiando…» (templates/_progreso.html) */
+.progreso { margin: 6px 0 4px; }
+.progreso-cab { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; margin-bottom: 4px; }
+.progreso-fondo { background: var(--line); border-radius: 999px; height: 12px; overflow: hidden; }
+.progreso-lleno { background: var(--accent); height: 100%; border-radius: 999px; transition: width .8s ease;
+  background-image: linear-gradient(45deg, rgba(255,255,255,.18) 25%, transparent 25%, transparent 50%, rgba(255,255,255,.18) 50%, rgba(255,255,255,.18) 75%, transparent 75%);
+  background-size: 22px 22px; animation: progreso-mueve 1.2s linear infinite; }
+.progreso.pequena .progreso-fondo { height: 8px; }
+@keyframes progreso-mueve { from { background-position: 0 0; } to { background-position: 22px 0; } }
+@media (prefers-reduced-motion: reduce) { .progreso-lleno { animation: none; } }
 .tema-btn { background: none; border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 4px 9px;
             font-size: 16px; line-height: 1; cursor: pointer; margin-left: 12px; vertical-align: middle; }
 .tema-btn:hover { background: var(--bg); }
@@ -234,6 +245,29 @@ html[data-tema="oscuro"] img:not([src$=".svg"]) { filter: brightness(.9); }
 {% else %}
 <button type="button" class="tema-btn suelto" data-tema-btn>🌙</button>
 {% endif %}
+<script>
+// barras de «Copiando…»: se actualizan solas; cuando la copia acaba, se recarga la página para ver el resultado
+(function () {
+  var barras = document.querySelectorAll('[data-progreso-sid]');
+  if (!barras.length) return;
+  function mirar() {
+    if (document.hidden) return;
+    barras.forEach(function (b) {
+      fetch('/api/equipos/' + b.dataset.progresoSid + '/progreso', {credentials: 'same-origin'})
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          var p = d.copiando;
+          if (!p) { if (!b.dataset.acabada) { b.dataset.acabada = '1'; setTimeout(function () { location.reload(); }, 1500); } return; }
+          b.querySelector('[data-p-lleno]').style.width = p.porcentaje + '%';
+          b.querySelector('[data-p-pct]').textContent = Math.round(p.porcentaje) + ' %';
+          b.setAttribute('aria-valuenow', p.porcentaje);
+          var t = b.querySelector('[data-p-texto]'); if (t) t.textContent = p.texto;
+        }).catch(function () {});
+    });
+  }
+  setInterval(mirar, 3000);
+})();
+</script>
 <script>
 // botón del modo oscuro: cambia al momento y se recuerda en este navegador
 (function () {

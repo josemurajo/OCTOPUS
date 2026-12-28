@@ -1557,6 +1557,7 @@ def _aviso(codigo, equipo=None, sid=None, soluciones=None, **datos):
     # para las pantallas que solo enseñan un texto corto
     a['que_hacer'] = ' '.join(a['pasos'][:2])
     a['como'] = _aa.politica(a.get('accion')).get('como', '')
+    a['copiando'] = copiando(equipo) if equipo else None    # en vez del botón, la barra de «Copiando…»
     return a
 
 
@@ -1610,11 +1611,17 @@ def _avisos(lista):
     # Avisos generales (no de un equipo concreto): id=None
     if lista:
         mant = _mant.leer_estado()
+        alguien_copia = any(copiando(e['sys']) for e in lista)
+        ya = set()
         for k, r in (mant.get('resultados') or {}).items():
             if r.get('ok'):
                 continue
             codigo = r.get('codigo') or _av.codigo_mantenimiento(k, r)
-            if codigo:
+            # el bloqueo es de la copia que está en marcha: no es un problema y se va solo al acabar
+            if codigo == 'OCT-ALM-01' and alguien_copia:
+                continue
+            if codigo and codigo not in ya:      # el mismo aviso una sola vez (salía repetido)
+                ya.add(codigo)
                 avisos.append(_aviso(codigo, None, None, sol, detalle=str(r.get('detalle', ''))[:300]))
         atraso = _av.mantenimiento_atrasado(mant, Path(DB_FILE))
         if atraso:
@@ -1696,6 +1703,9 @@ def _ejecutar_arreglo(codigo, accion, row, uid, usuario, al_terminar=None):
             _fin_ok(False, 'el equipo ya no existe')
             return 'Ese equipo ya no existe.', 'error'
         prueba = accion == 'prueba_equipo'
+        if copiando(row):
+            _guardar_solucion(codigo, row['id'], 'en_curso', 'El equipo ya está copiando; se espera a que acabe')
+            return (f'{row["hostname"]} ya está copiando. Cuando acabe, el aviso desaparecerá solo.'), 'success'
 
         def _fin(s_id, ok, resp, _row=row):
             _copia_terminada(s_id, ok, resp)
@@ -2741,6 +2751,40 @@ def equipo_destino(system_id):
                            modos=_destinos.MODOS, online=agentes.estado_equipo(row)['online'])
 
 
+def copiando(equipo):
+    """La copia en marcha de un equipo, lista para enseñar: porcentaje, GB, archivos y cuánto queda (o None)."""
+    p = _ordenes.progreso(equipo if isinstance(equipo, str) else equipo['hostname'])
+    if not p:
+        return None
+    gb = lambda b: f'{b / 1024 ** 3:.1f}'.replace('.', ',')
+    partes = []
+    if p.get('bytes_total'):
+        partes.append(f'{gb(p["bytes_hechos"])} de {gb(p["bytes_total"])} GB')
+    if p.get('archivos_total'):
+        partes.append(f'{p["archivos_hechos"]:,} de {p["archivos_total"]:,} archivos'.replace(',', '.'))
+    r = int(p.get('segundos_restantes') or 0)
+    if r > 0 and p.get('porcentaje', 0) > 0.5:
+        partes.append('queda menos de 1 min' if r < 60 else (f'quedan unos {r // 60} min' if r < 5400
+                      else f'quedan unas {round(r / 3600)} h'))
+    if p.get('inicio'):
+        minutos = int((time.time() - p['inicio']) // 60)
+        partes.append('empezó hace ' + (f'{minutos} min' if minutos < 120 else f'{minutos // 60} h'))
+    nombre = {'completa': 'Copia completa', 'copia': 'Copiando'}.get(p.get('tipo'), 'Copiando')
+    return {'porcentaje': round(p.get('porcentaje') or 0, 1), 'titulo': nombre + '…',
+            'texto': ' · '.join(partes) if p.get('fase') == 'copiando' else 'Preparando la copia (mirando qué ha cambiado)…'}
+
+
+app.jinja_env.globals['copiando'] = copiando
+
+
+@app.route('/api/equipos/<int:system_id>/progreso')
+@login_required
+def api_equipo_progreso(system_id):
+    """Para que la barra de «Copiando…» se mueva sola en la pantalla (la consulta cada pocos segundos)."""
+    row = _get_system(system_id)
+    return jsonify({'copiando': copiando(row) if row else None})
+
+
 @app.route('/equipos/<int:system_id>/copia', methods=['POST'])
 @login_required
 def equipo_copia(system_id):
@@ -2748,7 +2792,10 @@ def equipo_copia(system_id):
         flash('Tu usuario no tiene permiso para lanzar copias.', 'error')
         return redirect(url_for('equipo', system_id=system_id))
     row = _get_system(system_id)
-    if row:
+    if row and copiando(row):
+        flash(f'{row["hostname"]} ya está copiando ({copiando(row)["porcentaje"]:.0f} %). No hace falta pedir otra: '
+              'cuando acabe, la copia aparecerá sola.', 'info')
+    elif row:
         agentes.lanzar_copia(row, on_done=_copia_terminada)
         _ban.marcar('copias', f'Copia pedida desde el panel por {session.get("username", "?")}', equipo=row['hostname'])
         log_audit(session['user_id'], 'BACKUP_START', f'equipo={row["hostname"]}', request.remote_addr)
@@ -2768,6 +2815,7 @@ def copiar_todo():
     conn = get_db_connection()
     rows = conn.execute('SELECT * FROM systems').fetchall()
     conn.close()
+    rows = [r for r in rows if not copiando(r)]          # los que ya están copiando, siguen con la suya
     for r in rows:
         agentes.lanzar_copia(r, on_done=_copia_terminada)
         _ban.marcar('copias', f'Copia pedida con «Copiar todo» por {session.get("username", "?")}', equipo=r['hostname'])
@@ -3480,6 +3528,7 @@ def api_agente_ordenes():
         return jsonify({'error': 'no autorizado'}), 401
     info = request.get_json(silent=True) or {}
     _ordenes.latido(row, request.remote_addr, str(info.get('version', ''))[:20])
+    _ordenes.guardar_progreso(row['hostname'], info.get('progreso'))   # la barra de «Copiando…»
     if info.get('info'):
         try:
             with get_db_connection() as c:

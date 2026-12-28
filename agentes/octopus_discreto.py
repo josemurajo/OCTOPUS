@@ -444,9 +444,10 @@ class Resultado(subprocess.CompletedProcess):
 
 
 def ejecutar(cmd: list[str], env: dict | None = None, timeout: int = 3600, cuidar_bateria: bool = True,
-             log=None, medir=None) -> Resultado:
+             log=None, medir=None, al_leer=None) -> Resultado:
     """Ejecuta la copia vigilada por el gobernador. `medir` (pruebas) sustituye a la medida real del equipo:
-    función sin argumentos que devuelve (cpu, gpu, enchufado, bateria)."""
+    función sin argumentos que devuelve (cpu, gpu, enchufado, bateria). `al_leer(linea)` recibe cada línea de la
+    salida en cuanto llega (para la barra de progreso del panel)."""
     flags = (0x08000000 | 0x40) if SYSTEM == "windows" else 0   # sin ventana y con prioridad mínima desde el inicio
     try:
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env,
@@ -456,7 +457,16 @@ def ejecutar(cmd: list[str], env: dict | None = None, timeout: int = 3600, cuida
         r.discreto = {}
         return r
     salida, errores = [], []
-    lectores = [threading.Thread(target=lambda: salida.append(proc.stdout.read()), daemon=True),
+
+    def leer_salida():
+        for linea in proc.stdout:
+            salida.append(linea)
+            if al_leer:
+                try:
+                    al_leer(linea)
+                except Exception:
+                    pass
+    lectores = [threading.Thread(target=leer_salida, daemon=True),
                 threading.Thread(target=lambda: errores.append(proc.stderr.read()), daemon=True)]
     for t in lectores:
         t.start()

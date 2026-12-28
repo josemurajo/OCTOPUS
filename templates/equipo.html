@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ s.hostname }}{% endblock %}
 {% block content %}
+{% import "_progreso.html" as prog %}
 <p class="small"><a href="{{ url_for('equipos') }}">← Equipos</a></p>
 <div class="card hero {{ est.nivel }}">
   <div class="hero-icon" aria-hidden="true">{{ '✓' if est.nivel == 'ok' else '!' }}</div>
@@ -23,7 +24,10 @@
     </form>{% endif %}
   </div>
   <div class="actions">
-    {% if puede_actuar() %}
+    {% set cop = copiando(s) %}
+    {% if puede_actuar() and cop %}
+    <button class="btn btn-primary" type="button" disabled title="Ya está copiando: cuando acabe, aparecerá la copia">Copiando… {{ cop.porcentaje | round | int }} %</button>
+    {% elif puede_actuar() %}
     <form method="post" action="{{ url_for('equipo_copia', system_id=s.id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button class="btn btn-primary" type="submit" {{ 'disabled' if not est.online }}>Hacer copia ahora</button>
@@ -35,6 +39,8 @@
     {% if puede_actuar() and funcion_activa('otra_nube') %}<a class="btn" href="{{ url_for('otra_nube', system_id=s.id) }}" title="Se ha perdido la máquina: levántala en otro proveedor desde su copia">☁️ Levantar en otra nube</a>{% endif %}
   </div>
 </div>
+
+{% if copiando(s) %}<div class="card" style="margin-top:14px">{{ prog.barra(copiando(s), s.id) }}</div>{% endif %}
 
 {% if not est.online %}
 <div class="notice problema"><strong>No hay conexión con este equipo</strong>

@@ -112,6 +112,43 @@ def en_linea(equipo: str) -> bool:
     return bool(row and row["last_seen_ts"] and ahora - row["last_seen_ts"] < SEGUNDOS_EN_LINEA)
 
 
+# ---------------------------------------------------------------- copia en marcha (barra de progreso)
+_progreso: dict[str, tuple[float, dict]] = {}
+SEGUNDOS_PROGRESO = 90        # si el agente deja de contarlo en este tiempo, ya no se da por copiando
+
+
+def guardar_progreso(equipo: str, p) -> None:
+    """Lo que el agente cuenta de su copia en marcha (o nada, si no copia). Solo se guardan números sencillos."""
+    clave = equipo.lower()
+    if not isinstance(p, dict):
+        with _lock:
+            _progreso.pop(clave, None)
+        return
+    limpio = {"tipo": str(p.get("tipo") or "copia")[:20], "fase": str(p.get("fase") or "")[:20]}
+    for k in ("porcentaje", "inicio"):
+        try:
+            limpio[k] = float(p.get(k) or 0)
+        except (TypeError, ValueError):
+            limpio[k] = 0.0
+    for k in ("bytes_hechos", "bytes_total", "archivos_hechos", "archivos_total", "segundos_restantes"):
+        try:
+            limpio[k] = max(0, int(p.get(k) or 0))
+        except (TypeError, ValueError):
+            limpio[k] = 0
+    limpio["porcentaje"] = max(0.0, min(100.0, limpio["porcentaje"]))
+    with _lock:
+        _progreso[clave] = (time.time(), limpio)
+
+
+def progreso(equipo: str) -> dict | None:
+    """La copia que está haciendo ahora ese equipo (o None)."""
+    with _lock:
+        v = _progreso.get((equipo or "").lower())
+    if not v or time.time() - v[0] > SEGUNDOS_PROGRESO:
+        return None
+    return dict(v[1])
+
+
 # ---------------------------------------------------------------- cola
 def encolar(equipo: str, metodo: str, ruta: str, datos: dict | None, timeout: float) -> str:
     oid = uuid.uuid4().hex

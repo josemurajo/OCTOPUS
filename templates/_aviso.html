@@ -9,7 +9,12 @@
   <ul class="small" style="margin-top:0">{% for c in a.causas %}<li>{{ c }}</li>{% endfor %}</ul>{% endif %}
   {% if a.pasos %}<p class="small" style="margin-bottom:2px"><em>Cómo se arregla:</em></p>{% endif %}
   {% if a.pasos %}<ol class="pasos small">{% for p in a.pasos %}<li>{{ p }}</li>{% endfor %}</ol>{% endif %}
-  {% if a.en_marcha %}
+  {% if a.copiando and a.accion in ('copia_equipo', 'prueba_equipo') %}
+  {% import "_progreso.html" as prog %}
+  <p class="small" style="margin:6px 0"><span class="etiqueta-auto">🔄 Copiando ahora</span> No hace falta pulsar nada:
+    cuando termine, este aviso desaparecerá solo.</p>
+  {{ prog.barra(a.copiando, a.id) }}
+  {% elif a.en_marcha %}
   <p class="small" style="margin:6px 0"><span class="etiqueta-auto">🔄 Arreglándose ahora</span> Empezó hace
     {{ a.en_marcha.minutos }} min. El aviso se quitará solo cuando salga bien. Si crees que se ha quedado colgado,
     pulsa «Solucionar»: se para y se empieza otra vez (lo ya hecho no se pierde).</p>
@@ -23,7 +28,7 @@
   <p class="small" style="margin:6px 0"><span class="etiqueta-auto permiso">✋ Necesita tu permiso</span> {{ a.riesgo }}</p>
   {% endif %}
   <div class="aviso-acciones">
-    {% if a.accion and puede_actuar() %}
+    {% if a.accion and puede_actuar() and not (a.copiando and a.accion in ('copia_equipo', 'prueba_equipo')) %}
     <form method="post" action="{{ url_for('avisos_solucionar') }}" style="display:inline-flex; gap:10px; align-items:center; flex-wrap:wrap"
           data-confirm="{% if a.en_marcha %}Ya se está arreglando desde hace {{ a.en_marcha.minutos }} min. Se parará y se empezará otra vez (lo ya hecho no se pierde).{% else %}{{ (a.riesgo ~ ' ') if a.riesgo }}Se va a {{ a.como or (a.boton | lower) }}.{% endif %}" data-si="{{ 'Sí, empezar otra vez' if a.en_marcha else 'Sí, ' ~ a.boton[:1] | lower ~ a.boton[1:] }}">
       <input type="hidden" name="codigo" value="{{ a.codigo }}">

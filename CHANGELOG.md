@@ -3,6 +3,15 @@
 Cada versión publicada va firmada por José Murillo Rajo. Los servidores se actualizan solos (o desde el panel) y solo
 instalan versiones con esa firma. Lo más nuevo, arriba.
 
+## 3.1.7 - en preparación
+
+- **Barra de carga mientras copia**: en la ficha del equipo, en Inicio y en el aviso sale «Copiando… 57 %» con una
+  barra que se mueve sola, cuántos GB y archivos lleva y cuánto le queda. El botón «Hacer copia ahora» se apaga
+  mientras tanto, y aunque se pulse muchas veces (o «Copiar todo», o el arreglo automático) no se pide otra copia.
+  Al acabar, la página se recarga sola con el resultado.
+- **Menos avisos que asustan**: «El almacén se ha quedado bloqueado» ya no sale mientras un equipo está copiando (el
+  bloqueo es de esa copia y se va solo), y los avisos del almacén ya no salen repetidos.
+
 ## 3.1.6 - 2026-12-28 (modo oscuro y primer paso de «Reinstalar o cambiar de sistema»)
 
 - **Modo oscuro**: botón 🌙 arriba a la derecha en todas las pantallas (también en la de entrar). Se recuerda en

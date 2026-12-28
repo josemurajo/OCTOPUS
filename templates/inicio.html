@@ -2,6 +2,7 @@
 {% from "_aviso.html" import aviso %}
 {% block title %}Inicio{% endblock %}
 {% block content %}
+{% import "_progreso.html" as prog %}
 {% if boveda_desconectada() %}
 <div class="notice problema" style="font-size:17px"><strong>Conecta el disco de las copias</strong>
   Las copias se guardan en <code>{{ boveda_desconectada() }}</code> y ese disco no está conectado. En cuanto lo
@@ -72,8 +73,9 @@
     <dl class="kv">
       <dt>Última copia</dt><dd>{{ e.est.ultima | hace }}</dd>
       <dt>Copias guardadas</dt><dd>{{ e.est.copias | length }}</dd>
-      {% if e.trabajos and e.trabajos[0].estado == 'en_curso' %}<dt>Ahora</dt><dd>Haciendo copia…</dd>{% endif %}
+      {% if e.trabajos and e.trabajos[0].estado == 'en_curso' and not copiando(e.sys) %}<dt>Ahora</dt><dd>Haciendo copia…</dd>{% endif %}
     </dl>
+    {% if copiando(e.sys) %}{{ prog.barra(copiando(e.sys), e.sys.id, pequena=True) }}{% endif %}
   </a>
   {% else %}
   <div class="card empty">Todavía no hay equipos. <a href="{{ url_for('equipo_nuevo') }}">Añade el primero</a>.</div>

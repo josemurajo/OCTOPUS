@@ -84,6 +84,25 @@ c3.release()
 p.wait(timeout=30)
 chk(a.ESPERA_ORDEN >= 600, "y espera bastante (la primera copia puede tardar)")
 
+# la barra de progreso: el agente lee lo que va diciendo restic y lo apunta para el panel
+import json as _json  # noqa: E402
+a.log_file = lambda: d / "agent.log"
+pr = a.Progreso("copia")
+chk(a.leer_progreso()["fase"] == "preparando", "al empezar, «preparando»")
+pr._ultimo = 0
+pr.linea(_json.dumps({"message_type": "status", "percent_done": 0.375, "total_files": 400, "files_done": 150,
+                      "total_bytes": 4000, "bytes_done": 1500, "seconds_remaining": 90}))
+p2 = a.leer_progreso()
+chk(p2 and p2["porcentaje"] == 37.5 and p2["bytes_total"] == 4000 and p2["segundos_restantes"] == 90,
+    "apunta porcentaje, tamaño y lo que queda", p2)
+pr.linea("esto no es json"); pr.linea('{"message_type": "summary"}')
+chk(a.leer_progreso()["porcentaje"] == 37.5, "lo que no es una línea de estado no estropea nada")
+r = a._ejecutar_leyendo([sys.executable, "-c", "import json\nfor i in range(3): print(json.dumps({'message_type':'status','percent_done':i/2}))"],
+                        dict(__import__("os").environ), pr.linea, 60)
+chk(r.returncode == 0 and r.stdout.count("status") == 3, "sin modo discreto también se lee línea a línea")
+a.borrar_progreso()
+chk(a.leer_progreso() is None, "al acabar se quita (el panel deja de ver «Copiando…»)")
+
 # el detector de ataques: con pocos archivos repasa cada 10 s; si repasar tarda mucho, espera más (≤ 5 % del tiempo)
 chk(a._espera_detector(10, 0.2) == 10, "equipo normal: el detector repasa cada 10 s")
 e = a._espera_detector(10, 30)
