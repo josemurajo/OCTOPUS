@@ -60,7 +60,7 @@ class WazuhIntegration:
                 'limit': 100
             }
             
-            response = requests.get(url, headers=headers, params=params, verify=self.verify_ssl)
+            response = requests.get(url, headers=headers, params=params, verify=self.verify_ssl, timeout=15)
             
             if response.status_code == 200:
                 data = response.json()
@@ -99,7 +99,7 @@ class WazuhIntegration:
                 'Content-Type': 'application/json'
             }
             
-            response = requests.get(url, headers=headers, verify=self.verify_ssl)
+            response = requests.get(url, headers=headers, verify=self.verify_ssl, timeout=15)
             
             if response.status_code == 200:
                 data = response.json()

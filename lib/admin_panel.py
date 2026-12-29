@@ -1175,11 +1175,19 @@ def test_notification():
 def config_wazuh():
     """Configuración de integración con Wazuh"""
     if request.method == 'POST':
-        wazuh_enabled = request.form.get('wazuh_enabled') == 'true'
-        wazuh_url = request.form.get('wazuh_url', '')
-        wazuh_api_key = request.form.get('wazuh_api_key', '')
-        wazuh_verify_ssl = request.form.get('wazuh_verify_ssl') == 'true'
-        wazuh_alert_level_min = int(request.form.get('wazuh_alert_level_min', 7))
+        # las casillas llegan como «on» (antes se comparaba con «true» y nunca se encendía; revisión de Antigravity)
+        wazuh_enabled = _marcado('wazuh_enabled')
+        wazuh_url = request.form.get('wazuh_url', '').strip()
+        if wazuh_url and not re.match(r'^https?://[A-Za-z0-9.\-\[\]:]+(/.*)?$', wazuh_url):
+            flash('La dirección de Wazuh tiene que empezar por https://', 'error')
+            return redirect(url_for('config_wazuh'))
+        # la clave no se enseña en la página: vacía = se queda la de antes
+        wazuh_api_key = request.form.get('wazuh_api_key', '') or config_manager.get_config('wazuh_api_key') or ''
+        wazuh_verify_ssl = _marcado('wazuh_verify_ssl')
+        try:
+            wazuh_alert_level_min = max(0, min(16, int(request.form.get('wazuh_alert_level_min', 7))))
+        except ValueError:
+            wazuh_alert_level_min = 7
         
         config_manager.set_config('wazuh_enabled', wazuh_enabled, session['user_id'])
         config_manager.set_config('wazuh_url', wazuh_url, session['user_id'])
@@ -1187,13 +1195,18 @@ def config_wazuh():
         config_manager.set_config('wazuh_verify_ssl', wazuh_verify_ssl, session['user_id'])
         config_manager.set_config('wazuh_alert_level_min', wazuh_alert_level_min, session['user_id'])
         
+        try:
+            wazuh_integration._load_config()     # que use ya lo nuevo (antes hasta reiniciar el panel)
+        except Exception:
+            pass
         log_audit(session['user_id'], 'CONFIG_WAZUH_UPDATE', 'Updated Wazuh integration configuration', request.remote_addr)
         flash('Configuración de Wazuh actualizada', 'success')
         
         return redirect(url_for('config_wazuh'))
     
-    config = config_manager.get_config()
-    
+    config = dict(config_manager.get_config())
+    config['hay_clave_wazuh'] = bool(config.get('wazuh_api_key'))
+    config['wazuh_api_key'] = ''
     return render_template('config_wazuh.html', config=config)
 
 @app.route('/test_wazuh')
@@ -3473,6 +3486,17 @@ def kit_recuperacion():
         log_audit(session['user_id'], 'RECOVERY_KIT_DENIED', 'Código de doble autenticación incorrecto', request.remote_addr)
         flash('Falta el código de la app del móvil (o no es correcto).', 'error')
         return redirect(url_for('ajustes') + '#kit')
+    # lo que puede fallar, ANTES de cambiar el código de quitar la 2FA (si no, un kit que no se descargaba dejaba
+    # sin valor el código del kit anterior; revisión de Antigravity)
+    clave_zip = request.form.get('clave_zip', '')
+    if clave_zip:
+        import shutil as _sh0
+        if len(clave_zip) < 8:
+            flash('La contraseña del kit tiene que tener al menos 8 caracteres.', 'error')
+            return redirect(url_for('ajustes') + '#kit')
+        if not _sh0.which('7z'):
+            flash('Este servidor no tiene 7-Zip para cifrar el kit. Descárgalo sin contraseña.', 'error')
+            return redirect(url_for('ajustes') + '#kit')
     import mantenimiento as _mant
     texto = _mant.kit(_mant.leer_env())
     with get_db_connection() as _c:

@@ -108,7 +108,7 @@ Falta (comprobado que son de verdad o muy probables; por orden):
 - ✅ C-06 resto: `casa.discos()` y `permisos.leer` en UTF-8, lector de tarjetas vacío.
 - ⬜ A-03 doble aprobación: crear admins, quitar 2FA a otros, apagar SMTP/Telegram, opciones de funciones.
 - ✅ A-04 SQLite (WAL una vez, esperar 30 s), `AGENT_REJECTED` una vez cada 10 min por IP, 3 MB por petición.
-- ⬜ A-05 Wazuh (casillas que nunca se guardan, XSS, SSRF, clave en el HTML).
+- ✅ A-05 Wazuh: casillas, XSS (también Telegram), dirección https, clave fuera del HTML, tiempo de espera, recarga.
 - ✅ A-06 `/restaurar` comprueba que la copia es de ese equipo.
 - ⬜ A-06 resto: pasar a ordenador nuevo entre sistemas distintos; las carpetas traídas no se añaden a lo que copia.
 - ✅ A-07 recuperar va en segundo plano (sale en la ficha del equipo).
@@ -122,11 +122,11 @@ Falta (comprobado que son de verdad o muy probables; por orden):
 - ⬜ A-15 resto: `Get-LocalGroupMember`, PowerShell cada 3 s en vivo, memoria en Mac.
 - ✅ A-16: la marca de copia en curso solo se borra si se cortó.  ⬜ PID reutilizado.
 - ⬜ A-17 SQL Server (`;` en la contraseña, comillas), MySQL en Windows.
-- ⬜ A-18 actualizador.sh (comillas, `date -Iseconds` en Mac 11/12, enlaces simbólicos en el paquete firmado).
+- ✅ A-18 `date -Iseconds` en Mac 11/12.  ⬜ A-18 resto (comillas en `sh -c`, enlaces simbólicos en el paquete).
 - ⬜ A-20 nube: renovar token, descargar por trozos, `pageToken`.  ⬜ A-21 instalación remota Windows/Linux.
-- ⬜ A-22 `OCT-SRV-02` en Linux.  ⬜ M-02 secretos en claro en la base de datos, kit con 7z.  ⬜ M-03 rutas Windows
+- ✅ A-22 `OCT-SRV-02` en Linux y ruta del aviso de reinicio.  ✅ M-02 el kit ya no gasta el código si falla.  ⬜ M-02 resto (secretos en claro en la base de datos, 7z).  ⬜ M-03 rutas Windows
   (D:\ entero, `C:\` en las migas, mayúsculas, `EQUIPO\usuario`).  ⬜ M-04 DHCP con el equipo aislado, autoactualizar
-  durante una recuperación.  ⬜ M-06 Descargas y OneDrive «solo en la nube».  ⬜ M-07 resto de textos.  ⬜ M-08.
+  durante una recuperación.  ⬜ M-06 Descargas y OneDrive «solo en la nube».  ✅ M-07 textos de «Desbloquear» y «Seguir».  ⬜ M-08.
   ⬜ Bajos.
 - ⬜ Ideas «para tontos» de Antigravity (sección 6 del informe): Windows y doble clic por defecto en modo casa, aviso
   «descomprime el zip», elegir carpetas con casillas, disco USB aunque cambie de letra, prueba de tranquilidad con un

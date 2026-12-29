@@ -23,7 +23,7 @@
         
         <div class="form-group">
             <label for="wazuh_api_key">API Key de Wazuh</label>
-            <input type="password" id="wazuh_api_key" name="wazuh_api_key" value="{{ config.wazuh_api_key }}" placeholder="Tu API Key de Wazuh">
+            <input type="password" id="wazuh_api_key" name="wazuh_api_key" value="" placeholder="{{ '•••••• (guardada; déjala vacía para no cambiarla)' if config.hay_clave_wazuh else 'Tu API Key de Wazuh' }}" autocomplete="off">
         </div>
         
         <div class="form-group">
@@ -61,7 +61,7 @@
         </tr>
         <tr>
             <th>API Key</th>
-            <td>{{ 'Configurada' if config.wazuh_api_key else 'No configurada' }}</td>
+            <td>{{ 'Configurada' if config.hay_clave_wazuh else 'No configurada' }}</td>
         </tr>
         <tr>
             <th>Verificar SSL</th>
@@ -132,6 +132,7 @@
 </div>
 
 <script>
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]); }
 function loadAlerts() {
     const hours = document.getElementById('alert_hours').value;
     const container = document.getElementById('alertsContainer');
@@ -154,24 +155,24 @@ function loadAlerts() {
                         
                         html += `
                             <tr>
-                                <td>${timestamp}</td>
-                                <td>${rule.level || 'N/A'}</td>
-                                <td>${rule.description || 'N/A'}</td>
-                                <td>${agent.name || agent.id || 'N/A'}</td>
+                                <td>${esc(timestamp)}</td>
+                                <td>${esc(rule.level || 'N/A')}</td>
+                                <td>${esc(rule.description || 'N/A')}</td>
+                                <td>${esc(agent.name || agent.id || 'N/A')}</td>
                             </tr>
                         `;
                     });
                     
                     html += '</tbody></table>';
-                    html += `<p style="margin-top: 1rem;">Total: ${data.count} alertas</p>`;
+                    html += `<p style="margin-top: 1rem;">Total: ${esc(data.count)} alertas</p>`;
                     container.innerHTML = html;
                 }
             } else {
-                container.innerHTML = `<p style="color: #e74c3c;">Error: ${data.error}</p>`;
+                container.innerHTML = `<p style="color: #e74c3c;">Error: ${esc(data.error)}</p>`;
             }
         })
         .catch(error => {
-            container.innerHTML = `<p style="color: #e74c3c;">Error: ${error}</p>`;
+            container.innerHTML = `<p style="color: #e74c3c;">Error: ${esc(error)}</p>`;
         });
 }
 
@@ -199,24 +200,24 @@ function loadCriticalAlerts() {
                         
                         html += `
                             <tr>
-                                <td>${timestamp}</td>
-                                <td>${rule.level || 'N/A'}</td>
-                                <td>${rule.description || 'N/A'}</td>
-                                <td><span style="color: ${actionColor}; font-weight: bold;">${analysis.action.toUpperCase()}</span></td>
+                                <td>${esc(timestamp)}</td>
+                                <td>${esc(rule.level || 'N/A')}</td>
+                                <td>${esc(rule.description || 'N/A')}</td>
+                                <td><span style="color: ${actionColor}; font-weight: bold;">${esc(String(analysis.action || "").toUpperCase())}</span></td>
                             </tr>
                         `;
                     });
                     
                     html += '</tbody></table>';
-                    html += `<p style="margin-top: 1rem;">Total: ${data.count} alertas críticas</p>`;
+                    html += `<p style="margin-top: 1rem;">Total: ${esc(data.count)} alertas críticas</p>`;
                     container.innerHTML = html;
                 }
             } else {
-                container.innerHTML = `<p style="color: #e74c3c;">Error: ${data.error}</p>`;
+                container.innerHTML = `<p style="color: #e74c3c;">Error: ${esc(data.error)}</p>`;
             }
         })
         .catch(error => {
-            container.innerHTML = `<p style="color: #e74c3c;">Error: ${error}</p>`;
+            container.innerHTML = `<p style="color: #e74c3c;">Error: ${esc(error)}</p>`;
         });
 }
 </script>

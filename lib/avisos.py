@@ -23,7 +23,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE_DIR / "lib"))
 DATA = BASE_DIR / "data"
 ACTUALIZACION_FILE = DATA / "actualizacion.json"
-REINICIAR_FLAG = Path(os.environ.get("OCTOPUS_DATA", "/data")) / "reiniciar_servicios"
+REINICIAR_FLAG = Path(os.environ.get("OCTOPUS_DATA") or "/data") / "reiniciar_servicios"
 
 _REINICIO_AGENTE = ("Si sigue igual, reinicia el agente en ese equipo: en Windows, Programador de tareas → "
                     "«OCTOPUS Agente» → Ejecutar; en Linux, sudo systemctl restart octopus-agent; en Mac, "
@@ -774,7 +774,12 @@ def mantenimiento_atrasado(estado: dict, db_file: Path | None = None) -> str | N
     # nunca se ha hecho: solo se avisa si el servidor ya lleva mas de 36 h instalado
     try:
         if db_file and db_file.is_file() and time.time() - db_file.stat().st_mtime > 0:
-            creado = min(db_file.stat().st_ctime, db_file.stat().st_mtime)
+            # la fecha de instalación se apunta una vez (en Linux la «ctime» de la base cambia con cada escritura y
+            # el aviso no salía nunca; revisión de Antigravity)
+            marca = db_file.parent / "instalado_en.txt"
+            if not marca.is_file():
+                marca.write_text(str(min(db_file.stat().st_ctime, db_file.stat().st_mtime)), encoding="utf-8")
+            creado = float(marca.read_text(encoding="utf-8").strip() or time.time())
             if time.time() - creado > 36 * 3600 and not (DATA / "mantenimiento.json").exists():
                 return "todavía no se ha hecho ninguno"
     except OSError:

@@ -105,6 +105,7 @@
 </div>
 
 <script>
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]); }
 function getBotInfo() {
     const infoDiv = document.getElementById('botInfo');
     infoDiv.innerHTML = '<p style="color: #aaa;">Verificando bot...</p>';
@@ -115,17 +116,17 @@ function getBotInfo() {
             if (data.success) {
                 infoDiv.innerHTML = `
                     <p style="color: #2ecc71;">
-                        <strong>Bot encontrado:</strong> @${data.bot_username}<br>
-                        <strong>Nombre:</strong> ${data.bot_name}<br>
-                        <strong>ID:</strong> ${data.bot_id}
+                        <strong>Bot encontrado:</strong> @${esc(data.bot_username)}<br>
+                        <strong>Nombre:</strong> ${esc(data.bot_name)}<br>
+                        <strong>ID:</strong> ${esc(data.bot_id)}
                     </p>
                 `;
             } else {
-                infoDiv.innerHTML = `<p style="color: #e74c3c;">Error: ${data.error}</p>`;
+                infoDiv.innerHTML = `<p style="color: #e74c3c;">Error: ${esc(data.error)}</p>`;
             }
         })
         .catch(error => {
-            infoDiv.innerHTML = `<p style="color: #e74c3c;">Error: ${error}</p>`;
+            infoDiv.innerHTML = `<p style="color: #e74c3c;">Error: ${esc(error)}</p>`;
         });
 }
 </script>

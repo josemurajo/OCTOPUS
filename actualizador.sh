@@ -40,7 +40,9 @@ version_mayor() { # version_mayor A B -> 0 si A > B
 
 [ $NATIVO = 1 ] || docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "$C" || exit 0
 # señal de vida: el panel sabe que el actualizador está activado en este equipo
-date -Iseconds 2>/dev/null | en_c "mkdir -p $D && cat > $D/actualizador_vivo" || true
+# (macOS 11/12 no tiene «date -Iseconds»: entonces el formato a mano; antes se escribia vacio y el panel creia que
+#  el actualizador estaba apagado)
+{ date -Iseconds 2>/dev/null || date '+%Y-%m-%dT%H:%M:%S%z'; } | en_c "mkdir -p $D && cat > $D/actualizador_vivo" || true
 en_c "test -f $D/pedida" 2>/dev/null || exit 0
 
 PEDIDA="$(en_c "cat $D/pedida" | tr -cd '0-9.' | head -c 20)"
