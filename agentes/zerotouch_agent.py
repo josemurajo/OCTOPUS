@@ -2304,8 +2304,24 @@ def actualizar_agente(cfg: dict, huella_servidor: str, carpeta: Path | None = No
         return f"no se pudo actualizar ({exc}); sigue el de antes"
     log(f"Agente actualizado a la versión del servidor ({r.get('version', '?')}): se reinicia solo")
     if reiniciar:
-        threading.Timer(3, lambda: os._exit(1)).start()   # el sistema lo vuelve a arrancar ya con el nuevo
+        threading.Timer(3, reiniciar_agente).start()
     return "actualizado"
+
+
+TAREA_WINDOWS = "OCTOPUS Agente"
+
+
+def reiniciar_agente() -> None:
+    """Cierra el agente para que arranque otra vez (ya con los archivos nuevos).
+    Linux (systemd) y Mac (launchd) lo vuelven a arrancar solos. Windows NO (probado en el portátil: la tarea no se
+    relanza al cerrarse el programa), así que antes se deja un ayudante suelto que la arranca a los 5 segundos."""
+    if SYSTEM == "windows":
+        try:
+            subprocess.Popen(f'cmd /c ping -n 6 127.0.0.1 >nul & schtasks /run /tn "{TAREA_WINDOWS}"',
+                             creationflags=0x00000008 | 0x00000200, close_fds=True)
+        except OSError as exc:
+            log(f"No se pudo preparar el rearranque ({exc}); se arrancará al reiniciar el equipo")
+    os._exit(1)
 
 
 def _archivo_pid() -> Path:
