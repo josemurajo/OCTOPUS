@@ -51,7 +51,9 @@ $r.cifrado = if ($b) { [string]$b.ProtectionStatus } else { '' }
 $d = Get-PSDrive ($env:SystemDrive.TrimEnd(':'))
 $r.libre = [double]$d.Free
 $cs = Get-CimInstance Win32_ComputerSystem
-$r.ram = [double]$cs.TotalPhysicalMemory
+# la memoria INSTALADA (la que da Windows por libre es algo menos: 4 GB salían como 3,9 y «no valía» para Windows 11)
+$m = (Get-CimInstance Win32_PhysicalMemory | Measure-Object Capacity -Sum).Sum
+$r.ram = if ($m) { [double]$m } else { [double]$cs.TotalPhysicalMemory }
 $r.fabricante = [string]$cs.Manufacturer; $r.modelo = [string]$cs.Model
 $bat = @(Get-CimInstance Win32_Battery)
 $r.bateria = $bat.Count -gt 0
@@ -60,7 +62,9 @@ $k = (Get-CimInstance SoftwareLicensingService).OA3xOriginalProductKey
 $r.clave_bios = -not [string]::IsNullOrWhiteSpace($k); $k = $null
 $os = Get-CimInstance Win32_OperatingSystem
 $r.sistema = [string]$os.Caption; $r.build = [string]$os.BuildNumber
-$r.cable = [bool](Get-NetAdapter -Physical | ? { $_.MediaType -eq '802.3' -and $_.InterfaceDescription -notmatch 'Wi-?Fi|Wireless|802\.11' })
+$cab = @(Get-NetAdapter -IncludeHidden | ? { $_.HardwareInterface -and $_.MediaType -eq '802.3' -and $_.InterfaceDescription -notmatch 'Wi-?Fi|Wireless|802\.11|Bluetooth|Virtual|VirtualBox|Hyper-V|VMware' })
+$r.cable = [bool]($cab | ? { $_.Status -ne 'Not Present' })
+$r.cable_mal = if (-not $r.cable -and $cab.Count) { [string]$cab[0].InterfaceDescription } else { '' }
 $esp = Get-Partition | ? { $_.GptType -eq '{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}' } | Select-Object -First 1
 $r.esp = if ($esp) { [double]$esp.Size } else { 0 }
 $r.fs = [string](Get-Volume -DriveLetter ($env:SystemDrive.TrimEnd(':'))).FileSystem
@@ -233,9 +237,14 @@ def evaluar(d: dict, so: str | None = None) -> dict:
         if so == "linux" and d.get("fs") == "ext4":
             punto("aviso", "Sistema de archivos ext4", "No se puede hacer hueco en marcha: el sistema nuevo se preparará "
                                                          "desde el espacio libre o desde un rescate en memoria.")
-        punto("ok" if d.get("cable") else "aviso", "Cable de red",
-              "Tiene tarjeta de red por cable." if d.get("cable")
-              else "No se ve tarjeta por cable. No pasa nada: todo se descarga antes de reiniciar, por Wi-Fi.")
+        if d.get("cable"):
+            punto("ok", "Cable de red", "Tiene tarjeta de red por cable.")
+        elif d.get("cable_mal"):
+            punto("aviso", "Cable de red", f"Tiene tarjeta por cable ({d['cable_mal']}), pero Windows dice que no funciona "
+                                           "(le falta el controlador o está apagada en la BIOS). No pasa nada: todo se "
+                                           "descarga antes de reiniciar, por Wi-Fi.")
+        else:
+            punto("aviso", "Cable de red", "No se ve tarjeta por cable. No pasa nada: todo se descarga antes de reiniciar, por Wi-Fi.")
         win11 = d.get("uefi") and tpm2 and d.get("secure_boot") and ram >= RAM_WIN11_GB
         if so == "linux":
             lic = ("La BIOS trae clave de Windows: se activa solo." if d.get("clave_bios")

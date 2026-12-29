@@ -3,6 +3,16 @@
 Cada versión publicada va firmada por José Murillo Rajo. Los servidores se actualizan solos (o desde el panel) y solo
 instalan versiones con esa firma. Lo más nuevo, arriba.
 
+## 3.1.8 - en preparación
+
+- **Recuperar en Windows aunque las mayúsculas no coincidan**: Windows no distingue «PRUEBA» de «prueba», pero al
+  buscar dentro de la copia sí se distinguían, y una carpeta pedida con otras mayúsculas «no estaba en la copia».
+  Visto en la prueba con el portátil (la recuperación, con el nombre exacto, salió perfecta: 4 de 4 archivos idénticos).
+- **Rutas con tildes en Windows**: lo que contesta el motor de copias se lee en UTF-8 (antes, con nombres como
+  «Configuración local», la respuesta podía perderse entera).
+- **«¿Está listo para reinstalar?» más fino**: cuenta la memoria instalada (4 GB salían como 3,9 y «no valía» para
+  Windows 11) y, si la tarjeta de red por cable está en error, lo dice así en vez de «no tiene».
+
 ## 3.1.7 - 2026-12-29 (barra de carga, un solo «Guardar», menos avisos que asustan)
 
 - **Barra de carga mientras copia**: en la ficha del equipo, en Inicio y en el aviso sale «Copiando… 57 %» con una

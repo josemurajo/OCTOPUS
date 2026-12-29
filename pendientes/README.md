@@ -25,14 +25,11 @@ Cada paso se comprueba con datos, sin dar nada por hecho.
 - ✅ Agente instalado en el portátil; se conecta solo por HTTPS al PC.
 - ✅ Actualizado el servidor 3.1.4 → 3.1.5 → 3.1.6 desde el panel (firma comprobada).
 - ✅ Agente nuevo en el portátil (una sola copia a la vez, el freno ya no cuenta a OCTOPUS ni al antivirus).
-- ⬜ Primera copia completa del portátil (en marcha: 41,6 de ~56 GB a las 06:48; de ellos 30,6 GB de una máquina de
-  VirtualBox). **Parado aquí a petición de José (28/12, 07:00) hasta que vuelva: no seguir solo.**
-- Orden al volver: 1) mirar que la copia terminó bien; 2) José pulsa «Hacer copia ahora»; 3) borrar «PRUEBA OCTOPUS»
-  (preguntar antes) y recuperarla desde el panel; 4) comprobar las huellas (foto_falsa.jpg 069750240DA6465B,
-  lista_compra.csv 87CBB4E9A429FA10, nota de prueba.txt E540BBB644C761E7, subcarpeta\otro archivo.txt
-  C107711358F2049C); 5) preparar la 3.1.7 si la CI está en verde; 6) lanzar la investigación de temperaturas.
-- ⬜ Copia con la carpeta de prueba «PRUEBA OCTOPUS» del escritorio, borrarla y recuperarla desde el panel;
-  comprobar que los 4 archivos vuelven idénticos (huella SHA-256).
+- ✅ Primera copia completa del portátil: 55,4 GB en 71 min (Wi-Fi); la diaria de las 20:00, en 20 s.
+- ✅ Recuperar la carpeta de prueba del escritorio: 4 de 4 archivos idénticos (huella SHA-256), en 3,8 s.
+  Salió un fallo de mayúsculas en Windows (arreglado en 3.1.8).
+- ✅ «¿Está listo para reinstalar?» en el portátil real: listo; vio Secure Boot, UEFI, sin TPM 2.0 y la tarjeta por
+  cable en error (dos detalles arreglados en 3.1.8).
 - ⬜ Imagen de disco de Windows (en el pen de 84 GB o en el PC) y recuperarla.
 - ⬜ USB de rescate en el pen de 84 GB (se borra el pen).
 - ⬜ Cambiar de sistema: Windows → Ubuntu y luego Ubuntu → Windows, y que vuelvan los archivos (ver 3).

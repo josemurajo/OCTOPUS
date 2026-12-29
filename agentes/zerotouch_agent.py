@@ -243,8 +243,12 @@ def ca_servidor(cfg: dict) -> str | None:
 
 
 def run_cmd(cmd: list[str], env: dict | None = None, timeout: int = 3600) -> subprocess.CompletedProcess:
+    # restic escribe siempre en UTF-8; en Windows Python leía con la página de códigos del sistema y las rutas con
+    # tildes (p. ej. «Configuración local») salían mal o la salida se perdía entera. Visto en el portátil de pruebas.
+    utf8 = bool(cmd) and os.path.basename(str(cmd[0])).lower().startswith("restic")
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, env=env, check=False, timeout=timeout)
+        return subprocess.run(cmd, capture_output=True, text=True, env=env, check=False, timeout=timeout,
+                              encoding="utf-8" if utf8 else None, errors="replace")
     except subprocess.TimeoutExpired as exc:
         return subprocess.CompletedProcess(cmd, 124, "", f"timeout: {exc}")
     except FileNotFoundError as exc:
@@ -1864,13 +1868,18 @@ def restaurar_archivo(cfg: dict, path_archivo: str, snapshot: str = "latest", de
     if destino == "aparte":
         original = source.rstrip("/\\") + ".restaurado-" + datetime.now().strftime("%Y%m%d-%H%M")
     with tempfile.TemporaryDirectory(prefix="octopus_restore_") as tmp:
-        cmd = [restic_bin(), "restore", snapshot, "--target", tmp, "--include", in_snapshot]
+        # Windows no distingue mayúsculas («PRUEBA» y «prueba» son la misma carpeta), pero dentro de la copia sí:
+        # en Windows se busca sin mirar mayúsculas (visto en el portátil de pruebas: no encontraba la carpeta)
+        incluir = "--iinclude" if SYSTEM == "windows" else "--include"
+        cmd = [restic_bin(), "restore", snapshot, "--target", tmp, incluir, in_snapshot]
         if snapshot == "latest":
             cmd += ["--host", agent_host(cfg)]
         result = run_cmd(cmd, env=env)
         if result.returncode != 0:
             return {"status": "error", "message": result.stderr or result.stdout}
         restored = Path(tmp) / in_snapshot.lstrip("/")
+        if not restored.exists() and SYSTEM == "windows":
+            restored = _buscar_sin_mayusculas(Path(tmp), in_snapshot.lstrip("/")) or restored
         if not restored.exists():
             return {"status": "error", "message": f"{path_archivo} no esta en el snapshot {snapshot}"}
         if restored.is_dir():
@@ -1881,6 +1890,17 @@ def restaurar_archivo(cfg: dict, path_archivo: str, snapshot: str = "latest", de
     aceptar_senuelos_actuales()
     log(f"Restaurado: {original}")
     return {"status": "success", "file": original}
+
+
+def _buscar_sin_mayusculas(base: Path, relativa: str) -> Path | None:
+    """La ruta dentro de `base` aunque sus mayúsculas no coincidan (como hace Windows)."""
+    actual = base
+    for parte in [p for p in relativa.replace("\\", "/").split("/") if p]:
+        try:
+            actual = next(h for h in actual.iterdir() if h.name.lower() == parte.lower())
+        except (StopIteration, OSError):
+            return None
+    return actual
 
 
 _SISTEMA_PROHIBIDO = ("c:\\windows", "c:\\program files", "c:\\programdata", "/etc", "/usr", "/bin", "/sbin",

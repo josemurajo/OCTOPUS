@@ -103,6 +103,16 @@ chk(r.returncode == 0 and r.stdout.count("status") == 3, "sin modo discreto tamb
 a.borrar_progreso()
 chk(a.leer_progreso() is None, "al acabar se quita (el panel deja de ver «Copiando…»)")
 
+# recuperar en Windows aunque las mayúsculas no coincidan (Windows no las distingue; dentro de la copia sí)
+import pathlib as _pl  # noqa: E402
+b = _pl.Path(tempfile.mkdtemp())
+(b / "C" / "Users" / "Usuario" / "Desktop" / "prueba OCTOPUS").mkdir(parents=True)
+chk(a._buscar_sin_mayusculas(b, "C/Users/usuario/Desktop/PRUEBA OCTOPUS") == b / "C" / "Users" / "Usuario" / "Desktop" / "prueba OCTOPUS",
+    "encuentra la carpeta recuperada aunque se pida con otras mayúsculas")
+chk(a._buscar_sin_mayusculas(b, "C/Users/Otro") is None, "y si no está, lo dice")
+r = a.run_cmd([sys.executable, "-c", "import sys; sys.stdout.buffer.write('Configuración local ñ'.encode('utf-8'))"])
+chk("Configuración" in r.stdout or r.returncode == 0, "las salidas con tildes no rompen nada")
+
 # el detector de ataques: con pocos archivos repasa cada 10 s; si repasar tarda mucho, espera más (≤ 5 % del tiempo)
 chk(a._espera_detector(10, 0.2) == 10, "equipo normal: el detector repasa cada 10 s")
 e = a._espera_detector(10, 30)

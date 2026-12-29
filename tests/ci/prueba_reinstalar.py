@@ -43,6 +43,9 @@ chk(any("BitLocker" in p["titulo"] for p in e["puntos"]), "avisa de que BitLocke
 e = r.evaluar(dict(pc, tpm=False, tpm_version=""), "windows")
 chk(e["destinos"]["windows"].startswith("Windows 10") and "TPM" in e["destinos"]["windows"],
     "sin chip TPM 2.0: Windows 10, y dice por qué no el 11")
+e = r.evaluar(dict(pc, cable=False, cable_mal="Realtek PCIe GbE Family Controller"), "windows")
+chk(any("no funciona" in p["texto"] and "Realtek" in p["texto"] for p in e["puntos"]),
+    "tarjeta por cable en error (como el portátil de pruebas): lo dice así, no «no tiene»")
 e = r.evaluar(dict(pc, uefi=False), "windows")
 chk(not e["listo"] and not e["destinos"], "arranque antiguo (BIOS): no se puede a distancia")
 e = r.evaluar(dict(pc, libre=5 * GB), "windows")
