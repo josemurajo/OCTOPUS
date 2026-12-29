@@ -132,10 +132,12 @@ CFG = {"microsoft": {"tenant": "t1", "client_id": "c1", "client_secret": "s1"},
 r = nube.copiar(dict(env), CFG)
 chk(r["status"] == "success", "primera copia: OK", r.get("message", ""))
 d = T / "data" / "nube"
-chk((d / "microsoft" / "ana@empresa.com" / "correo" / "m1.eml").read_bytes() == EML1, "Microsoft: baja el correo como .eml idéntico")
+M1 = __import__("hashlib").sha256(b"m1").hexdigest()[:32] + ".eml"   # cada correo con su huella (no su id cortado)
+chk((d / "microsoft" / "ana@empresa.com" / "correo" / M1).read_bytes() == EML1, "Microsoft: baja el correo como .eml idéntico")
 chk((d / "microsoft" / "ana@empresa.com" / "OneDrive" / "factura.docx").read_bytes() == DOCX, "Microsoft: baja el archivo de OneDrive")
 chk((d / "google" / "cliente@empresa.com" / "Gmail" / "g1.eml").read_bytes() == GMAIL, "Google: baja Gmail como .eml")
-chk((d / "google" / "cliente@empresa.com" / "Drive" / "hoja.xlsx").exists(), "Google: baja el archivo de Drive")
+chk((d / "google" / "cliente@empresa.com" / "Drive" / "f1_hoja.xlsx").exists(),
+    "Google: baja el archivo de Drive (con su identificador delante: dos con el mismo nombre no se machacan)")
 total_ms = sum(x["nuevos"] for serv in r["detalle"] if serv["servicio"] == "microsoft" for x in serv["detalle"])
 chk(total_ms == 3, "primera copia: cuenta 3 elementos nuevos de Microsoft (2 correos + 1 archivo)", total_ms)
 
@@ -147,7 +149,7 @@ chk(r2["status"] == "success" and not descargas, "segunda copia: no vuelve a baj
 cps = nube.copias(dict(env))
 chk(len(cps) == 2, "aparecen las copias de la nube en el almacén", len(cps))
 rr = nube.restaurar(dict(env), cps[0]["id"], destino=str(T / "rescate"))
-eml = list((T / "rescate").rglob("m1.eml"))
+eml = list((T / "rescate").rglob(M1))
 chk(rr["status"] == "success" and eml and eml[0].read_bytes() == EML1, "recuperar: el correo sale idéntico", rr.get("message", ""))
 chk(nube.restaurar(dict(env), "x;rm -rf /", destino=str(T))["status"] == "error", "copia con nombre raro: rechazada")
 
