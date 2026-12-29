@@ -3,7 +3,7 @@
 Cada versión publicada va firmada por José Murillo Rajo. Los servidores se actualizan solos (o desde el panel) y solo
 instalan versiones con esa firma. Lo más nuevo, arriba.
 
-## 3.1.8 - en preparación
+## 3.1.8 - 2026-12-29 (los equipos se actualizan solos y arreglos de la prueba con el portátil)
 
 - **Recuperar en Windows aunque las mayúsculas no coincidan**: Windows no distingue «PRUEBA» de «prueba», pero al
   buscar dentro de la copia sí se distinguían, y una carpeta pedida con otras mayúsculas «no estaba en la copia».
