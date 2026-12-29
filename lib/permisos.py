@@ -90,6 +90,15 @@ def cerrar(ruta: Path, lectura: bool = False) -> bool:
         return False
 
 
+def quitar(ruta: Path, sid: str) -> None:
+    objetivo = f"*{sid}" if sid.startswith("S-1-") else sid
+    try:
+        subprocess.run(["icacls", str(ruta), "/remove:g", objetivo, "/C", "/Q"], capture_output=True, text=True,
+                       timeout=1800, creationflags=_sin_ventana())
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
 def soy_admin() -> bool:
     try:
         import ctypes
@@ -117,7 +126,16 @@ def proteger(rutas, log=print) -> list[str]:
         estado = leer(ruta)
         if estado is None or not hace_falta(estado, lectura):
             continue
-        if cerrar(ruta, lectura):
+        ok = cerrar(ruta, lectura)
+        if ok:
+            # quien tenga permiso PUESTO a mano en esa carpeta (no heredado) también sobra (p. ej. su creador)
+            despues = leer(ruta) or {"protegida": True, "reglas": []}
+            sobran = {r["sid"] for r in despues["reglas"] if r["sid"] not in PERMITIDOS
+                      and not (lectura and r["sid"] == SID_USUARIOS and not r["derechos"] & _ESCRIBIR)}
+            for sid in sobran:
+                quitar(ruta, sid)
+            ok = not hace_falta(leer(ruta) or despues, lectura)
+        if ok:
             cerradas.append(str(ruta))
             log(f"Seguridad: {ruta} la podian cambiar otros usuarios del equipo; ahora "
                 + ("solo la leen" if lectura else "es solo del sistema y de los administradores"))

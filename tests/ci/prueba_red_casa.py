@@ -174,7 +174,7 @@ def restauracion_limpia_no_borra():
     (base / "ana" / "Documentos" / "LEEME_RESCATE.txt").write_text("paga")
     (base / "ana" / "cache" / "perfil_navegador.db").write_text("no se copia nunca")
     z.STATE_DIR = tmp / "estado"
-    z.SYSTEM = "linux"
+    z.SYSTEM = platform.system().lower()
     z.backup_paths = lambda cfg, extra=None: [str(base)]
     z.opciones_backup = lambda cfg: ["--exclude", str(base / "*" / "cache")]
     z.restic_env = lambda cfg, central=False: {}
@@ -182,7 +182,7 @@ def restauracion_limpia_no_borra():
 
     def restore_falso(cmd, env=None, timeout=3600):
         destino = Path(cmd[cmd.index("--target") + 1])
-        dentro = destino / str(base).lstrip("/") / "ana" / "Documentos"
+        dentro = destino / z.snapshot_path(str(base)).lstrip("/") / "ana" / "Documentos"
         dentro.mkdir(parents=True)
         (dentro / "carta.txt").write_text("la carta de verdad")
         return subprocess.CompletedProcess(cmd, 0, "", "")

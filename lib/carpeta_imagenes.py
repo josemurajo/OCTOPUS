@@ -43,7 +43,8 @@ def disponible() -> tuple[bool, str]:
 
 def _run(cmd: list[str], ocultar: str = "") -> tuple[int, str]:
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=120, creationflags=0x08000000)
+        # «net user» pregunta (S/N) si la contraseña tiene más de 14 letras: se le contesta que sí (visto en Windows)
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=120, creationflags=0x08000000, input="S\nY\n")
         salida = (r.stdout + "\n" + r.stderr).strip()
         return r.returncode, salida.replace(ocultar, "***") if ocultar else salida
     except (OSError, subprocess.TimeoutExpired) as exc:
