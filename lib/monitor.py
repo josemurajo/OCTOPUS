@@ -146,7 +146,7 @@ def _privacidad() -> tuple[bool, bool, int]:
         return True, False, 90
 
 
-_PELIGROSOS = str.maketrans("", "", "<>\"'`")
+_PELIGROSOS = str.maketrans("", "", "<>\"`")      # (el apóstrofo se deja: «Let's Encrypt», «O'Reilly»)
 
 
 def limpio(v, nivel: int = 0):

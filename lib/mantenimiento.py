@@ -193,9 +193,23 @@ def retencion(env: dict) -> dict:
             run([restic_bin(), "unlock"], env=restic_env(repo, pwd), timeout=300)
             r = run(cmd, env=restic_env(repo, pwd))
     borradas = 0
+    # primero las copias de BD/VM que un equipo cortó a medias (él no las puede borrar; el servidor sí)
+    f_malas = Path(env.get("OCTOPUS_DATA") or os.environ.get("OCTOPUS_DATA") or "/data") / "copias_incompletas.json"
+    ids = []
+    try:
+        malas = json.loads(f_malas.read_text(encoding="utf-8")) if f_malas.is_file() else {}
+        ids = sorted({i for lista in malas.values() for i in lista})
+        if ids:
+            rm = run([restic_bin(), "forget", *ids], env=restic_env(repo, pwd))
+            if rm.returncode == 0 or "no matching ID" in (rm.stderr or "") or "not found" in (rm.stderr or "").lower():
+                f_malas.unlink(missing_ok=True)
+                borradas += len(ids)
+    except (OSError, ValueError, AttributeError):
+        pass
     if r.returncode == 0:
         quitar = [sn.get("id") for grupo in _json_forget(r.stdout) for sn in (grupo.get("remove") or [])
-                  if sn.get("id") and not (set(sn.get("tags") or []) & TAGS_ESPECIALES)]
+                  if sn.get("id") and not (set(sn.get("tags") or []) & TAGS_ESPECIALES)
+                  and not any(sn["id"].startswith(i[:8]) for i in ids)]
         for i in range(0, len(quitar), 200):
             rq = run([restic_bin(), "forget", *quitar[i:i + 200]], env=restic_env(repo, pwd))
             if rq.returncode != 0:
@@ -269,18 +283,30 @@ def autocopia(env: dict) -> dict:
     # siempre la MISMA carpeta (dentro de los datos del servidor, que solo leen el sistema y los administradores):
     # con una temporal distinta cada noche, cada copia del servidor era «otra carpeta» y la limpieza no la borraba
     # nunca; y en Windows la temporal la podía leer cualquiera (revisión de Antigravity, 29/12/2026)
+    def _vaciar(d):
+        # también lo de solo lectura (en Windows rmtree no lo borra y, al día siguiente, «ya existe»)
+        def _quitar_solo_lectura(func, ruta, _exc):
+            try:
+                os.chmod(ruta, 0o700)
+                func(ruta)
+            except OSError:
+                pass
+        shutil.rmtree(d, onerror=_quitar_solo_lectura)
+
     tmp = Path(os.environ.get("OCTOPUS_DATA") or (BASE_DIR / "data")) / "autocopia"
-    shutil.rmtree(tmp, ignore_errors=True)
     try:
+        if tmp.exists():
+            _vaciar(tmp)
         tmp.mkdir(parents=True, exist_ok=True)
     except OSError:              # sin la carpeta de datos (pruebas): una fija en la temporal, siempre la misma
         tmp = Path(tempfile.gettempdir()) / "octopus_autocopia_servidor"
-        shutil.rmtree(tmp, ignore_errors=True)
+        if tmp.exists():
+            _vaciar(tmp)
         tmp.mkdir(parents=True, exist_ok=True)
     os.chmod(tmp, 0o700)
     try:
         dest = tmp / "servidor"
-        dest.mkdir()
+        dest.mkdir(exist_ok=True)
         db = db_path(env)
         if db.is_file():
             _copiar_db(db, dest / db.name)

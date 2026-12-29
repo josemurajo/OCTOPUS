@@ -2987,17 +2987,30 @@ def restaurar_ruta(system_id):
         if not re.fullmatch(r'[0-9a-fA-F]{6,64}', copia or ''):
             flash('Esa copia no vale.', 'error')
             return redirect(volver)
-        if not _destinos.activo(agentes.notas_equipo(row)):
-            suyas = agentes.copias_por_equipo()[0].get((row['hostname'] or '').lower(), [])
-            if not any(str(c.get('id', '')).startswith(copia[:8]) or copia.startswith(str(c.get('id', ''))) for c in suyas):
+        if not _destinos.en_lugar(agentes.notas_equipo(row)):     # (con «servidor y NAS» también se comprueba)
+            def _es_suya(forzar):
+                suyas = agentes.copias_por_equipo(force=forzar)[0].get((row['hostname'] or '').lower(), [])
+                return any((cid := str(c.get('id') or '')) and (cid.startswith(copia[:8]) or copia.startswith(cid))
+                           for c in suyas)
+            if not _es_suya(False) and not _es_suya(True):        # (otra vez sin caché: una copia recién hecha)
                 flash('Esa copia no es de este equipo.', 'error')
                 return redirect(volver)
+    en_marcha = agentes.trabajo_en_marcha(row['id'])
+    if en_marcha:      # si no, se descartaba en silencio y parecía que se estaba recuperando
+        flash(f'Ese equipo ya está haciendo otra cosa ({en_marcha["mensaje"]}). Espera a que termine y vuelve a pedirlo.',
+              'info')
+        return redirect(volver)
     quien, uid, ip = session.get('username', '?'), session['user_id'], request.remote_addr
     _ban.marcar('recuperacion', f'Recuperar «{ruta}» de la copia {copia} ({destino}), pedido por {quien}',
                 equipo=row['hostname'])
 
     def al_terminar(r):
-        ok = r.get('status') == 'success'
+        return (f'Listo. La versión recuperada está en: {r.get("file")}'
+                if str(r.get('file') or '').rstrip('/\\') != ruta.rstrip('/\\')
+                else f'Listo. «{ruta}» ha vuelto a como estaba en esa copia.')
+
+    def al_acabar(sid, ok, r):
+        # aquí (y no en al_terminar, que solo se llama si sale bien): también los fallos llegan a la bandeja
         _ban.marcar('recuperacion', f'Recuperado en {r.get("file")}' if ok
                     else f'La recuperación falló: {str(r.get("message", ""))[:300]}', equipo=row['hostname'],
                     nivel='ok' if ok else 'error')
@@ -3006,13 +3019,7 @@ def restaurar_ruta(system_id):
             _notificar_incidente('restauracion', f'Recuperación terminada en {row["hostname"]}: «{ruta}» '
                                  f'(copia {copia}, {"en su sitio original" if str(r.get("file")) == ruta else "guardada aparte en " + str(r.get("file"))}). '
                                  f'La pidió el usuario {quien}.')
-            return (f'Listo. La versión recuperada está en: {r.get("file")}'
-                    if str(r.get('file') or '').rstrip('/\\') != ruta.rstrip('/\\')
-                    else f'Listo. «{ruta}» ha vuelto a como estaba en esa copia.')
-        return ''
-
-    def al_acabar(sid, ok, r):
-        if not ok:
+        else:
             log_audit(uid, 'RESTORE_ERROR', f'{row["hostname"]}:{ruta} {str(r.get("message", ""))[:200]}', ip)
             _notificar_incidente('restauracion', f'La recuperación de «{ruta}» en {row["hostname"]} ha fallado: '
                                  f'{str(r.get("message", ""))[:300]}\nQué hacer: comprueba que el equipo está '
@@ -3671,6 +3678,8 @@ def api_agente_ordenes():
     info = request.get_json(silent=True) or {}
     _ordenes.latido(row, request.remote_addr, str(info.get('version', ''))[:20])
     _ordenes.guardar_progreso(row['hostname'], info.get('progreso'))   # la barra de «Copiando…»
+    if isinstance(info.get('incompletas'), list):
+        agentes.apuntar_incompletas(row['hostname'], info['incompletas'])
     if info.get('info'):
         try:
             with get_db_connection() as c:
@@ -4645,9 +4654,9 @@ def equipo_imagen(system_id):
                 for otro in c.execute('SELECT id, hostname, notes FROM systems').fetchall():
                     n = agentes.notas_equipo(otro)
                     i = n.get('imagen') or {}
-                    if otro['id'] != system_id and not str(i.get('destino') or '').endswith('\\OCTOPUS_imagenes'):
+                    if otro['id'] != system_id and not i.get('en_servidor'):
                         continue
-                    i.update({'destino': r['destino'], 'usuario': r['usuario'],
+                    i.update({'destino': r['destino'], 'usuario': r['usuario'], 'en_servidor': True,
                               'clave_cifrada': _dosfa.cifrar(DB_FILE, r['clave'])})
                     if otro['id'] == system_id:
                         i['activa'] = True

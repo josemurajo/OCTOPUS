@@ -90,7 +90,8 @@ if ($Desinstalar) {
     }
     # solo las reglas del AGENTE: las del servidor («OCTOPUS 8080», «OCTOPUS 8000»...) se quedan, que en casa el
     # servidor puede estar en este mismo PC (antes se borraban y los demas equipos dejaban de llegar)
-    $aislado = [bool](Get-NetFirewallRule -DisplayName 'Octopus-Isolation' -ErrorAction SilentlyContinue)
+    # (las reglas que crea el agente al aislar son Octopus-AllowCerebro*, y deja aislado.json; revision de Antigravity)
+    $aislado = [bool](Get-NetFirewallRule -DisplayName 'Octopus-AllowCerebro','Octopus-AllowCerebroIn','Octopus-Isolation' -ErrorAction SilentlyContinue) -or (Test-Path "$env:ProgramData\Octopus\aislado.json")
     Get-NetFirewallRule -DisplayName "$ReglaFw*" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
     Get-NetFirewallRule -DisplayName 'Octopus-*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
     # si el equipo estaba aislado por un incidente: volver a la politica normal del cortafuegos (solo entonces)
@@ -219,7 +220,8 @@ try {
     if (Get-ScheduledTask -TaskName $TareaIcono -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $TareaIcono -Confirm:$false }
     New-Item -ItemType Directory -Force -Path $EstadoPublico | Out-Null
     # los usuarios solo leen (si pudieran escribir, podrian cambiar lo que abre el icono)
-    & icacls $EstadoPublico /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-32-545:(OI)(CI)RX" /C /Q | Out-Null
+    & icacls $EstadoPublico /setowner "*S-1-5-18" /T /C /Q | Out-Null     # quien la creo antes no sigue siendo su dueno
+    & icacls $EstadoPublico /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-32-545:(OI)(CI)RX" /remove:g "*S-1-5-11" "*S-1-1-0" "*S-1-3-0" "*S-1-5-4" /C /Q | Out-Null
     if ($conIcono -and (Test-Path (Join-Path $Aqui 'octopus_bandeja.ps1'))) {
         Copy-Item (Join-Path $Aqui 'octopus_bandeja.ps1') (Join-Path $Prog 'octopus_bandeja.ps1') -Force
         $accionIcono = New-ScheduledTaskAction -Execute 'powershell.exe' `

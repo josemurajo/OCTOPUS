@@ -66,7 +66,8 @@ def destino(rel: str) -> Path:
 
 
 def restic() -> str:
-    return shutil.which("restic") or "/usr/local/bin/restic"
+    propio = BASE_DIR / "bin" / ("restic.exe" if os.name == "nt" else "restic")   # el que trae OCTOPUS (Windows, Mac)
+    return str(propio) if propio.is_file() else (shutil.which("restic") or "/usr/local/bin/restic")
 
 
 def buscar_servidor(raiz: Path) -> Path | None:

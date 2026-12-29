@@ -552,10 +552,39 @@ def _entropy(data: bytes) -> float:
     return -sum(c / n * math.log2(c / n) for c in counts if c)
 
 
+_detector_apartes = [0]      # cuántas recuperaciones/imágenes hay en marcha a la vez
+
+
 def suspender_detector(segundos: int = 120) -> None:
-    """Durante una restauracion los cambios son legitimos: no deben disparar alertas."""
+    """Durante una restauracion los cambios son legitimos: no deben disparar alertas. Mientras haya alguna en marcha
+    (con detector_apartado), nadie lo despierta antes de tiempo."""
     with _detector_lock:
-        _detector_state["suspended_until"] = time.time() + segundos
+        hasta = time.time() + segundos
+        if _detector_apartes[0] > 0:
+            hasta = max(hasta, _detector_state.get("suspended_until", 0))
+        _detector_state["suspended_until"] = hasta
+
+
+def detector_apartado(func):
+    """El detector queda apartado TODO lo que dure la función (aunque tarde horas por Wi-Fi), y vuelve 2 min después de
+    que termine la ÚLTIMA que haya en marcha, salga bien o mal. Antes, con tiempos fijos, despertaba a mitad de una
+    recuperación grande con una falsa alarma, o una corta lo despertaba en mitad de otra larga (revisión de
+    Antigravity, 29/12/2026)."""
+    import functools
+
+    @functools.wraps(func)
+    def envoltura(*a, **k):
+        with _detector_lock:
+            _detector_apartes[0] += 1
+            _detector_state["suspended_until"] = max(_detector_state.get("suspended_until", 0), time.time() + 24 * 3600)
+        try:
+            return func(*a, **k)
+        finally:
+            with _detector_lock:
+                _detector_apartes[0] = max(0, _detector_apartes[0] - 1)
+                if _detector_apartes[0] == 0:
+                    _detector_state["suspended_until"] = time.time() + 120
+    return envoltura
 
 
 # ---- archivos señuelo: un archivo trampa oculto en cada carpeta protegida. Nadie lo usa: si cambia o
@@ -899,6 +928,7 @@ def _excluida(ruta: str, patrones: list[str]) -> bool:
     return False
 
 
+@detector_apartado
 def restaurar_limpio(cfg: dict, snapshot: str) -> dict:
     """Deja las carpetas protegidas como estaban en una copia sana (tras un ataque: archivos cifrados, notas de
     rescate...). Lo que no estaba en esa copia NO se borra: se aparta a la cuarentena (se puede recuperar), y lo que
@@ -934,7 +964,8 @@ def restaurar_limpio(cfg: dict, snapshot: str) -> dict:
                         if (restored / rel).exists() or (SYSTEM == "windows" and _buscar_sin_mayusculas(restored, rel)):
                             continue                  # se sustituye por el de la copia
                         # con su número delante: dos carpetas protegidas con el mismo nombre no se mezclan
-                        destino = cuarentena / f"{len(resultados) + 1}_{Path(base).name}" / rel
+                        nombre_base = Path(base).name or Path(base).drive.rstrip(":") or "raiz"   # (D:\\ entero)
+                        destino = cuarentena / f"{len(resultados) + 1}_{nombre_base}" / rel
                         try:
                             destino.parent.mkdir(parents=True, exist_ok=True)
                             shutil.move(actual, destino)
@@ -1181,7 +1212,9 @@ def backup_paths(cfg: dict, extra=None) -> list[str]:
 
 EXCLUSIONES_MAC = ["/Users/*/Library/Caches", "/Users/*/Library/Logs", "/Users/*/.Trash", "*.tmp", ".DS_Store"]
 EXCLUSIONES_WINDOWS = ["C:\\Users\\*\\AppData\\Local", "C:\\Users\\*\\AppData\\LocalLow",
-                       "C:\\Users\\*\\NTUSER.DAT*", "C:\\Users\\*\\ntuser.dat*", "*.tmp", "~$*"]
+                       "C:\\Users\\*\\NTUSER.DAT*", "C:\\Users\\*\\ntuser.dat*", "*.tmp", "~$*",
+                       # (un disco entero como D:\\: la papelera y lo del sistema, fuera)
+                       "$RECYCLE.BIN", "$Recycle.Bin", "System Volume Information"]
 
 
 # Ajustes que manda el servidor en cada consulta (se pueden cambiar en el panel sin reinstalar nada)
@@ -1351,6 +1384,7 @@ def _versiones_imagen(mod, dest: str) -> list:
         return mod.versiones(dest)
 
 
+@detector_apartado
 def imagen_disco(cfg: dict, programada: bool = False) -> dict:
     mod = _imagen_mod()
     if mod is None:
@@ -1772,12 +1806,20 @@ def _cerrar_estado_publico() -> None:
         return
     _estado_cerrado.append(True)
     carpeta = ESTADO_PUBLICO.parent
+    # primero el dueño: quien la creó antes que el agente podría volver a darse permisos siempre
+    run_cmd(["icacls", str(carpeta), "/setowner", "*S-1-5-18", "/T", "/L", "/C", "/Q"], timeout=120)
     run_cmd(["icacls", str(carpeta), "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F",
              "*S-1-5-32-545:(OI)(CI)RX", "/remove:g", "*S-1-5-11", "*S-1-1-0", "*S-1-3-0", "*S-1-5-4", "/C", "/Q"],
             timeout=120)
     for nombre in os.listdir(carpeta) if carpeta.is_dir() else []:
+        p = carpeta / nombre
         try:
-            os.remove(carpeta / nombre)
+            if p.is_symlink() or getattr(os.path, "isjunction", lambda _x: False)(p):
+                os.rmdir(p) if p.is_dir() else os.remove(p)     # el enlace, nunca lo que hay detrás
+            elif p.is_dir():
+                shutil.rmtree(p, ignore_errors=True)
+            else:
+                os.remove(p)
         except OSError:
             pass
 
@@ -2078,6 +2120,7 @@ def listar_archivos(cfg: dict, snapshot: str, path: str) -> dict:
     return {"status": "success", "path": path, "items": items}
 
 
+@detector_apartado
 def restaurar_backup(cfg: dict, target: str = "/", snapshot: str = "latest") -> dict:
     """Restauracion completa del ultimo snapshot DE ESTA MAQUINA."""
     log(f"Restauracion completa snapshot={snapshot} target={target}")
@@ -2100,13 +2143,10 @@ def restaurar_archivo(cfg: dict, path_archivo: str, snapshot: str = "latest", de
     # el detector se aparta mientras dure (una carpeta grande por Wi-Fi tarda) y vuelve 2 min después de acabar,
     # salga bien o mal: antes se apartaba 60 s fijos y despertaba a mitad con una falsa alarma de virus
     # (revisión de Antigravity, 29/12/2026)
-    suspender_detector(6 * 3600)
-    try:
-        return _restaurar_archivo(cfg, path_archivo, snapshot, destino)
-    finally:
-        suspender_detector(120)
+    return _restaurar_archivo(cfg, path_archivo, snapshot, destino)
 
 
+@detector_apartado
 def _restaurar_archivo(cfg: dict, path_archivo: str, snapshot: str, destino: str) -> dict:
     log(f"Restauracion selectiva: {path_archivo} (destino={destino})")
     if not path_protegida(cfg, path_archivo):
@@ -2183,6 +2223,7 @@ def _iguales(a: Path, b: Path) -> bool:
                 return True
 
 
+@detector_apartado
 def traer_de_otro(cfg: dict, snapshot: str, pares: list) -> dict:
     """«Pasar todo a un ordenador nuevo»: trae carpetas de una copia de OTRO equipo (el viejo, el roto) a este.
     pares = [{"origen": ruta en el equipo viejo, "destino": dónde ponerla aquí}]. NUNCA sobrescribe nada: si aquí ya
@@ -2308,12 +2349,10 @@ def despachar(cfg: dict, metodo: str, ruta: str, datos: dict | None = None) -> d
         mod = _vms_mod()
         if mod is None:
             return {"status": "error", "message": "Falta octopus_vms.py junto al agente (reinstala el agente)"}
-        suspender_detector(3 * 3600)     # escribir discos enteros no es un ataque
-        try:
-            return mod.restaurar(_ctx_vms(cfg), str(datos.get("snapshot", "")), str(datos.get("nombre", "vm")),
-                                 str(datos.get("hipervisor", "")), datos.get("destino") or None)
-        finally:
-            suspender_detector(120)      # y al acabar, el detector vuelve (no 3 horas después)
+        # escribir discos enteros no es un ataque: el detector, apartado mientras dure
+        return detector_apartado(mod.restaurar)(_ctx_vms(cfg), str(datos.get("snapshot", "")),
+                                                str(datos.get("nombre", "vm")), str(datos.get("hipervisor", "")),
+                                                datos.get("destino") or None)
     if ruta == "/webhook/destino-probar":
         d = destino()
         if not d:
@@ -2524,6 +2563,12 @@ def bucle_ordenes() -> None:
             datos["progreso"] = prog       # la barra de «Copiando…» del panel
         if time.time() - ultimo_info > 300:
             datos["info"] = info_equipo(cfg)
+            try:      # copias de BD/VM cortadas a medias: el servidor no las cuenta y las borra por la noche
+                malas = json.loads((STATE_DIR / "copias_incompletas.json").read_text(encoding="utf-8"))
+                if isinstance(malas, list) and malas:
+                    datos["incompletas"] = [str(x)[:64] for x in malas[-200:]]
+            except (OSError, ValueError):
+                pass
         try:
             r = _https(cfg, "/api/agente/ordenes", datos, timeout=30)
             if isinstance(r.get("ajustes"), dict):

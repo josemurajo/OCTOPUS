@@ -329,6 +329,13 @@ def revision_antigravity():
     grupos = m._json_forget("aviso: algo\n" + salida)
     quitar = [x["id"] for g in grupos for x in g["remove"] if not set(x.get("tags") or []) & m.TAGS_ESPECIALES]
     chk(quitar == ["a1"], "la limpieza normal no borra copias de bases de datos ni del servidor (y lee bien el JSON)", quitar)
+    # copias de BD/VM cortadas a medias: el servidor las apunta y no las cuenta
+    import agentes as ag
+    os.environ["OCTOPUS_DATA"] = tempfile.mkdtemp()
+    ag.apuntar_incompletas("PC-1", ["abcdef0123456789", "no-vale; rm"])
+    chk(ag.incompletas() == {"abcdef0123456789"}, "apunta las copias a medias que avisa el equipo (y nada raro)")
+    chk(ag._es_incompleta({"id": "abcdef01"}, ag.incompletas()) and not ag._es_incompleta({"id": "12345678"}, ag.incompletas()),
+        "y las reconoce para no contarlas ni ofrecerlas")
     # la autocopia del servidor guarda la clave de cifrado de los secretos
     texto = (RAIZ / "lib" / "mantenimiento.py").read_text(encoding="utf-8")
     chk('"dosfa.key"' in texto and "mkdtemp(prefix=\"octopus_autocopia_\")" not in texto,

@@ -190,7 +190,16 @@ def boveda_actual() -> Path:
         elegida = RUTA_ELEGIDA.read_text(encoding="utf-8").strip()
     except OSError:
         elegida = ""
+    externa = BOVEDA.anchor and BOVEDA.anchor.lower() != BASE_DIR.anchor.lower()
     if not elegida:
+        # disco externo puesto al instalar (-Boveda E:\\Copias): una vez que ha tenido copias, en esa letra tiene que
+        # estar ESE disco (otro pendrive en la misma letra no se usa; revisión de Antigravity)
+        if externa and (DATA / "boveda_iniciada").is_file() and not _es_nuestra(BOVEDA):
+            try:
+                DESCONECTADA.write_text(str(BOVEDA), encoding="utf-8")
+            except OSError:
+                pass
+            return BOVEDA
         if BOVEDA.anchor and not Path(BOVEDA.anchor).exists():
             try:
                 DESCONECTADA.write_text(str(BOVEDA), encoding="utf-8")
@@ -249,6 +258,8 @@ def esperar_almacen(segundos: int = 60) -> bool:
 
 
 def iniciar_repositorios() -> None:
+    if desconectada():
+        return
     import configuracion
     env = configuracion.leer_env()
     for repo, clave in ((env.get("RESTIC_REPOSITORY"), env.get("RESTIC_PASSWORD")),
@@ -261,6 +272,14 @@ def iniciar_repositorios() -> None:
             r = subprocess.run([programa("restic"), "init"], env=e, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
             nombre = repo.rsplit("/", 1)[-1]
             log(f"Repositorio {nombre}: {'creado' if r.returncode == 0 else 'ERROR ' + r.stderr.strip()[-200:]}")
+    # ya tiene copias: a partir de ahora, si el disco es externo, tiene que ser ESTE (marca dentro del almacén)
+    try:
+        (DATA / "boveda_iniciada").write_text("1", encoding="utf-8")
+        b = boveda_actual()
+        if b.is_dir() and not (b / MARCA_BOVEDA).exists():
+            (b / MARCA_BOVEDA).write_text("Almacen de copias de OCTOPUS. No borres este archivo.\n", encoding="utf-8")
+    except OSError:
+        pass
 
 
 def imagen_sandbox() -> None:
@@ -284,6 +303,9 @@ def mantenimiento_nocturno() -> None:
             prox += timedelta(days=1)
         if _parar.wait((prox - ahora).total_seconds()):
             return
+        if desconectada():          # sin el disco de las copias no hay nada que mantener (solo errores)
+            log("Mantenimiento pospuesto: el disco de las copias no está conectado")
+            continue
         log("Mantenimiento nocturno...")
         with open(DATA / "logs" / "mantenimiento.log", "a", encoding="utf-8") as fh:
             subprocess.run([sys.executable, str(BASE_DIR / "lib" / "mantenimiento.py"), "todo"],
@@ -352,9 +374,17 @@ def main() -> int:
                 if desconectada() and corre:
                     log("El disco de las copias ya no está: se para el almacén hasta que vuelva")
                     _procesos["almacen"].terminate()
-                    _procesos["almacen"].wait(20)
+                    try:
+                        _procesos["almacen"].wait(20)
+                    except subprocess.TimeoutExpired:      # colgado a mitad de escribir en el disco que se fue
+                        _procesos["almacen"].kill()
+                        _procesos["almacen"].wait(5)
                 elif not desconectada() and "almacen" not in _procesos:
                     log("El disco de las copias está conectado: arranca el almacén")
+                    if os.name == "nt":          # un disco nuevo (o recién enchufado) también, solo sistema y admins
+                        import permisos
+                        threading.Thread(target=permisos.proteger, args=([(boveda_actual(), False)], log),
+                                         daemon=True).start()
                     arrancar("almacen", comandos()["almacen"])
                     if esperar_almacen():
                         iniciar_repositorios()
@@ -372,6 +402,10 @@ def main() -> int:
             if flag.exists() and time.time() >= float(flag.read_text(encoding="utf-8").strip() or 0):
                 flag.unlink(missing_ok=True)
                 log("Reiniciando el panel y el almacen (certificado nuevo u otro disco para las copias)")
+                if os.name == "nt":              # el disco nuevo de las copias, cerrado como el resto
+                    import permisos
+                    threading.Thread(target=permisos.proteger, args=([(boveda_actual(), False)], log),
+                                     daemon=True).start()
                 for nombre in ("almacen", "panel"):
                     if nombre in _procesos and _procesos[nombre].poll() is None:
                         _procesos[nombre].terminate()

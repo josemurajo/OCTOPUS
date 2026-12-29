@@ -310,7 +310,7 @@ table.procs .mini > i { display: block; height: 100%; width: 0; background: var(
         ['Tiempo', b.minutos ? dur(b.minutos * 60) + (b.cargando ? ' para llenarse' : ' de uso') : '–'],
         ['Salud', salud != null ? `${nf0.format(salud)} % de cuando era nueva` : '–'], ['Ciclos de carga', b.ciclos ?? '–'],
         ['Temperatura', b.temperatura != null ? nf1.format(b.temperatura) + ' °C' : null], ['Modelo', b.modelo || b.fabricante || null]].filter(f => f[1] != null);
-      const h = `<div class="fila"><span class="n">Salud</span><div class="barra ${salud == null ? '' : salud < 50 ? 'bad' : salud < 75 ? 'warn' : 'ok'}"><i style="width:${salud || 0}%"></i></div><span class="v">${salud != null ? nf0.format(salud) + ' %' : '–'}</span></div>
+      const h = `<div class="fila"><span class="n">Salud</span><div class="barra ${salud == null ? '' : salud < 50 ? 'bad' : salud < 75 ? 'warn' : 'ok'}"><i style="width:${Math.max(0, Math.min(100, Number(salud) || 0))}%"></i></div><span class="v">${salud != null ? nf0.format(salud) + ' %' : '–'}</span></div>
         <dl class="kv2" style="margin-top:8px">${filas.map(f => `<dt>${f[0]}</dt><dd>${esc(String(f[1]))}</dd>`).join('')}</dl>`;
       const bc = $('bat'); if (bc.dataset.h !== h) { bc.innerHTML = h; bc.dataset.h = h; }
     } else { txt('t-bat', '–'); txt('t-bat-sub', 'sin batería'); }
@@ -330,8 +330,8 @@ table.procs .mini > i { display: block; height: 100%; width: 0; background: var(
           ['Veces encendido', x.encendidos], ['Sectores dañados', x.reasignados != null ? x.reasignados + (x.pendientes ? ' (+' + x.pendientes + ' pendientes)' : '') : null],
           ['Errores', (x.errores_medio || x.incorregibles || x.errores_lectura || x.errores_escritura) ? (x.errores_medio || 0) + (x.incorregibles || 0) + (x.errores_lectura || 0) + (x.errores_escritura || 0) : (x.errores_medio != null || x.errores_lectura != null ? 0 : null)],
           ['Reserva', x.reserva_pct != null ? x.reserva_pct + ' %' : null], ['Nº de serie', x.serie]].filter(f => f[1] != null && f[1] !== '');
-        return `<div class="disco"><div class="t"><span>${esc(x.modelo || x.disco)}</span><span class="chip ${x.estado}">${nombreEst[x.estado] || '–'}</span></div>
-          ${vida != null ? `<div class="fila" style="grid-template-columns:auto 1fr 50px"><span class="n small muted">Vida</span><div class="barra ${vida < 10 ? 'bad' : vida < 25 ? 'warn' : 'ok'}"><i style="width:${vida}%"></i></div><span class="v small">${nf0.format(vida)} %</span></div>` : ''}
+        return `<div class="disco"><div class="t"><span>${esc(x.modelo || x.disco)}</span><span class="chip ${['ok', 'atencion', 'mal', 'bad', 'warn'].includes(x.estado) ? x.estado : ''}">${nombreEst[x.estado] || '–'}</span></div>
+          ${vida != null ? `<div class="fila" style="grid-template-columns:auto 1fr 50px"><span class="n small muted">Vida</span><div class="barra ${vida < 10 ? 'bad' : vida < 25 ? 'warn' : 'ok'}"><i style="width:${Math.max(0, Math.min(100, Number(vida) || 0))}%"></i></div><span class="v small">${nf0.format(vida)} %</span></div>` : ''}
           <dl>${fil.map(f => `<dt>${f[0]}</dt><dd>${esc(String(f[1]))}</dd>`).join('')}</dl></div>`; }).join('');
       const sc = $('s-discos'); if (sc.dataset.h !== h) { sc.innerHTML = h; sc.dataset.h = h; }
     } else if (L.inventario) { const m = '<span class="muted small">' + (d.so === 'linux' ? 'Para ver la salud de los discos hace falta smartmontools en el equipo (se instala solo con el agente; o: sudo apt install smartmontools).' : 'Este equipo no da a conocer la salud de sus discos.') + '</span>';
@@ -340,7 +340,7 @@ table.procs .mini > i { display: block; height: 100%; width: 0; background: var(
     if (L.inventario || L.actualizaciones) {
       const a = L.actualizaciones || {}, v = L.antivirus || {}, sc = L.servicios_caidos || [];
       const segF = [
-        ['Actualizaciones', a.pendientes == null ? 'comprobando…' : a.pendientes === 0 ? '<span class="chip ok">Al día</span>' : `<span class="chip warn">${a.pendientes} pendientes</span>${a.seguridad ? ` <span class="chip bad">${a.seguridad} de seguridad</span>` : ''}`],
+        ['Actualizaciones', a.pendientes == null ? 'comprobando…' : a.pendientes === 0 ? '<span class="chip ok">Al día</span>' : `<span class="chip warn">${esc(a.pendientes)} pendientes</span>${a.seguridad ? ` <span class="chip bad">${esc(a.seguridad)} de seguridad</span>` : ''}`],
         ['Reinicio pendiente', a.reinicio ? '<span class="chip warn">Sí, hay que reiniciar</span>' : 'No'],
         ['Antivirus', v.aplica === false && !v.nombre ? 'No aplica' : `${esc(v.nombre || 'ninguno')} ${v.tiempo_real === false ? '<span class="chip bad">protección apagada</span>' : v.activo ? '<span class="chip ok">activo</span>' : ''}`],
         ['Firmas del antivirus', v.firmas ? new Date(v.firmas).toLocaleString('es-ES') : null],
@@ -385,9 +385,9 @@ table.procs .mini > i { display: block; height: 100%; width: 0; background: var(
     // estabilidad
     const fa = L.fallos || {}, cu = L.cuelgues || [];
     if (L.inventario) poner('est', [
-      ['Pantallazos', fa.pantallazos == null ? 'No se puede saber en este sistema' : fa.pantallazos ? `<span class="chip bad">${fa.pantallazos}</span>` : 'Ninguno'],
-      ['Apagados de golpe', fa.reinicios == null ? 'No se puede saber en este sistema' : fa.reinicios ? `<span class="chip warn">${fa.reinicios}</span>` : 'Ninguno'],
-      ['Programas que se cuelgan', cu.length ? cu.slice(0, 5).map(x => `${esc(x.programa)} <span class="muted">(${x.veces})</span>`).join(', ') : 'Ninguno'],
+      ['Pantallazos', fa.pantallazos == null ? 'No se puede saber en este sistema' : fa.pantallazos ? `<span class="chip bad">${esc(fa.pantallazos)}</span>` : 'Ninguno'],
+      ['Apagados de golpe', fa.reinicios == null ? 'No se puede saber en este sistema' : fa.reinicios ? `<span class="chip warn">${esc(fa.reinicios)}</span>` : 'Ninguno'],
+      ['Programas que se cuelgan', cu.length ? cu.slice(0, 5).map(x => `${esc(x.programa)} <span class="muted">(${esc(x.veces)})</span>`).join(', ') : 'Ninguno'],
       ['Sin reiniciar', d.uptime_s != null ? dur(d.uptime_s) + (d.uptime_s > 30 * 86400 ? ' <span class="chip warn">reinícialo</span>' : '') : '–']
     ].map(f => `<dt>${f[0]}</dt><dd>${f[1]}</dd>`).join(''));
     poner('est-porque', (r.fallos_porque || []).map(x => `<li>${esc(x)}</li>`).join(''));
@@ -396,7 +396,7 @@ table.procs .mini > i { display: block; height: 100%; width: 0; background: var(
     if (i) poner('inet', [
       ['Ahora', i.ok ? '<span class="chip ok">Funciona</span>' : '<span class="chip bad">Sin Internet</span>'],
       ['Tarda en responder', i.ms_mediana != null ? nf0.format(i.ms_mediana) + ' ms' + (i.ms_mediana >= 200 ? ' <span class="chip warn">lento</span>' : i.ms_mediana < 40 ? ' (muy bien)' : '') : '–'],
-      ['Cortes (24 h)', i.cortes_24h ? `<span class="chip ${i.cortes_24h >= 3 ? 'bad' : 'warn'}">${i.cortes_24h}</span>` + (i.sin_internet_min ? ` · unos ${i.sin_internet_min} min sin Internet` : '') : 'Ninguno'],
+      ['Cortes (24 h)', i.cortes_24h ? `<span class="chip ${i.cortes_24h >= 3 ? 'bad' : 'warn'}">${esc(i.cortes_24h)}</span>` + (i.sin_internet_min ? ` · unos ${esc(i.sin_internet_min)} min sin Internet` : '') : 'Ninguno'],
       ['Velocidad de bajada', i.velocidad_mbps != null ? nf0.format(i.velocidad_mbps) + ' Mbit/s <span class="muted">(medida ' + dur(r.ahora - i.velocidad_t) + ' antes)</span>' : 'Se mide una vez al día']
     ].map(f => `<dt>${f[0]}</dt><dd>${f[1]}</dd>`).join(''));
     // programas al encender y programas instalados
@@ -411,7 +411,7 @@ table.procs .mini > i { display: block; height: 100%; width: 0; background: var(
       const mas = [
         ['Cortafuegos', fw.activo == null ? null : fw.activo ? 'Activado' : `<span class="chip bad">Apagado</span> ${esc((fw.apagados || []).join(', '))}`],
         ['Disco cifrado', ci.activo == null ? null : ci.activo ? `Sí (${esc(ci.que || '')})` : `<span class="chip warn">No</span> ${esc(ci.que || '')}`],
-        ['Contraseñas mal (24 h)', af ? (af.ultimas_24h >= 20 ? `<span class="chip bad">${af.ultimas_24h}</span>` : af.ultimas_24h) : null],
+        ['Contraseñas mal (24 h)', af ? (af.ultimas_24h >= 20 ? `<span class="chip bad">${esc(af.ultimas_24h)}</span>` : esc(af.ultimas_24h)) : null],
         ['Administradores', adm ? esc(adm.join(', ') || 'ninguno') : null]].filter(f => f[1] != null);
       const e = $('seg'); const h = mas.map(f => `<dt>${f[0]}</dt><dd>${f[1]}</dd>`).join('');
       if (e.dataset.mas !== h || (h && !e.querySelector('[data-mas]'))) { e.querySelectorAll('[data-mas]').forEach(x => x.remove());

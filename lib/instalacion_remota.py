@@ -39,13 +39,13 @@ if command -v unzip >/dev/null 2>&1; then unzip -oq octopus.zip; else python3 -m
 # clave SSH del servidor para el mantenimiento sin contrasena
 # sin «eval» (con un usuario raro se podían colar órdenes como root; revisión de Antigravity, 29/12/2026)
 CASA=$(getent passwd "$USUARIO" 2>/dev/null | cut -d: -f6)
-[ -n "$CASA" ] || CASA=$(dscl . -read "/Users/$USUARIO" NFSHomeDirectory 2>/dev/null | awk '{print $2}')
+[ -n "$CASA" ] || CASA=$(dscl . -read "/Users/$USUARIO" NFSHomeDirectory 2>/dev/null | sed 's/^NFSHomeDirectory: *//')
 [ -n "$CASA" ] && [ -d "$CASA" ] || { echo "ERROR: no encuentro la carpeta del usuario $USUARIO"; exit 12; }
 mkdir -p "$CASA/.ssh" && chmod 700 "$CASA/.ssh"
 touch "$CASA/.ssh/authorized_keys"
 grep -qF "$(cat servidor.pub)" "$CASA/.ssh/authorized_keys" || cat servidor.pub >> "$CASA/.ssh/authorized_keys"
 chmod 600 "$CASA/.ssh/authorized_keys"
-chown -R "$USUARIO" "$CASA/.ssh" 2>/dev/null || true
+chown -R -- "$USUARIO" "$CASA/.ssh" 2>/dev/null || true
 echo "PASO clave del servidor autorizada"
 if [ "$SO" = macos ]; then
     bash ./INSTALAR.command --sin-preguntas; RC=$?
@@ -93,14 +93,18 @@ class ErrorSSH(Exception):
     """Fallo al conectar, con un mensaje ya explicado para el panel."""
 
 
+_KH_LOCK = threading.Lock()
+
+
 class _Conexion:
     """Una conexion SSH al equipo (con la clave del servidor o con usuario y contrasena)."""
 
     def __init__(self, ip: str, usuario: str, password: str | None = None, usar_clave: bool = False):
         import re as _re
-        if not _re.fullmatch(r"[A-Za-z0-9._@\\-]{1,64}", usuario or ""):
+        if not _re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._@\\-]{0,63}", usuario or "") or ".." in usuario:
             raise ValueError("El usuario solo puede llevar letras, números, puntos, guiones y @")
         import paramiko
+        self.ip = ip
         self.c = paramiko.SSHClient()
         # la primera vez se apunta la huella del equipo y, las siguientes, tiene que ser la misma (si cambia, alguien
         # puede estar en medio: no se le manda la contraseña). Revisión de Antigravity, 29/12/2026.
@@ -119,13 +123,19 @@ class _Conexion:
         else:
             kw["password"] = password or ""
         try:
-            self.c.connect(**kw)
+            with _KH_LOCK:           # dos instalaciones a la vez no se pisan el archivo de huellas
+                self.c.connect(**kw)
         except paramiko.AuthenticationException as exc:
             self.c.close()
             raise ErrorSSH("auth") from exc
         except (socket.timeout, TimeoutError, paramiko.ssh_exception.NoValidConnectionsError, OSError) as exc:
             self.c.close()
             raise ErrorSSH(f"red: {exc.__class__.__name__} {exc}") from exc
+        except paramiko.BadHostKeyException as exc:
+            self.c.close()
+            raise ErrorSSH(f"La huella SSH de {self.ip} ha cambiado desde la última vez. Puede ser otro equipo con esa "
+                           f"IP (el router la ha dado a otro) o el mismo recién reinstalado. Si estás seguro de que es "
+                           f"el equipo correcto, borra su línea en datos/ssh/known_hosts y vuelve a intentarlo.") from exc
         except paramiko.SSHException as exc:
             self.c.close()
             raise ErrorSSH(f"ssh: {exc}") from exc

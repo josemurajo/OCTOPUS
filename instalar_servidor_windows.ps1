@@ -188,13 +188,33 @@ if ($Raiz.TrimEnd('\') -ne $R) {
     & robocopy $Raiz $R /E /NFL /NDL /NJH /NJS /NP /XD @Excluir "tests" /XF ".env" "CREDENCIALES_INICIALES.txt" "*.pyc" | Out-Null
     if ($LASTEXITCODE -ge 8) { Fallo "No se pudieron copiar los archivos de OCTOPUS (robocopy $LASTEXITCODE)" }
 }
-# Python portatil (solo dentro de la carpeta de OCTOPUS: no toca ningun otro Python del equipo): ya preparado arriba
+# Python portatil (solo dentro de la carpeta de OCTOPUS: no toca ningun otro Python del equipo): ya preparado arriba.
+# Si algo falla al cambiarlo, se vuelve a la version de antes y se arranca otra vez (revision de Antigravity):
+function Volver-Atras($motivo) {
+    if ((Test-Path "$R\python_viejo") -and -not (Test-Path "$R\python\python.exe")) {
+        Remove-Item -Recurse -Force "$R\python" -ErrorAction SilentlyContinue
+        Rename-Item "$R\python_viejo" "python" -ErrorAction SilentlyContinue
+    }
+    if ($yaEstaba -and (Test-Path $Anterior)) {
+        & robocopy $Anterior $R /E /NFL /NDL /NJH /NJS /NP /XD @Excluir | Out-Null
+        Start-ScheduledTask -TaskName $Tarea -ErrorAction SilentlyContinue
+        Fallo "$motivo. Se ha vuelto a poner la version anterior y OCTOPUS sigue funcionando."
+    }
+    Fallo $motivo
+}
 if (Test-Path "$R\python_viejo") { Remove-Item -Recurse -Force "$R\python_viejo" -ErrorAction SilentlyContinue }
-if (Test-Path "$R\python") { Rename-Item "$R\python" "python_viejo" -ErrorAction SilentlyContinue }
-Move-Item "$PyNuevo\python" "$R\python"
-if (-not (Test-Path "$R\python\python.exe")) {
-    if (Test-Path "$R\python_viejo") { Rename-Item "$R\python_viejo" "python" -ErrorAction SilentlyContinue }
-    Fallo "No se pudo poner el Python nuevo en su sitio"
+if (Test-Path "$R\python") {
+    for ($i = 0; $i -lt 5 -and (Test-Path "$R\python"); $i++) {      # el antivirus a veces lo tiene abierto un momento
+        try { Rename-Item "$R\python" "python_viejo" -ErrorAction Stop } catch { Start-Sleep 3 }
+    }
+    if (Test-Path "$R\python") { Volver-Atras "No se pudo apartar el Python viejo (algun programa lo tiene abierto)" }
+}
+try { Move-Item "$PyNuevo\python" "$R\python" -ErrorAction Stop } catch { }
+if (-not (Test-Path "$R\python\python.exe")) { Volver-Atras "No se pudo poner el Python nuevo en su sitio" }
+& "$R\python\python.exe" -c "import flask, cheroot, paramiko, cryptography, bcrypt" 2>$null
+if ($LASTEXITCODE -ne 0) {
+    Remove-Item -Recurse -Force "$R\python" -ErrorAction SilentlyContinue
+    Volver-Atras "Las librerias de Python no funcionan en su sitio (mira $Progreso)"
 }
 Remove-Item -Recurse -Force "$R\python_viejo", $PyNuevo -ErrorAction SilentlyContinue
 # restic y rest-server

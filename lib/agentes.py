@@ -8,6 +8,7 @@ las recoge por HTTPS. Asi funciona con cualquier IP y sin puertos abiertos en lo
 """
 import json
 import os
+from pathlib import Path
 import threading
 import time
 import urllib.error
@@ -131,6 +132,45 @@ def _restic_servidor():
     return _m.restic_bin(), env, subprocess
 
 
+def _incompletas_archivo():
+    return Path(os.environ.get("OCTOPUS_DATA") or "/data") / "copias_incompletas.json"
+
+
+def apuntar_incompletas(hostname, ids):
+    """Copias de BD/VM que el equipo cortó a medias (no las pudo borrar: el almacén solo deja añadir)."""
+    import re as _re
+    ids = {i for i in ids if isinstance(i, str) and _re.fullmatch(r"[0-9a-f]{8,64}", i)}
+    if not ids:
+        return
+    f = _incompletas_archivo()
+    try:
+        d = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
+    except (OSError, ValueError):
+        d = {}
+    antes = set(d.get(hostname.lower(), []))
+    if ids <= antes:
+        return
+    d[hostname.lower()] = sorted(antes | ids)[-500:]
+    try:
+        f.write_text(json.dumps(d), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def incompletas():
+    """Todas las copias a medias que han avisado los equipos (identificadores)."""
+    try:
+        d = json.loads(_incompletas_archivo().read_text(encoding="utf-8"))
+        return {i for lista in d.values() for i in lista}
+    except (OSError, ValueError, AttributeError):
+        return set()
+
+
+def _es_incompleta(c, malas):
+    cid = c.get("id") or ""
+    return any(cid.startswith(m[:8]) or m.startswith(cid[:8]) for m in malas) if cid else False
+
+
 def copias_por_equipo(force=False):
     """Copias de TODOS los equipos con una sola consulta al almacen (cache de 30 s)."""
     with _copias_lock:
@@ -142,7 +182,10 @@ def copias_por_equipo(force=False):
             r = subprocess.run([restic, "snapshots", "--json", "--no-lock"], env=env, capture_output=True,
                                text=True, encoding="utf-8", errors="replace", timeout=120)
             if r.returncode == 0:
+                malas = incompletas()
                 for c in json.loads(r.stdout or "[]") or []:
+                    if malas and _es_incompleta(c, malas):
+                        continue                 # una copia de BD/VM cortada a medias no cuenta como copia
                     t = parse_time(c.get("time"))
                     datos.setdefault((c.get("hostname") or "").lower(), []).append(
                         {"id": c.get("short_id") or c.get("id", "")[:8], "time": t, "paths": c.get("paths") or [],
@@ -269,11 +312,21 @@ def _lanzar(system, tipo, mensaje, llamada, al_terminar, on_done=None):
     sid = system["id"]
 
     def _run():
-        r = llamada()
+        # un fallo inesperado no puede dejar el trabajo «en curso» para siempre (bloquearía el equipo hasta reiniciar
+        # el servidor; revisión de Antigravity)
+        try:
+            r = llamada()
+            if not isinstance(r, dict):
+                r = {"status": "error", "message": "respuesta inesperada del equipo"}
+        except Exception as exc:
+            r = {"status": "error", "message": f"{exc.__class__.__name__}: {exc}"[:300]}
         ok = r.get("status") == "success"
+        try:
+            texto = al_terminar(r) if ok else (r.get("message") or "Error desconocido")
+        except Exception as exc:
+            texto = f"Terminado ({exc.__class__.__name__} al preparar el mensaje)"
         with _jobs_lock:
-            JOBS[job_id].update(estado="ok" if ok else "error", fin=datetime.now(timezone.utc),
-                                mensaje=al_terminar(r) if ok else (r.get("message") or "Error desconocido"))
+            JOBS[job_id].update(estado="ok" if ok else "error", fin=datetime.now(timezone.utc), mensaje=texto)
         invalidar(sid)
         if on_done:
             try:
@@ -320,8 +373,10 @@ def copia_bd_en_servidor(system, snapshot):
         snaps = json.loads(r.stdout or "[]") or []
     except ValueError:
         snaps = []
+    malas = incompletas()
     s = next((x for x in snaps if (x.get("short_id") == snapshot or x.get("id", "").startswith(snapshot))
-              and (x.get("hostname") or "").lower() == system["hostname"].lower()), None)
+              and (x.get("hostname") or "").lower() == system["hostname"].lower()
+              and not _es_incompleta(x, malas)), None)
     if not s or not s.get("paths"):
         return None, None
     ruta = s["paths"][0]
