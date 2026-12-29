@@ -12,9 +12,8 @@ Visto en el servidor de pruebas (29/12/2026): instalado en D:\\OCTOPUS, la carpe
 En ProgramData (la carpeta por defecto) pasa algo parecido: cualquier usuario puede leer y crear archivos.
 
 Al arrancar, el servidor (que funciona como SYSTEM) mira sus carpetas y las deja así (sin heredar de la de arriba):
-  - el programa y los registros: SYSTEM y Administradores, todo; los demás usuarios, SOLO LEER (el código es libre
-    y los registros sirven para ver qué pasa sin ser administrador);
-  - los datos (contraseñas, certificados) y las copias: SOLO SYSTEM y Administradores. No toca nada en Linux/Mac (allí ya se
+  - todo (programa, contraseñas, certificados, copias): SOLO SYSTEM y Administradores;
+  - los registros (datos\\logs): los demás usuarios pueden LEERLOS (para ver qué pasa sin ser administrador). No toca nada en Linux/Mac (allí ya se
 usan permisos 700) ni en discos sin permisos (FAT32/exFAT) ni en carpetas de red.
 """
 from __future__ import annotations
@@ -48,7 +47,7 @@ def leer(ruta: Path) -> dict | None:
     """{'protegida': bool, 'reglas': [{'sid', 'derechos', 'tipo'}]} o None si no se puede leer (FAT32, no existe...)."""
     try:
         r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", _PS_LEER],
-                           capture_output=True, text=True, timeout=60, creationflags=_sin_ventana(),
+                           capture_output=True, text=True, errors="replace", timeout=60, creationflags=_sin_ventana(),
                            env={**os.environ, "OCTOPUS_RUTA_ACL": str(ruta)})
         if r.returncode != 0 or not r.stdout.strip():
             return None
@@ -83,7 +82,7 @@ def cerrar(ruta: Path, lectura: bool = False) -> bool:
     cmd += [f"*{SID_USUARIOS}:(OI)(CI)RX"] if lectura else []
     cmd += ["/remove:g", "*S-1-5-11", "*S-1-1-0", "*S-1-5-4", "*S-1-3-0"] + ([] if lectura else [f"*{SID_USUARIOS}"])
     try:
-        r = subprocess.run(cmd + ["/C", "/Q"], capture_output=True, text=True, timeout=1800,
+        r = subprocess.run(cmd + ["/C", "/Q"], capture_output=True, text=True, errors="replace", timeout=1800,
                            creationflags=_sin_ventana())
         return r.returncode == 0
     except (OSError, subprocess.TimeoutExpired):
@@ -93,7 +92,7 @@ def cerrar(ruta: Path, lectura: bool = False) -> bool:
 def quitar(ruta: Path, sid: str) -> None:
     objetivo = f"*{sid}" if sid.startswith("S-1-") else sid
     try:
-        subprocess.run(["icacls", str(ruta), "/remove:g", objetivo, "/C", "/Q"], capture_output=True, text=True,
+        subprocess.run(["icacls", str(ruta), "/remove:g", objetivo, "/C", "/Q"], capture_output=True, text=True, errors="replace",
                        timeout=1800, creationflags=_sin_ventana())
     except (OSError, subprocess.TimeoutExpired):
         pass
@@ -146,6 +145,9 @@ def proteger(rutas, log=print) -> list[str]:
 
 def rutas_servidor(base: Path, datos: Path, bovedas) -> list:
     """Las carpetas del servidor y cómo deben quedar (en este orden: de fuera a dentro)."""
-    r = [(base, True), (base / "data", False), (datos, False), (datos / "logs", True),
-         (base / "version_anterior", True)]
+    # TODO lo de dentro (programa, .env con las contraseñas, ansible, data, version_anterior…) solo para SYSTEM y
+    # Administradores: lo que se crea después lo hereda así (revisión de Antigravity, 29/12/2026: con «leer» para los
+    # usuarios en la carpeta principal, el .env con las contraseñas quedaba a la vista). Solo los registros se leen.
+    r = [(base, False), (base / "data", False), (datos, False), (datos / "logs", True),
+         (base / "version_anterior", False)]
     return r + [(b, False) for b in bovedas]

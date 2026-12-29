@@ -42,7 +42,7 @@ def construir(copia_id: str, restic: str, env: dict, subprocess) -> int:
     f = _f(copia_id)
     if not f:
         return -1
-    r = subprocess.run([restic, "ls", "--json", "--no-lock", copia_id], env=env, capture_output=True, text=True,
+    r = subprocess.run([restic, "ls", "--json", "--no-lock", copia_id], env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
                        timeout=3600)
     if r.returncode != 0:
         return -1

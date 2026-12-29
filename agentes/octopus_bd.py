@@ -35,6 +35,7 @@ import platform
 import re
 import shutil
 import subprocess
+import tempfile
 from datetime import datetime
 
 SYSTEM = platform.system().lower()
@@ -46,7 +47,8 @@ SISTEMA_PG = {"postgres", "template0", "template1"}
 # ------------------------------------------------------------------------------------------------ utilidades
 def _run(cmd, timeout=600, env=None, entrada=None):
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env, input=entrada)
+        return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8" if "restic" in os.path.basename(str(cmd[0] if cmd else "")).lower() else None, errors="replace", timeout=timeout, env=env,
+                              input=entrada)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return subprocess.CompletedProcess(cmd, 127, "", str(exc))
 
@@ -91,21 +93,31 @@ def _tags(bd: dict) -> list[str]:
 def _a_restic_tuberia(ctx: dict, bd: dict, productor: list[str], env_prod: dict, archivo: str) -> dict:
     """Lanza el programa que vuelca la base de datos y lo mete DIRECTO en el almacén (sin archivo intermedio)."""
     try:
-        p = subprocess.Popen(productor, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env_prod)
+        # lo que dice el programa de volcado va a un archivo, no a una tubería: si escribía mucho, la tubería se
+        # llenaba y el volcado y la copia se quedaban esperándose el uno al otro durante horas
+        err_f = tempfile.TemporaryFile()
+        p = subprocess.Popen(productor, stdout=subprocess.PIPE, stderr=err_f, env=env_prod)
     except OSError as exc:
         return {"status": "error", "message": f"No se pudo lanzar {productor[0]}: {exc}"}
     cmd = [ctx["bin"], "backup", "--stdin", "--stdin-filename", archivo, *_tags(bd), "--host", ctx["host"], "--json",
            *ctx.get("opts", [])]
     try:
-        r = subprocess.run(cmd, stdin=p.stdout, capture_output=True, text=True, timeout=12 * 3600, env=ctx["env"])
+        r = subprocess.run(cmd, stdin=p.stdout, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=12 * 3600, env=ctx["env"])
     finally:
         p.stdout.close()
-        rc = p.wait()
-        err = (p.stderr.read() or b"").decode(errors="replace")
+        try:
+            rc = p.wait(timeout=60)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            rc = p.wait()
+        err_f.seek(0)
+        err = (err_f.read() or b"").decode(errors="replace")[-20000:]
+        err_f.close()
     snap = _resumen(r.stdout)
     if rc != 0 or r.returncode != 0:
         if snap:     # copia a medias: fuera, para que nadie recupere una base de datos incompleta
-            _run([ctx["bin"], "forget", snap], timeout=600, env=ctx["env"])
+            if _run([ctx["bin"], "forget", snap], timeout=600, env=ctx["env"]).returncode != 0:
+                apuntar_incompleta(ctx, snap)
         return {"status": "error", "message": _explicar(err or r.stderr or "falló el volcado")}
     return {"status": "success", "snapshot_id": snap}
 
@@ -411,16 +423,23 @@ def _sql_restaurar(ctx: dict, snap: str, bd: dict, archivo: str, nuevo: str) -> 
 def _restic_a_programa(ctx: dict, snap: str, archivo: str, programa: list[str], env_prog: dict) -> dict:
     """Saca un archivo de una copia y se lo pasa por tubería a un programa (mysql, pg_restore)."""
     try:
-        d = subprocess.Popen([ctx["bin"], "dump", snap, archivo], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        err_f = tempfile.TemporaryFile()
+        d = subprocess.Popen([ctx["bin"], "dump", snap, archivo], stdout=subprocess.PIPE, stderr=err_f,
                              env=ctx["env"])
     except OSError as exc:
         return {"status": "error", "message": str(exc)}
     try:
-        r = subprocess.run(programa, stdin=d.stdout, capture_output=True, text=True, timeout=12 * 3600, env=env_prog)
+        r = subprocess.run(programa, stdin=d.stdout, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=12 * 3600, env=env_prog)
     finally:
         d.stdout.close()
-        rc = d.wait()
-        err_d = (d.stderr.read() or b"").decode(errors="replace")
+        try:
+            rc = d.wait(timeout=60)
+        except subprocess.TimeoutExpired:
+            d.kill()
+            rc = d.wait()
+        err_f.seek(0)
+        err_d = (err_f.read() or b"").decode(errors="replace")[-20000:]
+        err_f.close()
     if rc != 0:
         return {"status": "error", "message": "No se pudo leer la copia: " + err_d[-300:]}
     if r.returncode != 0:
@@ -457,7 +476,10 @@ def copias(ctx: dict) -> list[dict]:
     except ValueError:
         snaps = []
     out = []
+    malas = incompletas(ctx)
     for s in snaps:
+        if s.get("id") in malas or s.get("short_id") in malas:
+            continue                   # se cortó a mitad: no se ofrece para recuperar
         tags = s.get("tags") or []
         clave = next((t for t in tags if t.startswith("bd:")), "")
         partes = clave.split(":", 3)
@@ -498,3 +520,33 @@ def restaurar(ctx: dict, snapshot: str, motor: str, nombre: str, instancia: str 
             f"La copia está ahora en la base de datos «{nuevo}», al lado de la original «{nombre}», que no se ha tocado. "
             f"Para usarla, cambia en tu programa la base de datos a «{nuevo}» o pide a tu informático que la renombre."))
     return res
+
+
+# ------------------------------------------------------------------------------------------------ copias a medias
+def _incompletas_archivo(ctx: dict):
+    from pathlib import Path as _P
+    return _P(ctx.get("dir") or tempfile.gettempdir()) / "copias_incompletas.json"
+
+
+def apuntar_incompleta(ctx: dict, snap: str) -> None:
+    """Una copia que se cortó a mitad (el volcado falló) no se puede borrar desde el equipo (el almacén solo deja
+    añadir): se apunta para no ofrecerla nunca al recuperar, y el servidor la borra por la noche (revisión de
+    Antigravity, 29/12/2026: antes quedaba como la última copia buena)."""
+    f = _incompletas_archivo(ctx)
+    try:
+        lista = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else []
+    except (OSError, ValueError):
+        lista = []
+    if snap and snap not in lista:
+        lista.append(snap)
+        try:
+            f.write_text(json.dumps(lista[-500:]), encoding="utf-8")
+        except OSError:
+            pass
+
+
+def incompletas(ctx: dict) -> set:
+    try:
+        return set(json.loads(_incompletas_archivo(ctx).read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return set()

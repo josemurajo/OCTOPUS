@@ -30,16 +30,39 @@ from datetime import datetime
 from pathlib import Path
 
 DATA = Path(os.environ.get("OCTOPUS_DATA", "/data"))
-# donde va cada cosa de la autocopia (ruta dentro de "servidor/" -> ruta en /data)
-DESTINOS = [
+BASE_DIR = Path(__file__).resolve().parent.parent
+NATIVO = os.environ.get("OCTOPUS_NATIVO") == "1"
+# donde va cada cosa de la autocopia (ruta dentro de "servidor/" -> ruta en /data, con Docker)
+DESTINOS_DOCKER = [
     (".env", ".env"),
     ("admin_panel.db", "panel/admin_panel.db"),
+    ("dosfa.key", "panel/dosfa.key"),
     ("data/tls", "panel/tls"),
+    ("data/tunel", "panel/tunel"),
     ("ssh", "ssh"),
     ("ansible/config.json", "ansible/config.json"),
     ("ansible/equipos.ini", "ansible/equipos.ini"),
     ("ansible/wg", "ansible/wg"),
 ]
+# Windows y Mac sin Docker: cada cosa en su sitio dentro de la carpeta de OCTOPUS (antes se ponía todo en datos\
+# como en Docker, el servidor no lo encontraba y arrancaba vacío; revisión de Antigravity, 29/12/2026)
+DESTINOS_NATIVO = [
+    (".env", "@/.env"),
+    ("install/.env", "@/install/.env"),
+    ("admin_panel.db", "@/data/admin_panel.db"),
+    ("dosfa.key", "@/data/dosfa.key"),
+    ("data/tls", "@/data/tls"),
+    ("data/tunel", "@/data/tunel"),
+    ("ssh", "ssh"),
+    ("ansible/config.json", "@/ansible/config.json"),
+    ("ansible/equipos.ini", "@/ansible/equipos.ini"),
+    ("ansible/wg", "@/ansible/wg"),
+]
+DESTINOS = DESTINOS_NATIVO if NATIVO else DESTINOS_DOCKER
+
+
+def destino(rel: str) -> Path:
+    return BASE_DIR / rel[2:] if rel.startswith("@/") else DATA / rel
 
 
 def restic() -> str:
@@ -61,14 +84,14 @@ def main(argv: list[str]) -> int:
     repo = argv[1]
     clave = os.environ.get("RESTIC_PASSWORD_KIT") or getpass.getpass("Clave de las copias (del kit de recuperacion): ")
     env = dict(os.environ, RESTIC_REPOSITORY=repo, RESTIC_PASSWORD=clave)
-    env.setdefault("RESTIC_CACHE_DIR", "/tmp/restic-cache-recuperar")
+    env.setdefault("RESTIC_CACHE_DIR", os.path.join(tempfile.gettempdir(), "restic-cache-recuperar"))
     for k in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "B2_ACCOUNT_ID", "B2_ACCOUNT_KEY"):
         if os.environ.get("OFFSITE_" + k):
             env[k] = os.environ["OFFSITE_" + k]
 
     print(f"Buscando la copia del servidor en {repo} ...")
     r = subprocess.run([restic(), "snapshots", "--no-lock", "--host", "octopus-servidor", "--latest", "1", "--group-by", "host"],
-                       env=env, capture_output=True, text=True)
+                       env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
         print("ERROR: no se puede abrir el almacen. Comprueba la ruta y la clave.\n" + (r.stderr or "")[-400:])
         return 1
@@ -80,7 +103,7 @@ def main(argv: list[str]) -> int:
     tmp = Path(tempfile.mkdtemp(prefix="octopus_recuperar_"))
     try:
         r = subprocess.run([restic(), "restore", "latest", "--no-lock", "--host", "octopus-servidor",
-                            "--target", str(tmp)], env=env, capture_output=True, text=True)
+                            "--target", str(tmp)], env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode != 0:
             print("ERROR al recuperar la copia del servidor:\n" + (r.stderr or "")[-400:])
             return 1
@@ -92,19 +115,28 @@ def main(argv: list[str]) -> int:
         guardado = DATA / f"antes_de_recuperar_{datetime.now():%Y%m%d_%H%M%S}"
         puestos = []
         for rel_origen, rel_destino in DESTINOS:
-            src, dst = origen / rel_origen, DATA / rel_destino
+            src, dst = origen / rel_origen, destino(rel_destino)
             if not src.exists():
                 continue
+            guarda = guardado / rel_destino.replace("@/", "programa/")
             if dst.exists():  # se guarda lo que habia antes de sobrescribir
-                (guardado / rel_destino).parent.mkdir(parents=True, exist_ok=True)
-                shutil.move(str(dst), str(guardado / rel_destino))
+                guarda.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(dst), str(guarda))
+            if dst.name == "admin_panel.db":   # el diario de SQLite de la base vieja estropearía la recuperada
+                for extra in (dst.with_name(dst.name + "-wal"), dst.with_name(dst.name + "-shm")):
+                    if extra.exists():
+                        guarda.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.move(str(extra), str(guarda.with_name(extra.name)))
             dst.parent.mkdir(parents=True, exist_ok=True)
             if src.is_dir():
                 shutil.copytree(src, dst)
             else:
                 shutil.copy2(src, dst)
             puestos.append(rel_destino)
-        os.chmod(DATA / ".env", 0o600)
+        try:
+            os.chmod(destino(DESTINOS[0][1]), 0o600)
+        except OSError:
+            pass
         if (DATA / "ssh").is_dir():
             os.chmod(DATA / "ssh", 0o700)
             for f in (DATA / "ssh").iterdir():

@@ -36,6 +36,7 @@ import platform
 import re
 import shutil
 import subprocess
+import tempfile
 import xml.etree.ElementTree as ET
 from datetime import datetime
 from pathlib import Path
@@ -48,13 +49,14 @@ HIPERVISORES = {"hyperv": "Hyper-V", "libvirt": "KVM / libvirt", "proxmox": "Pro
 # ------------------------------------------------------------------------------------------------ utilidades
 def _run(cmd, timeout=600, **kw):
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, **kw)
+        return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8" if "restic" in os.path.basename(str(cmd[0] if cmd else "")).lower() else None, errors="replace", timeout=timeout, **kw)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return subprocess.CompletedProcess(cmd, 127, "", str(exc))
 
 
 def _virsh(*args, timeout=600):
-    return _run(["virsh", "-c", LIBVIRT_URI, *args], timeout=timeout)
+    # siempre en inglés: lo que contesta virsh se lee por palabras («running», «shut off»...)
+    return _run(["virsh", "-c", LIBVIRT_URI, *args], timeout=timeout, env=dict(os.environ, LC_ALL="C", LANG="C"))
 
 
 def _ps(script: str, timeout=300):
@@ -83,9 +85,11 @@ def etiqueta(nombre: str) -> str:
 
 def _estado(txt) -> str:
     t = str(txt or "").lower()
-    if t.startswith(("running", "paused")):
+    # también en español (virsh traduce: «ejecutando», «pausado», «apagado»): si no, una máquina encendida se tomaba
+    # por apagada y se copiaba en caliente, sin congelarla (revisión de Antigravity, 29/12/2026)
+    if t.startswith(("running", "paused", "ejecut", "en ejecución", "paus", "bloque", "blocked", "idle")):
         return "encendida"
-    if t.startswith(("off", "shut", "stopped", "saved")):
+    if t.startswith(("off", "shut", "stopped", "saved", "apagad", "cerrad", "detenid", "guardad")):
         return "apagada"
     return t or "desconocido"
 
@@ -390,21 +394,29 @@ def _libvirt_copiar(ctx: dict, vm: dict) -> dict:
 def _proxmox_copiar(ctx: dict, vm: dict) -> dict:
     nombre = f"vzdump-qemu-{vm['id']}.vma"
     try:
+        err_f = tempfile.TemporaryFile()       # a un archivo: por tubería, si vzdump escribía mucho, se atascaba
         vz = subprocess.Popen(["vzdump", str(vm["id"]), "--mode", "snapshot", "--stdout", "--compress", "0"],
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                              stdout=subprocess.PIPE, stderr=err_f)
     except OSError as exc:
         return {"status": "error", "message": f"No se pudo lanzar vzdump: {exc}"}
     cmd = _cmd_backup(ctx, vm, [], extra=["--stdin", "--stdin-filename", nombre])
     try:
-        r = subprocess.run(cmd, stdin=vz.stdout, capture_output=True, text=True, timeout=24 * 3600, env=ctx["env"])
+        r = subprocess.run(cmd, stdin=vz.stdout, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=24 * 3600, env=ctx["env"])
     finally:
         vz.stdout.close()
-        rc_vz = vz.wait()
-        err_vz = (vz.stderr.read() or b"").decode(errors="replace")
+        try:
+            rc_vz = vz.wait(timeout=60)
+        except subprocess.TimeoutExpired:
+            vz.kill()
+            rc_vz = vz.wait()
+        err_f.seek(0)
+        err_vz = (err_f.read() or b"").decode(errors="replace")[-20000:]
+        err_f.close()
     snap = _resumen(r.stdout)
     if rc_vz != 0 or r.returncode != 0:
         if snap:   # copia a medias: se quita para que nadie la use para recuperar
-            _run([ctx["bin"], "forget", snap], timeout=600, env=ctx["env"])
+            if _run([ctx["bin"], "forget", snap], timeout=600, env=ctx["env"]).returncode != 0:
+                apuntar_incompleta(ctx, snap)
         return {"status": "error", "message": (err_vz.strip() or r.stderr.strip() or "vzdump falló")[-600:]}
     return {"status": "success", "snapshot_id": snap, "tamano": vm.get("tamano", 0)}
 
@@ -443,7 +455,10 @@ def copias(ctx: dict) -> list[dict]:
     except ValueError:
         snaps = []
     out = []
+    malas = incompletas(ctx)
     for s in snaps:
+        if s.get("id") in malas or s.get("short_id") in malas:
+            continue                   # se cortó a mitad: no se ofrece para recuperar
         tags = s.get("tags") or []
         nombre = next((t[3:] for t in tags if t.startswith("vm:")), "")
         hip = next((t[11:] for t in tags if t.startswith("hipervisor:")), "")
@@ -545,3 +560,33 @@ def restaurar(ctx: dict, snapshot: str, nombre: str, hipervisor: str, destino: s
         vma = next((a for a in archivos if a.endswith(".vma")), "")
         res["instrucciones"] = f"Para crearla como máquina nueva: qmrestore {vma} <número libre, p. ej. 9001>"
     return res
+
+
+# ------------------------------------------------------------------------------------------------ copias a medias
+def _incompletas_archivo(ctx: dict):
+    from pathlib import Path as _P
+    return _P(ctx.get("dir") or tempfile.gettempdir()) / "copias_incompletas.json"
+
+
+def apuntar_incompleta(ctx: dict, snap: str) -> None:
+    """Una copia que se cortó a mitad (el volcado falló) no se puede borrar desde el equipo (el almacén solo deja
+    añadir): se apunta para no ofrecerla nunca al recuperar, y el servidor la borra por la noche (revisión de
+    Antigravity, 29/12/2026: antes quedaba como la última copia buena)."""
+    f = _incompletas_archivo(ctx)
+    try:
+        lista = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else []
+    except (OSError, ValueError):
+        lista = []
+    if snap and snap not in lista:
+        lista.append(snap)
+        try:
+            f.write_text(json.dumps(lista[-500:]), encoding="utf-8")
+        except OSError:
+            pass
+
+
+def incompletas(ctx: dict) -> set:
+    try:
+        return set(json.loads(_incompletas_archivo(ctx).read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return set()

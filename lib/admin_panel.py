@@ -833,6 +833,10 @@ def bienvenida():
     if not puede_actuar():
         return redirect(url_for('inicio'))
     if request.method == 'POST':
+        # solo la primera vez: si no, servía para saltarse el móvil obligatorio (2FA) y la doble aprobación
+        # eligiendo «casa» (revisión de Antigravity, 29/12/2026). Después se cambia en Ajustes.
+        if not _falta_modo():
+            return redirect(url_for('inicio'))
         modo = request.form.get('modo')
         if modo not in ('casa', 'empresa'):
             flash('Elige una de las dos opciones.', 'error')
@@ -960,6 +964,12 @@ def acceso_directo(sistema):
 @role_required('admin', 'supremo')
 def cambiar_modo():
     modo = request.form.get('modo')
+    if session.get('falta_2fa'):
+        flash('Primero activa el código del móvil (te lo pide tu servidor).', 'error')
+        return redirect(url_for('cuenta_2fa'))
+    if modo == 'casa' and config_manager.get_config('modo_uso') != 'casa' and \
+            _pedir_aprobacion('ajuste', {'clave': 'modo_uso', 'valor': 'casa'}, 'Pasar a modo casa (apaga el código del móvil)'):
+        return redirect(url_for('ajustes'))
     if modo in ('casa', 'empresa'):
         _casa.aplicar_preset(modo, config_manager, session['user_id'])
         log_audit(session['user_id'], 'MODO_USO', f'Modo cambiado a: {modo}', request.remote_addr)
@@ -1355,7 +1365,7 @@ def estado_red():
     ]
     escucha = ""
     try:
-        escucha = _sp.run(["ss", "-tulnH"], capture_output=True, text=True, timeout=5).stdout
+        escucha = _sp.run(["ss", "-tulnH"], capture_output=True, text=True, errors="replace", timeout=5).stdout
     except Exception:
         pass
     filas = []
@@ -3433,7 +3443,7 @@ def kit_recuperacion():
                 f.write(texto)
             # 7-Zip: zip con cifrado AES-256 (la contrasena va como argumento solo dentro del contenedor)
             r = subprocess.run(['7z', 'a', '-tzip', '-mem=AES256', f'-p{clave_zip}', '-y', zip_path, txt],
-                               capture_output=True, text=True, timeout=60)
+                               capture_output=True, text=True, errors="replace", timeout=60)
             if r.returncode != 0 or not os.path.isfile(zip_path):
                 flash('No se pudo crear el kit cifrado. Descárgalo sin contraseña.', 'error')
                 return redirect(url_for('ajustes') + '#kit')
@@ -4329,14 +4339,17 @@ def equipo_rescate(system_id):
     except Exception:
         servidor = request.host_url.rstrip('/')
     if request.method == 'POST':
-        if not puede_recuperar():
+        # el código lleva la clave del almacén de copias: solo administradores (el papel «Solo recuperar archivos» no;
+        # revisión de Antigravity, 29/12/2026)
+        if not puede_actuar():
             abort(403)
         try:
             cfg = alta_equipos.config_agente(row['hostname'], [], '')
         except Exception as e:
             flash(f'No se puede dar el código: {e}', 'error')
             return redirect(url_for('equipo_rescate', system_id=system_id))
-        for k in ('agent_token', 'bind_addresses', 'backup_paths', 'icono'):
+        for k in ('agent_token', 'bind_addresses', 'backup_paths', 'icono', 'restic_repository_cuarentena',
+                  'password_cuarentena'):     # la cuarentena (copias forenses) no hace falta para recuperar
             cfg.pop(k, None)
         cfg['os_family'] = row['os_family'] or ''
         r = _rescate_mod()
@@ -4410,6 +4423,12 @@ def _despliegue_pedido(ident, mac):
             return jsonify({'error': 'no'}), 403
         nombre = _nombre_desplegado(d['prefijo'], mac, d['usados'])
         rutas = agentes.notas_equipo(ref).get('rutas') or []
+        ya = json.loads(d['equipos'] or '[]')
+        # si ya hay OTRO equipo con ese nombre (no de esta tanda), nunca se le quita su clave: se usa otro nombre
+        base_nombre, n = nombre, 2
+        while nombre not in ya and c.execute('SELECT 1 FROM systems WHERE lower(hostname) = lower(?)',
+                                             (nombre,)).fetchone():
+            nombre, n = f'{base_nombre}-{n}', n + 1
         if not c.execute('SELECT 1 FROM systems WHERE lower(hostname) = lower(?)', (nombre,)).fetchone():
             c.execute("INSERT INTO systems (hostname, ip_address, os_family, status, notes) VALUES (?, '', 'linux', "
                       "'unknown', ?)", (nombre, json.dumps({'rutas': rutas, 'desplegado_de': ref['hostname']})))
@@ -4419,7 +4438,8 @@ def _despliegue_pedido(ident, mac):
         c.execute('UPDATE despliegues SET usados = usados + 1, equipos = ? WHERE id = ?', (json.dumps(equipos), ident))
     import alta_equipos
     base = alta_equipos.config_agente(ref['hostname'], [], '')
-    for k in ('agent_token', 'bind_addresses', 'backup_paths', 'icono'):
+    for k in ('agent_token', 'bind_addresses', 'backup_paths', 'icono', 'restic_repository_cuarentena',
+              'password_cuarentena'):
         base.pop(k, None)
     base['os_family'] = 'linux'
     base['despliegue'] = {'copia': d['copia'], 'fecha': d['fecha'], 'nuevo': {
@@ -4442,7 +4462,7 @@ def despliegue():
         _despliegue_tabla(c)
         linux = c.execute("SELECT * FROM systems WHERE os_family = 'linux' ORDER BY hostname").fetchall()
     if request.method == 'POST':
-        if not puede_recuperar():
+        if not puede_actuar():      # da de alta equipos con su clave: solo administradores
             abort(403)
         if request.form.get('accion') == 'cancelar':
             with get_db_connection() as c:
@@ -4703,6 +4723,9 @@ def _guardar_protegido(clave, valor, uid):
 def _ejecutar_aprobada(p, uid):
     """Hace lo que se aprobó. Devuelve el texto para el mensaje."""
     if p['accion'] == 'ajuste':
+        if p['datos']['clave'] == 'modo_uso':        # el modo entero (con todos sus ajustes), como en Ajustes
+            _casa.aplicar_preset(p['datos']['valor'], config_manager, uid)
+            return 'hecho'
         config_manager.set_config(p['datos']['clave'], p['datos']['valor'], uid)
         return 'hecho'
     if p['accion'] == 'borrar_usuario':

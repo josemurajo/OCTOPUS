@@ -75,7 +75,7 @@ $r | ConvertTo-Json -Compress
 def _ejecutar(cmd: list[str], timeout: int = 60) -> str:
     try:
         flags = 0x08000000 if SYSTEM == "windows" else 0
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, creationflags=flags).stdout or ""
+        return subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=timeout, creationflags=flags).stdout or ""
     except (OSError, subprocess.SubprocessError):
         return ""
 

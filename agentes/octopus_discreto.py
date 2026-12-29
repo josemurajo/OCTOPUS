@@ -114,7 +114,7 @@ class _Procesador:
                     continue
             return total, total - libre, nuestros
         # macOS: ps da un % ya promediado; se convierte a «tiempos» acumulando para usar la misma cuenta
-        salida = subprocess.run(["ps", "-A", "-o", "pid=,%cpu=,comm="], capture_output=True, text=True,
+        salida = subprocess.run(["ps", "-A", "-o", "pid=,%cpu=,comm="], capture_output=True, text=True, errors="replace",
                                 timeout=10).stdout
         nucleos = os.cpu_count() or 1
         todo = nuestro_pct = 0.0
@@ -273,7 +273,7 @@ class _PdhGrafica:
 def medir_grafica() -> float | None:
     if SYSTEM == "windows":
         r = subprocess.run(["typeperf", r"\GPU Engine(*engtype_3D)\Utilization Percentage", "-sc", "1"],
-                           capture_output=True, text=True, timeout=20, creationflags=0x08000000)
+                           capture_output=True, text=True, errors="replace", timeout=20, creationflags=0x08000000)
         filas = [l for l in r.stdout.splitlines() if l.startswith('"')]
         if len(filas) < 2:
             return None
@@ -288,7 +288,7 @@ def medir_grafica() -> float | None:
         nums = []
         if _hay("nvidia-smi"):
             r = subprocess.run(["nvidia-smi", "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"],
-                               capture_output=True, text=True, timeout=10)
+                               capture_output=True, text=True, errors="replace", timeout=10)
             nums += [float(x) for x in re.findall(r"\d+(?:\.\d+)?", r.stdout)]
         nums += _graficas_sysfs()
         return min(100.0, max(nums)) if nums else None
@@ -344,7 +344,7 @@ def medir_bateria() -> tuple[bool, int | None]:
                         enchufado = False
             return enchufado, pct
         if SYSTEM == "darwin":
-            r = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True, timeout=10).stdout
+            r = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True, errors="replace", timeout=10).stdout
             m = re.search(r"(\d+)%", r)
             return ("AC Power" in r or "corriente alterna" in r.lower()), (int(m.group(1)) if m else None)
     except Exception:
@@ -450,7 +450,7 @@ def ejecutar(cmd: list[str], env: dict | None = None, timeout: int = 3600, cuida
     salida en cuanto llega (para la barra de progreso del panel)."""
     flags = (0x08000000 | 0x40) if SYSTEM == "windows" else 0   # sin ventana y con prioridad mínima desde el inicio
     try:
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env,
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", env=env,
                                 creationflags=flags, **({} if SYSTEM == "windows" else {"preexec_fn": _empezar_bajo}))
     except FileNotFoundError as exc:
         r = Resultado(cmd, 127, "", f"no encontrado: {exc}")

@@ -59,7 +59,8 @@ $ni = New-Object System.Windows.Forms.NotifyIcon
 $ni.Icon = $iconoOk
 $ni.Text = "OCTOPUS te protege"
 $ni.Visible = $true
-function AbrirPanel { $e = Leer; if ($e -and $e.panel) { Start-Process $e.panel } }
+# solo una direccion https:// (nunca un programa o una carpeta, aunque alguien cambie el archivo de estado)
+function AbrirPanel { $e = Leer; if ($e -and $e.panel -and ([string]$e.panel -match '^https://[A-Za-z0-9.\-\[\]:]+(/[A-Za-z0-9._~/?#=&%\-]*)?$')) { Start-Process ([string]$e.panel) } }
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
 [void]$menu.Items.Add("Abrir OCTOPUS", $null, { AbrirPanel })
 [void]$menu.Items.Add("Ocultar este icono", $null, { $ni.Visible = $false; [System.Windows.Forms.Application]::Exit() })

@@ -27,6 +27,7 @@ QUÉ TOCAR:
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import re
@@ -105,12 +106,16 @@ def _ms_usuario(token: str, usuario: dict, carpeta: Path, estado: dict) -> dict:
     nuevos = 0
     # correo: solo los mensajes nuevos desde la última copia (incremental por fecha)
     desde = hechos.get("_correo_hasta", "")
-    filtro = ("&$filter=" + urllib.parse.quote(f"receivedDateTime gt {desde}")) if desde else ""
+    # «ge» (y no «gt»): no se pierden los correos del mismo segundo (los ya bajados no se repiten: van por su huella)
+    filtro = ("&$filter=" + urllib.parse.quote(f"receivedDateTime ge {desde}")) if desde else ""
     ultima = desde
     try:
         for msg in _paginas(f"{GRAPH_BASE}/users/{uid}/messages?$select=id,receivedDateTime&$top=50{filtro}", token):
-            eml = base / "correo" / (_nombre_seguro(msg["id"]) + ".eml")
-            if _descargar(f"{GRAPH_BASE}/users/{uid}/messages/{msg['id']}/$value", token, eml, msg["id"], hechos):
+            # los identificadores de Microsoft miden 150+ letras y empiezan igual: cortados, correos distintos se
+            # machacaban entre sí. Con su huella, cada uno tiene su archivo (revisión de Antigravity, 29/12/2026)
+            eml = base / "correo" / (hashlib.sha256(msg["id"].encode()).hexdigest()[:32] + ".eml")
+            if _descargar(f"{GRAPH_BASE}/users/{uid}/messages/{urllib.parse.quote(msg['id'], safe='')}/$value", token,
+                          eml, msg["id"], hechos):
                 nuevos += 1
             if msg.get("receivedDateTime", "") > (ultima or ""):
                 ultima = msg["receivedDateTime"]
@@ -202,11 +207,14 @@ def _google_usuario(cfg: dict, correo: str, carpeta: Path, estado: dict) -> dict
             raise
     # Drive: archivos (bajando solo los que cambiaron)
     try:
-        durl = f"{GOOGLE_BASE}/drive/v3/files?fields=files(id,name,modifiedTime,size,mimeType),nextPageToken&pageSize=200"
+        # sin la papelera; y cada archivo con el principio de su identificador delante: dos «Factura.pdf» de carpetas
+        # distintas se machacaban entre sí
+        durl = (f"{GOOGLE_BASE}/drive/v3/files?q={urllib.parse.quote('trashed=false')}"
+                "&fields=files(id,name,modifiedTime,size,mimeType),nextPageToken&pageSize=200")
         for f in _paginas_google(durl, token, "files"):
             if (f.get("mimeType") or "").startswith("application/vnd.google-apps"):
                 continue   # documentos de Google: se exportarían aparte; se omiten en esta versión
-            dest = base / "Drive" / _nombre_seguro(f.get("name", f["id"]))
+            dest = base / "Drive" / (f["id"][:12] + "_" + _nombre_seguro(f.get("name", f["id"])))
             marca = f"{f.get('modifiedTime')}:{f.get('size')}"
             if _descargar(f"{GOOGLE_BASE}/drive/v3/files/{f['id']}?alt=media", token, dest, marca, hechos):
                 nuevos += 1
@@ -275,9 +283,11 @@ def copiar(env: dict, config: dict, solo: str | None = None) -> dict:
     estado_f.write_text(json.dumps(estado))
     if not detalle and not errores:
         return {"status": "error", "message": "No hay ningún servicio de nube configurado", "pasos": pasos}
+    if not detalle:      # ha fallado todo: no es una copia «parcial» (antes salía como bien hecha)
+        return {"status": "error", "message": "; ".join(errores)[:500], "pasos": pasos}
     cmd = [binary, "backup", str(raiz), "--tag", "octopus-nube", "--tag", "nube", "--host", "octopus-nube",
            "--exclude", str(estado_f), "--json"]
-    r = subprocess.run(cmd, capture_output=True, text=True, env=renv, timeout=24 * 3600)
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=renv, timeout=24 * 3600)
     if r.returncode not in (0, 3):
         return {"status": "error", "message": (r.stderr or r.stdout or "")[-500:], "detalle": detalle, "pasos": pasos}
     snap = ""
@@ -300,7 +310,7 @@ def copias(env: dict) -> list[dict]:
     if not binary:
         return []
     r = subprocess.run([binary, "snapshots", "--json", "--host", "octopus-nube", "--tag", "nube"],
-                       capture_output=True, text=True, env=renv, timeout=300)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", env=renv, timeout=300)
     try:
         snaps = json.loads(r.stdout or "[]") or []
     except ValueError:
@@ -320,7 +330,7 @@ def restaurar(env: dict, snapshot: str, destino: str | None = None) -> dict:
     base = destino or os.path.join(os.environ.get("OCTOPUS_DATA", "/data"), "nube-restaurada",
                                    datetime.now().strftime("%Y%m%d-%H%M"))
     Path(base).mkdir(parents=True, exist_ok=True)
-    r = subprocess.run([binary, "restore", snapshot, "--target", base], capture_output=True, text=True,
+    r = subprocess.run([binary, "restore", snapshot, "--target", base], capture_output=True, text=True, encoding="utf-8", errors="replace",
                        env=renv, timeout=24 * 3600)
     if r.returncode != 0:
         return {"status": "error", "message": (r.stderr or r.stdout).strip()[-500:]}

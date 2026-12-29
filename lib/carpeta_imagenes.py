@@ -43,7 +43,7 @@ def disponible() -> tuple[bool, str]:
 
 def _run(cmd: list[str], ocultar: str = "", env: dict | None = None) -> tuple[int, str]:
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=120, creationflags=0x08000000,
+        r = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=120, creationflags=0x08000000,
                            stdin=subprocess.DEVNULL, env={**os.environ, **env} if env else None)
         salida = (r.stdout + "\n" + r.stderr).strip()
         return r.returncode, salida.replace(ocultar, "***") if ocultar else salida

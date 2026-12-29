@@ -92,7 +92,7 @@ def run(cmd, env=None, timeout=6 * 3600):
     if cmd and "restic" in os.path.basename(str(cmd[0])).lower() and _modo_casa() and _discreto():
         return _discreto().ejecutar(list(cmd), env=env, timeout=timeout * 3)
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=timeout)
+        return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8" if "restic" in os.path.basename(str(cmd[0] if cmd else "")).lower() else None, errors="replace", env=env, timeout=timeout)
     except subprocess.TimeoutExpired:
         return subprocess.CompletedProcess(cmd, 124, "", "tiempo agotado")
     except FileNotFoundError as exc:
@@ -158,6 +158,21 @@ def politica(env: dict) -> dict:
     return p
 
 
+TAGS_ESPECIALES = {"completa", "bd", "vm", "nube", "servidor", "forense"}
+
+
+def _json_forget(salida: str | None) -> list:
+    """La lista de grupos que devuelve «restic forget --json» (aunque antes haya líneas de aviso)."""
+    for linea in reversed((salida or "").strip().splitlines()):
+        if linea.lstrip().startswith("["):
+            try:
+                d = json.loads(linea)
+                return d if isinstance(d, list) else []
+            except ValueError:
+                continue
+    return []
+
+
 def retencion(env: dict) -> dict:
     repo, pwd = repo_local(env)
     if not repo or not os.path.isdir(repo):
@@ -165,20 +180,28 @@ def retencion(env: dict) -> dict:
     p = politica(env)
     # cada grupo solo marca lo que sobra (forget) y al final se limpia el almacén UNA vez (prune): limpiar es lo que
     # tarda, y antes se hacía hasta seis veces cada noche
+    # las copias normales de carpetas, sin tocar las especiales (bases de datos cada hora, máquinas virtuales, copia
+    # completa, nube, servidor, forense), que tienen su propia regla más abajo. Antes esta regla se aplicaba a TODAS
+    # y borraba 21 de las 24 copias horarias de cada base de datos (revisión de Antigravity, 29/12/2026): primero se
+    # mira qué quitaría (sin quitar nada) y luego se quitan solo las normales.
     cmd = [restic_bin(), "forget", "--group-by", "host,paths", "--keep-last", "3",
            "--keep-daily", str(p["daily"]), "--keep-weekly", str(p["weekly"]), "--keep-monthly", str(p["monthly"]),
-           "--json"]
+           "--dry-run", "--json"]
     r = run(cmd, env=restic_env(repo, pwd))
     if r.returncode != 0:
         if "locked" in (r.stderr or "").lower():
             run([restic_bin(), "unlock"], env=restic_env(repo, pwd), timeout=300)
             r = run(cmd, env=restic_env(repo, pwd))
     borradas = 0
-    try:
-        for grupo in json.loads((r.stdout or "").strip().splitlines()[0] if r.stdout.strip() else "[]"):
-            borradas += len(grupo.get("remove") or [])
-    except (ValueError, IndexError, AttributeError):
-        pass
+    if r.returncode == 0:
+        quitar = [sn.get("id") for grupo in _json_forget(r.stdout) for sn in (grupo.get("remove") or [])
+                  if sn.get("id") and not (set(sn.get("tags") or []) & TAGS_ESPECIALES)]
+        for i in range(0, len(quitar), 200):
+            rq = run([restic_bin(), "forget", *quitar[i:i + 200]], env=restic_env(repo, pwd))
+            if rq.returncode != 0:
+                r = rq
+                break
+            borradas += len(quitar[i:i + 200])
     ok = r.returncode == 0
     if ok:
         try:
@@ -188,27 +211,19 @@ def retencion(env: dict) -> dict:
         # copias completas del equipo (opcionales, ocupan mucho): solo las 2 ultimas y una al mes durante 3 meses
         rc = run([restic_bin(), "forget", "--tag", "completa", "--group-by", "host",
                   "--keep-last", "2", "--keep-monthly", "3", "--json"], env=restic_env(repo, pwd))
-        try:
-            for grupo in json.loads((rc.stdout or "").strip().splitlines()[0] if rc.stdout.strip() else "[]"):
-                borradas += len(grupo.get("remove") or [])
-        except (ValueError, IndexError, AttributeError):
-            pass
+        borradas += sum(len(g.get("remove") or []) for g in _json_forget(rc.stdout))
         # bases de datos (pueden ser cada hora): por cada una, las del último día, 14 diarias, 8 semanales y 12 mensuales
         rb = run([restic_bin(), "forget", "--tag", "bd", "--group-by", "host,tags", "--keep-within", "1d",
                   "--keep-daily", "14", "--keep-weekly", "8", "--keep-monthly", "12", "--json"], env=restic_env(repo, pwd))
-        try:
-            for grupo in json.loads((rb.stdout or "").strip().splitlines()[0] if rb.stdout.strip() else "[]"):
-                borradas += len(grupo.get("remove") or [])
-        except (ValueError, IndexError, AttributeError):
-            pass
+        borradas += sum(len(g.get("remove") or []) for g in _json_forget(rb.stdout))
+        # la copia del propio servidor (una por noche): 14 diarias, 8 semanales y 12 mensuales
+        rs = run([restic_bin(), "forget", "--tag", "servidor", "--host", "octopus-servidor", "--group-by", "host",
+                  "--keep-daily", "14", "--keep-weekly", "8", "--keep-monthly", "12", "--json"], env=restic_env(repo, pwd))
+        borradas += sum(len(g.get("remove") or []) for g in _json_forget(rs.stdout))
         # máquinas virtuales (ocupan mucho): por cada máquina, las 3 últimas, una por semana 4 semanas y una al mes 3 meses
         rv = run([restic_bin(), "forget", "--tag", "vm", "--group-by", "host,tags",
                   "--keep-last", "3", "--keep-weekly", "4", "--keep-monthly", "3", "--json"], env=restic_env(repo, pwd))
-        try:
-            for grupo in json.loads((rv.stdout or "").strip().splitlines()[0] if rv.stdout.strip() else "[]"):
-                borradas += len(grupo.get("remove") or [])
-        except (ValueError, IndexError, AttributeError):
-            pass
+        borradas += sum(len(g.get("remove") or []) for g in _json_forget(rv.stdout))
         if borradas:   # solo si se ha quitado alguna copia hay algo que limpiar
             rp = run([restic_bin(), "prune"], env=restic_env(repo, pwd))
             if rp.returncode != 0:
@@ -251,7 +266,12 @@ def _copiar_db(origen: Path, destino: Path) -> None:
 
 def autocopia(env: dict) -> dict:
     """Empaqueta lo necesario para reconstruir el servidor y lo guarda con restic."""
-    tmp = Path(tempfile.mkdtemp(prefix="octopus_autocopia_"))
+    # siempre la MISMA carpeta (dentro de los datos del servidor, que solo leen el sistema y los administradores):
+    # con una temporal distinta cada noche, cada copia del servidor era «otra carpeta» y la limpieza no la borraba
+    # nunca; y en Windows la temporal la podía leer cualquiera (revisión de Antigravity, 29/12/2026)
+    tmp = Path(os.environ.get("OCTOPUS_DATA", "/data")) / "autocopia"
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir(parents=True, exist_ok=True)
     os.chmod(tmp, 0o700)
     try:
         dest = tmp / "servidor"
@@ -259,7 +279,12 @@ def autocopia(env: dict) -> dict:
         db = db_path(env)
         if db.is_file():
             _copiar_db(db, dest / db.name)
-        for rel in (".env", "ansible/config.json", "ansible/wg", "ansible/equipos.ini", "data/tls"):
+            # la clave que cifra los códigos del móvil, los destinos, las contraseñas de las bases de datos…:
+            # sin ella, al reconstruir el servidor nada de eso se podía abrir
+            if (db.parent / "dosfa.key").is_file():
+                shutil.copy2(db.parent / "dosfa.key", dest / "dosfa.key")
+        for rel in (".env", "install/.env", "ansible/config.json", "ansible/wg", "ansible/equipos.ini", "data/tls",
+                    "data/tunel", "data/dosfa.key"):
             src = BASE_DIR / rel
             if src.is_dir():
                 shutil.copytree(src, dest / rel, dirs_exist_ok=True)
@@ -648,7 +673,8 @@ def copia_nube(env: dict) -> dict:
     except Exception as exc:
         return {"ok": False, "detalle": f"no se pudieron leer las credenciales de la nube: {exc}"}
     r = _cn.copiar(env, cfg)
-    return {"ok": r.get("status") in ("success", "parcial"),
+    # «parcial» (un servicio falló) también se avisa: si no, un buzón sin copiar pasaba desapercibido
+    return {"ok": r.get("status") == "success",
             "detalle": "; ".join(r.get("pasos", [])[-3:]) or r.get("message", "")}
 
 
@@ -657,8 +683,7 @@ def retencion_nube(repo, pwd, p):
               "--keep-last", "3", "--keep-daily", str(p["daily"]), "--keep-weekly", str(p["weekly"]),
               "--keep-monthly", str(p["monthly"]), "--json"], env=restic_env(repo, pwd))
     try:
-        return sum(len(g.get("remove") or []) for g in json.loads((rn.stdout or "").strip().splitlines()[0]
-                                                                   if rn.stdout.strip() else "[]"))
+        return sum(len(g.get("remove") or []) for g in _json_forget(rn.stdout))
     except (ValueError, IndexError, AttributeError):
         return 0
 

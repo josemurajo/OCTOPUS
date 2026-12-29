@@ -192,7 +192,7 @@ def discos() -> list[dict]:
 def disco_de_arranque() -> str:
     """El pendrive desde el que ha arrancado el rescate (nunca se ofrece para borrar)."""
     for punto in ("/run/live/medium", "/lib/live/mount/medium", "/cdrom"):
-        r = subprocess.run(["findmnt", "-n", "-o", "SOURCE", punto], capture_output=True, text=True)
+        r = subprocess.run(["findmnt", "-n", "-o", "SOURCE", punto], capture_output=True, text=True, errors="replace")
         dev = r.stdout.strip()
         if dev:
             p = subprocess.run(["lsblk", "-n", "-o", "PKNAME", dev], capture_output=True, text=True).stdout.strip()
@@ -408,7 +408,7 @@ class Menu:
         self.w = shutil.which("whiptail")
 
     def _w(self, *args) -> str | None:
-        r = subprocess.run([self.w, "--title", "OCTOPUS - USB de rescate", *args], stderr=subprocess.PIPE, text=True)
+        r = subprocess.run([self.w, "--title", "OCTOPUS - USB de rescate", *args], stderr=subprocess.PIPE, text=True, errors="replace")
         return r.stderr.strip() if r.returncode == 0 else None
 
     def aviso(self, texto):

@@ -64,7 +64,10 @@ def preparar_carpetas() -> None:
             os.chmod(d, 0o700)
         except OSError:
             pass
-    BOVEDA.mkdir(parents=True, exist_ok=True)
+    try:
+        BOVEDA.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:     # el disco USB de las copias desenchufado: el panel tiene que arrancar igual y avisar
+        log(f"No se puede usar la carpeta de las copias ({BOVEDA}): {exc}")
 
 
 def ips_de_este_equipo() -> tuple[set[str], str]:
@@ -141,18 +144,51 @@ RUTA_ELEGIDA = DATA / "boveda_ruta.txt"          # la escribe el panel al elegir
 DESCONECTADA = DATA / "boveda_desconectada"       # el panel avisa «conecta tu disco de copias» mientras exista
 
 
+MARCA_BOVEDA = ".octopus_boveda"
+
+
+def _es_nuestra(ruta: Path) -> bool:
+    """¿Esta carpeta es NUESTRO almacén (y no la de otro pendrive que ha cogido la misma letra)? Sí si tiene la marca
+    o ya hay copias dentro (un almacén de restic: config + keys). Si las hay, se pone la marca."""
+    try:
+        if (ruta / MARCA_BOVEDA).is_file():
+            return True
+        if any((h / "config").is_file() and (h / "keys").is_dir() for h in ruta.iterdir() if h.is_dir()):
+            try:
+                (ruta / MARCA_BOVEDA).write_text("Almacen de copias de OCTOPUS. No borres este archivo.\n",
+                                                 encoding="utf-8")
+            except OSError:
+                pass
+            return True
+    except OSError:
+        pass
+    return False
+
+
+def desconectada() -> bool:
+    return DESCONECTADA.exists()
+
+
 def boveda_actual() -> Path:
     """Dónde se guardan las copias: la carpeta elegida en el panel (un disco USB, otro disco...) o la de instalación.
-    Si el disco elegido no está conectado, se apunta para que el panel lo diga claro."""
+    Si el disco elegido no está conectado (o el que hay en esa letra es OTRO disco), se apunta para que el panel lo
+    diga claro y el almacén no arranca (antes, otro pendrive con la misma letra recibía un almacén vacío nuevo y
+    las copias parecían perdidas; revisión de Antigravity, 29/12/2026)."""
     try:
         elegida = RUTA_ELEGIDA.read_text(encoding="utf-8").strip()
     except OSError:
         elegida = ""
     if not elegida:
-        DESCONECTADA.unlink(missing_ok=True)
+        if BOVEDA.anchor and not Path(BOVEDA.anchor).exists():
+            try:
+                DESCONECTADA.write_text(str(BOVEDA), encoding="utf-8")
+            except OSError:
+                pass
+        else:
+            DESCONECTADA.unlink(missing_ok=True)
         return BOVEDA
     ruta = Path(elegida)
-    if ruta.anchor and not Path(ruta.anchor).exists() or not ruta.parent.exists():
+    if ruta.anchor and not Path(ruta.anchor).exists() or not ruta.parent.exists() or not _es_nuestra(ruta):
         try:
             DESCONECTADA.write_text(elegida, encoding="utf-8")
         except OSError:
@@ -210,7 +246,7 @@ def iniciar_repositorios() -> None:
         e = dict(os.environ, RESTIC_REPOSITORY=repo, RESTIC_PASSWORD=clave,
                  RESTIC_CACERT=env.get("RESTIC_CACERT", ""), RESTIC_CACHE_DIR=str(DATA / ".cache" / "restic"))
         if subprocess.run([programa("restic"), "cat", "config"], env=e, capture_output=True, timeout=120).returncode != 0:
-            r = subprocess.run([programa("restic"), "init"], env=e, capture_output=True, text=True, timeout=300)
+            r = subprocess.run([programa("restic"), "init"], env=e, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
             nombre = repo.rsplit("/", 1)[-1]
             log(f"Repositorio {nombre}: {'creado' if r.returncode == 0 else 'ERROR ' + r.stderr.strip()[-200:]}")
 
@@ -223,7 +259,7 @@ def imagen_sandbox() -> None:
     if subprocess.run(["docker", "image", "inspect", "octopus-sandbox:1"], capture_output=True).returncode == 0:
         return
     r = subprocess.run(["docker", "build", "-q", "-t", "octopus-sandbox:1", str(BASE_DIR / "install" / "sandbox")],
-                       capture_output=True, text=True, timeout=1800)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800)
     log("Imagen de la sala de analisis " + ("lista" if r.returncode == 0 else "no disponible: " + r.stderr[-200:]))
 
 
@@ -279,10 +315,11 @@ def main() -> int:
     configuracion.preparar(HTPASSWD)
     actualizar_ip()
     cmds = comandos()
-    arrancar("almacen", cmds["almacen"])
-    if not esperar_almacen():
-        log("AVISO: el almacen de copias no responde")
-    iniciar_repositorios()
+    if not desconectada():
+        arrancar("almacen", cmds["almacen"])
+        if not esperar_almacen():
+            log("AVISO: el almacen de copias no responde")
+        iniciar_repositorios()
     arrancar("panel", cmds["panel"])
     threading.Thread(target=mantenimiento_nocturno, daemon=True).start()
     threading.Thread(target=imagen_sandbox, daemon=True).start()
@@ -293,8 +330,24 @@ def main() -> int:
         mostrar_acceso_en_registro(cred)
     espera: dict[str, float] = {}
     flag = DATA / "reiniciar_servicios"   # lo pone el panel tras renovar el certificado (boton Solucionar)
-    mirar_ip = time.time()
+    mirar_ip = mirar_disco = time.time()
     while not _parar.wait(2):
+        if time.time() - mirar_disco > 30:    # ¿se ha enchufado (o desenchufado) el disco de las copias?
+            mirar_disco = time.time()
+            try:
+                boveda_actual()
+                corre = "almacen" in _procesos and _procesos["almacen"].poll() is None
+                if desconectada() and corre:
+                    log("El disco de las copias ya no está: se para el almacén hasta que vuelva")
+                    _procesos["almacen"].terminate()
+                    _procesos["almacen"].wait(20)
+                elif not desconectada() and "almacen" not in _procesos:
+                    log("El disco de las copias está conectado: arranca el almacén")
+                    arrancar("almacen", comandos()["almacen"])
+                    if esperar_almacen():
+                        iniciar_repositorios()
+            except Exception as exc:
+                log(f"No se pudo comprobar el disco de las copias: {exc}")
         if time.time() - mirar_ip > 300:      # cada 5 min: ¿le ha dado el router otra IP a este PC?
             mirar_ip = time.time()
             try:
@@ -313,6 +366,9 @@ def main() -> int:
         except (OSError, ValueError):
             flag.unlink(missing_ok=True)
         for nombre, p in list(_procesos.items()):
+            if nombre == "almacen" and p.poll() is not None and desconectada():
+                _procesos.pop("almacen", None)      # sin disco no se reinicia: vuelve solo cuando se enchufe
+                continue
             if p.poll() is not None:
                 retraso = min(espera.get(nombre, 1) * 2, 60)
                 espera[nombre] = retraso

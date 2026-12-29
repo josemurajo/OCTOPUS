@@ -147,10 +147,30 @@ $fPy = Descargar $PYTHON_URL $PYTHON_SHA "python.tar.gz"
 $fRestic = Descargar $RESTIC_URL $RESTIC_SHA "restic.zip"
 $fRest = Descargar $REST_URL $REST_SHA "rest-server.tar.gz"
 
+# ------------------------------------------------------------------ Python nuevo y sus librerias, ANTES de parar nada
+# (antes se borraba el Python que funcionaba y despues se instalaban las librerias: si fallaba Internet a mitad, el
+#  servidor se quedaba sin arrancar y sin poder volver atras; revision de Antigravity, 29/12/2026)
+Paso "Preparando Python y sus librerias (1-3 minutos; OCTOPUS sigue funcionando mientras)"
+New-Item -ItemType Directory -Force -Path $R | Out-Null
+$PyNuevo = "$R\python_nuevo"
+if (Test-Path $PyNuevo) { Remove-Item -Recurse -Force $PyNuevo -ErrorAction SilentlyContinue }
+New-Item -ItemType Directory -Force -Path $PyNuevo | Out-Null
+& tar.exe -xzf $fPy -C $PyNuevo
+if (-not (Test-Path "$PyNuevo\python\python.exe")) { Fallo "No se pudo descomprimir Python" }
+& "$PyNuevo\python\python.exe" -m pip install --disable-pip-version-check --no-warn-script-location -q -r (Join-Path $Raiz "requirements.txt") 2>&1 |
+    ForEach-Object { Marca "pip: $_" }
+& "$PyNuevo\python\python.exe" -c "import flask, cheroot, paramiko, cryptography, bcrypt" 2>$null
+if ($LASTEXITCODE -ne 0) {
+    Remove-Item -Recurse -Force $PyNuevo -ErrorAction SilentlyContinue
+    Fallo "No se pudieron instalar las librerias de Python (mira $Progreso). No se ha cambiado nada: OCTOPUS sigue como estaba."
+}
+Bien "Python y librerias listos"
+
 # ------------------------------------------------------------------ copia de la version actual (por si hay que volver)
 # (dentro de la carpeta de OCTOPUS, para que todo quede en un solo sitio; antes iba al lado, en «carpeta.anterior»)
 $Anterior = "$R\version_anterior"
-$Excluir = @("datos", "boveda", "python", "bin", "data", ".git", "__pycache__", "version_anterior")
+# (sin «imagenes»: las imágenes de disco de los equipos pueden ser cientos de GB y no son parte del programa)
+$Excluir = @("datos", "boveda", "python", "python_nuevo", "bin", "data", ".git", "__pycache__", "version_anterior", "imagenes")
 if ($yaEstaba) {
     Paso "Guardando la version instalada por si hay que volver a ella"
     Parar-Octopus
@@ -168,10 +188,15 @@ if ($Raiz.TrimEnd('\') -ne $R) {
     & robocopy $Raiz $R /E /NFL /NDL /NJH /NJS /NP /XD @Excluir "tests" /XF ".env" "CREDENCIALES_INICIALES.txt" "*.pyc" | Out-Null
     if ($LASTEXITCODE -ge 8) { Fallo "No se pudieron copiar los archivos de OCTOPUS (robocopy $LASTEXITCODE)" }
 }
-# Python portatil (solo dentro de la carpeta de OCTOPUS: no toca ningun otro Python del equipo)
-if (Test-Path "$R\python") { Remove-Item -Recurse -Force "$R\python" -ErrorAction SilentlyContinue }
-& tar.exe -xzf $fPy -C $R
-if (-not (Test-Path "$R\python\python.exe")) { Fallo "No se pudo descomprimir Python" }
+# Python portatil (solo dentro de la carpeta de OCTOPUS: no toca ningun otro Python del equipo): ya preparado arriba
+if (Test-Path "$R\python_viejo") { Remove-Item -Recurse -Force "$R\python_viejo" -ErrorAction SilentlyContinue }
+if (Test-Path "$R\python") { Rename-Item "$R\python" "python_viejo" -ErrorAction SilentlyContinue }
+Move-Item "$PyNuevo\python" "$R\python"
+if (-not (Test-Path "$R\python\python.exe")) {
+    if (Test-Path "$R\python_viejo") { Rename-Item "$R\python_viejo" "python" -ErrorAction SilentlyContinue }
+    Fallo "No se pudo poner el Python nuevo en su sitio"
+}
+Remove-Item -Recurse -Force "$R\python_viejo", $PyNuevo -ErrorAction SilentlyContinue
 # restic y rest-server
 $t = Join-Path $script:Tmp "restic"; Expand-Archive -Force $fRestic $t
 Copy-Item (Get-ChildItem $t -Filter "restic*.exe" -Recurse | Select-Object -First 1).FullName "$R\bin\restic.exe" -Force
@@ -179,11 +204,8 @@ $t = Join-Path $script:Tmp "rest"; New-Item -ItemType Directory -Force $t | Out-
 Copy-Item (Get-ChildItem $t -Filter "rest-server.exe" -Recurse | Select-Object -First 1).FullName "$R\bin\rest-server.exe" -Force
 if (-not ((Test-Path "$R\bin\restic.exe") -and (Test-Path "$R\bin\rest-server.exe"))) { Fallo "No se pudieron preparar restic y rest-server" }
 Bien ((& "$R\bin\restic.exe" version) -join " ")
-Aviso "Instalando las librerias de Python (1-3 minutos)..."
-& "$R\python\python.exe" -m pip install --disable-pip-version-check --no-warn-script-location -q -r "$R\requirements.txt" 2>&1 |
-    ForEach-Object { Marca "pip: $_" }
 & "$R\python\python.exe" -c "import flask, cheroot, paramiko, cryptography, bcrypt" 2>$null
-if ($LASTEXITCODE -ne 0) { Fallo "No se pudieron instalar las librerias de Python (mira $Progreso)" }
+if ($LASTEXITCODE -ne 0) { Fallo "Las librerias de Python no funcionan en su sitio (mira $Progreso)" }
 Bien "librerias instaladas"
 
 # ajustes del equipo (los lee el lanzador cada vez que arranca)

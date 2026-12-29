@@ -146,6 +146,40 @@ def _privacidad() -> tuple[bool, bool, int]:
         return True, False, 90
 
 
+_PELIGROSOS = str.maketrans("", "", "<>\"'`")
+
+
+def limpio(v, nivel: int = 0):
+    """Lo que manda un equipo, sin nada que el navegador pueda tomar por código: un equipo comprometido podía meter
+    HTML/JavaScript en un campo «numérico» y la página de monitorización lo pintaba tal cual (revisión de Antigravity,
+    29/12/2026). Fuera < > " ' ` de todos los textos, textos y listas con tope, y nada demasiado anidado."""
+    if nivel > 8:
+        return None
+    if isinstance(v, str):
+        return v[:2000].translate(_PELIGROSOS)
+    if isinstance(v, bool) or v is None or isinstance(v, (int, float)):
+        return v
+    if isinstance(v, dict):
+        return {limpio(str(k), nivel + 1)[:100]: limpio(x, nivel + 1) for k, x in list(v.items())[:300]}
+    if isinstance(v, (list, tuple)):
+        return [limpio(x, nivel + 1) for x in list(v)[:500]]
+    return limpio(str(v), nivel + 1)
+
+
+def _json_con_tope(d, tope: int = 400_000) -> str:
+    """JSON siempre válido: si no cabe, se quitan las listas largas (antes se cortaba a mitad y no se podía leer)."""
+    texto = json.dumps(d, default=str)
+    if len(texto) <= tope or not isinstance(d, dict):
+        return texto if len(texto) <= tope else "{}"
+    d = dict(d)
+    for clave in sorted(d, key=lambda k: -len(json.dumps(d[k], default=str))):
+        d[clave] = None
+        texto = json.dumps(d, default=str)
+        if len(texto) <= tope:
+            return texto
+    return "{}"
+
+
 def recibir(system_id: int, d: dict) -> dict:
     """Muestra que llega de un agente. Devuelve lo que el agente tiene que hacer (activa / cada cuanto)."""
     if not activa(system_id):
@@ -153,6 +187,7 @@ def recibir(system_id: int, d: dict) -> dict:
     if d.get("inactivo"):
         return {"activa": True, "intervalo": 2}
     # limpiar: nada de textos enormes ni listas sin fin
+    d = limpio(d) if isinstance(d, dict) else {}
     lento = d.pop("lento", None)
     d["procesos"] = (d.get("procesos") or [])[:30]
     # privacidad (Ajustes -> Funciones -> Monitorización): lo que no se quiere ver no se guarda nunca
@@ -162,13 +197,13 @@ def recibir(system_id: int, d: dict) -> dict:
     if not ver_usuarios:
         d.pop("usuarios", None); d["usuarios_ocultos"] = True
     ahora = time.time()
-    datos = json.dumps(d, default=str)[:400_000]
+    datos = _json_con_tope(d)
     with _db() as c:
         if lento:
             c.execute("INSERT INTO monitor_ultimo (system_id, t, datos, lento, lento_t) VALUES (?, ?, ?, ?, ?) "
                       "ON CONFLICT(system_id) DO UPDATE SET t = excluded.t, datos = excluded.datos, "
                       "lento = excluded.lento, lento_t = excluded.lento_t",
-                      (system_id, ahora, datos, json.dumps(lento, default=str)[:400_000], ahora))
+                      (system_id, ahora, datos, _json_con_tope(lento), ahora))
         else:
             c.execute("INSERT INTO monitor_ultimo (system_id, t, datos) VALUES (?, ?, ?) "
                       "ON CONFLICT(system_id) DO UPDATE SET t = excluded.t, datos = excluded.datos", (system_id, ahora, datos))
@@ -196,9 +231,14 @@ def ultimo(system_id: int) -> dict | None:
         f = c.execute("SELECT * FROM monitor_ultimo WHERE system_id = ?", (system_id,)).fetchone()
     if not f:
         return None
-    d = json.loads(f["datos"] or "{}")
+    def _leer(texto):
+        try:
+            return limpio(json.loads(texto)) if texto else {}
+        except ValueError:          # guardado cortado por una versión antigua
+            return {}
+    d = _leer(f["datos"]) or {}
     d["recibido"] = f["t"]
-    d["lento"] = json.loads(f["lento"]) if f["lento"] else {}
+    d["lento"] = _leer(f["lento"]) or {}
     d["lento_t"] = f["lento_t"]
     return d
 

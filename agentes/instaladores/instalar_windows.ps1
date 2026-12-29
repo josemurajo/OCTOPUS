@@ -215,6 +215,8 @@ try {
     try { $conIcono = [bool]((Get-Content (Join-Path $Aqui 'config.json') -Raw | ConvertFrom-Json).icono) } catch { }
     if (Get-ScheduledTask -TaskName $TareaIcono -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $TareaIcono -Confirm:$false }
     New-Item -ItemType Directory -Force -Path $EstadoPublico | Out-Null
+    # los usuarios solo leen (si pudieran escribir, podrian cambiar lo que abre el icono)
+    & icacls $EstadoPublico /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-32-545:(OI)(CI)RX" /C /Q | Out-Null
     if ($conIcono -and (Test-Path (Join-Path $Aqui 'octopus_bandeja.ps1'))) {
         Copy-Item (Join-Path $Aqui 'octopus_bandeja.ps1') (Join-Path $Prog 'octopus_bandeja.ps1') -Force
         $accionIcono = New-ScheduledTaskAction -Execute 'powershell.exe' `

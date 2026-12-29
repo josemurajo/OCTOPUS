@@ -20,6 +20,11 @@ import tempfile
 import threading
 from pathlib import Path
 
+for _f in (sys.stdout, sys.stderr):      # consola de Windows en español sin UTF-8: que una tilde no pare la prueba
+    try:
+        _f.reconfigure(errors="replace")
+    except (AttributeError, ValueError):
+        pass
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ / "agentes"))
 sys.path.insert(0, str(RAIZ / "lib"))
@@ -218,7 +223,7 @@ def permisos_servidor():
     chk(permisos.hace_falta({"protegida": True, "reglas": bien + [R("S-1-5-32-545", 0x1301BF)]}, lectura=True),
         "programa: que los usuarios lo MODIFIQUEN no")
     rs = permisos.rutas_servidor(Path("/o"), Path("/o/datos"), [Path("/o/boveda")])
-    chk(rs[0] == (Path("/o"), True) and (Path("/o/datos"), False) in rs and (Path("/o/boveda"), False) in rs
+    chk(rs[0] == (Path("/o"), False) and (Path("/o/datos"), False) in rs and (Path("/o/boveda"), False) in rs
         and (Path("/o/datos/logs"), True) in rs, "qué carpetas se cierran y cómo", rs)
     if os.name != "nt":
         chk(permisos.proteger([(tempfile.mkdtemp(), False)]) == [], "fuera de Windows no toca nada")
@@ -227,11 +232,15 @@ def permisos_servidor():
     estado = permisos.leer(d)
     chk(estado is not None and estado["reglas"], "Windows: lee los permisos de verdad", estado)
     if permisos.soy_admin():
-        (d / "datos").mkdir()
-        hechas = permisos.proteger([(d, True), (d / "datos", False)], print)
-        chk(len(hechas) == 2 and not permisos.hace_falta(permisos.leer(d), True)
-            and not permisos.hace_falta(permisos.leer(d / "datos"), False), "Windows: las cierra de verdad", hechas)
-        chk(permisos.proteger([(d, True), (d / "datos", False)], print) == [],
+        (d / "datos" / "logs").mkdir(parents=True)
+        (d / ".env").write_text("RESTIC_PASSWORD=x")
+        hechas = permisos.proteger(permisos.rutas_servidor(d, d / "datos", []), print)
+        chk(str(d.resolve()) in hechas and not permisos.hace_falta(permisos.leer(d), False)
+            and not permisos.hace_falta(permisos.leer(d / "datos" / "logs"), True), "Windows: las cierra de verdad", hechas)
+        reglas_env = permisos.leer(d / ".env") or {"reglas": []}
+        chk(not any(r["sid"] == "S-1-5-32-545" for r in reglas_env["reglas"]),
+            "el .env con las contraseñas no lo puede leer un usuario normal", reglas_env)
+        chk(permisos.proteger(permisos.rutas_servidor(d, d / "datos", []), print) == [],
             "la segunda vez ya no hace falta (no repite el trabajo)")
 
 
@@ -275,8 +284,81 @@ def carpeta_imagenes_en_servidor():
                         f"Remove-NetFirewallRule -DisplayName '{ci.REGLA}' -EA SilentlyContinue"], capture_output=True)
 
 
+def revision_antigravity():
+    """Arreglos de la revisión de Antigravity (29/12/2026) que se pueden probar sin equipos."""
+    # un aviso resuelto vuelve a avisar si se repite
+    import autoarreglo as aa
+    aa.ESTADO_FILE = Path(tempfile.mkdtemp()) / "autoarreglos.json"
+    chk(aa.hay_que_avisar("disco:x", "OCT-DISCO-01", ahora=1e10), "un aviso nuevo se manda")
+    aa.apuntar_avisado("disco:x")
+    chk(not aa.hay_que_avisar("disco:x", "OCT-DISCO-01", ahora=1e10), "y no se repite mientras sigue igual")
+    aa.limpiar_viejos(set())                     # se ha arreglado
+    chk(aa.hay_que_avisar("disco:x", "OCT-DISCO-01", ahora=2e10),
+        "si se arregla y vuelve a pasar, AVISA OTRA VEZ (antes no avisaba nunca más)")
+    # lo que manda un equipo no puede llevar código para la página
+    import monitor
+    d = monitor.limpio({"bateria": {"salud": "<img src=x onerror=alert(1)>"}, "n": 5, "l": ["a\"b", 3]})
+    chk("<" not in json.dumps(d) and d["n"] == 5 and d["l"] == ["ab", 3], "monitorización: fuera < > \" ' de lo que manda el equipo", d)
+    chk(json.loads(monitor._json_con_tope({"procesos": ["x" * 1000] * 1000, "cpu": 5}, 20000)).get("cpu") == 5,
+        "si no cabe, se quitan las listas largas y el JSON sigue siendo válido (antes se cortaba a mitad)")
+    # otro pendrive con la misma letra no es «el disco de las copias»
+    import servidor as sv
+    tmp = Path(tempfile.mkdtemp())
+    otro = tmp / "OCTOPUS-copias"
+    otro.mkdir()
+    chk(not sv._es_nuestra(otro), "una carpeta vacía (otro disco) no se toma por el almacén")
+    (otro / "octopus-backups" / "keys").mkdir(parents=True)
+    (otro / "octopus-backups" / "config").write_text("x")
+    chk(sv._es_nuestra(otro) and (otro / sv.MARCA_BOVEDA).is_file(), "con copias dentro sí, y se le pone la marca")
+    sv.DATA = tmp / "datos"
+    sv.DATA.mkdir()
+    sv.RUTA_ELEGIDA, sv.DESCONECTADA = sv.DATA / "boveda_ruta.txt", sv.DATA / "boveda_desconectada"
+    vacio = tmp / "pendrive" / "OCTOPUS-copias"
+    vacio.mkdir(parents=True)
+    sv.RUTA_ELEGIDA.write_text(str(vacio))
+    sv.boveda_actual()
+    chk(sv.desconectada(), "elegido un disco que no es el de las copias: se avisa «conecta tu disco» y no se usa")
+    sv.RUTA_ELEGIDA.write_text(str(otro))
+    sv.boveda_actual()
+    chk(not sv.desconectada(), "con el disco bueno, todo normal")
+    # limpieza nocturna: las reglas normales no tocan las copias especiales
+    import mantenimiento as m
+    salida = json.dumps([{"remove": [{"id": "a1", "tags": ["octopus-agent"]}, {"id": "b2", "tags": ["octopus-agent", "bd"]},
+                                     {"id": "c3", "tags": ["servidor"]}]}])
+    grupos = m._json_forget("aviso: algo\n" + salida)
+    quitar = [x["id"] for g in grupos for x in g["remove"] if not set(x.get("tags") or []) & m.TAGS_ESPECIALES]
+    chk(quitar == ["a1"], "la limpieza normal no borra copias de bases de datos ni del servidor (y lee bien el JSON)", quitar)
+    # la autocopia del servidor guarda la clave de cifrado de los secretos
+    texto = (RAIZ / "lib" / "mantenimiento.py").read_text(encoding="utf-8")
+    chk('"dosfa.key"' in texto and "octopus_autocopia_" not in texto,
+        "la copia del servidor guarda dosfa.key y va siempre a la misma carpeta")
+
+
+def sin_utf8_en_windows():
+    """Windows en español sin PYTHONUTF8: con nombres como «MARÍA» o «ÁLBUM» la copia no debe quedarse colgada."""
+    import subprocess
+    tmp = Path(tempfile.mkdtemp())
+    (tmp / "restic_falso.py").write_bytes("import sys\nsys.stdout.buffer.write('MARÍA ÁLBUM ÍNDICE\\n'.encode('utf-8'))\n"
+                                         .encode("utf-8"))
+    (tmp / "prueba.py").write_bytes((
+        "import sys\n"
+        f"sys.path.insert(0, {str(RAIZ / 'agentes')!r})\n"
+        "import octopus_discreto as d\n"
+        f"r = d.ejecutar([sys.executable, {str(tmp / 'restic_falso.py')!r}], timeout=60)\n"
+        "ok = 'MARÍA ÁLBUM ÍNDICE' in (r.stdout or '')\n"
+        "sys.stdout.buffer.write(('OK' if ok else 'MAL ' + repr(r.stdout) + repr(r.stderr)).encode('utf-8'))\n"
+    ).encode("utf-8"))
+    codigo = None
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONUTF8", "PYTHONIOENCODING")}
+    env["PYTHONUTF8"] = "0"
+    r = subprocess.run([sys.executable, str(tmp / "prueba.py")], capture_output=True, env=env, timeout=120)
+    salida = r.stdout.decode("utf-8", "replace")
+    chk(salida.startswith("OK"), "sin UTF-8 (Windows en español), los nombres con Á, Í se leen bien y no se cuelga",
+        salida + r.stderr.decode("utf-8", "replace")[-300:])
+
+
 if __name__ == "__main__":
-    for f in (agente_encuentra_servidor_movido, servidor_ve_su_ip_nueva, destinos_con_usuario,
+    for f in (revision_antigravity, sin_utf8_en_windows, agente_encuentra_servidor_movido, servidor_ve_su_ip_nueva, destinos_con_usuario,
               restauracion_limpia_no_borra, permisos_servidor, carpeta_imagenes_en_servidor):
         print("==", f.__name__)
         try:

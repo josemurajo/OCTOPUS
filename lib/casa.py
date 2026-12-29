@@ -127,7 +127,7 @@ def discos() -> list[dict]:
               "bus=[string]$d.BusType; nombre=$v.FileSystemLabel; libre=$v.SizeRemaining; total=$v.Size } } }"
               "| ConvertTo-Json -Compress")
         try:
-            r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True,
+            r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, errors="replace",
                                timeout=60, creationflags=0x08000000)
             datos = json.loads(r.stdout or "[]")
             datos = datos if isinstance(datos, list) else [datos]
@@ -170,7 +170,7 @@ def discos() -> list[dict]:
                 u = shutil.disk_usage(p)
                 externo = True
                 if SISTEMA == "darwin":
-                    info = subprocess.run(["diskutil", "info", str(p)], capture_output=True, text=True, timeout=20).stdout
+                    info = subprocess.run(["diskutil", "info", str(p)], capture_output=True, text=True, errors="replace", timeout=20).stdout
                     externo = "External" in info or "Removable" in info or "Externo" in info
                 lista.append({"ruta": str(p), "nombre": p.name, "libre_gb": _gb(u.free), "total_gb": _gb(u.total),
                               "externo": externo, "sistema": False})
@@ -240,6 +240,10 @@ def mover_copias(destino_disco: str, env_file: Path | None = None) -> None:
             n_destino = sum(len(f) for _r, _d, f in os.walk(destino))
             if n_destino < n_origen:
                 raise OSError(f"faltan archivos en el destino ({n_destino} de {n_origen})")
+            # la marca de «este es el almacén de OCTOPUS» (lib/servidor.py): así otro pendrive que coja la misma letra
+            # no se confunde con este
+            (destino / ".octopus_boveda").write_text("Almacen de copias de OCTOPUS. No borres este archivo.\n",
+                                                     encoding="utf-8")
             (DATA / "boveda_ruta.txt").write_text(str(destino), encoding="utf-8")
             if env_file and env_file.is_file():   # para que la recuperación del servidor y la consola lo sepan
                 lineas = [l for l in env_file.read_text(encoding="utf-8").splitlines()
@@ -273,7 +277,7 @@ def proteger_este_equipo(paquete_zip: bytes, nombre: str) -> None:
             else:
                 cmd = ["bash", str(carpeta / "INSTALAR.command"), "--sin-preguntas"]
                 kw = {}
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=1800, cwd=str(carpeta), **kw)
+            r = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=1800, cwd=str(carpeta), **kw)
             (DATA / "logs").mkdir(parents=True, exist_ok=True)
             (DATA / "logs" / "casa_instalacion.log").write_text((r.stdout or "") + "\n" + (r.stderr or ""),
                                                                 encoding="utf-8", errors="replace")

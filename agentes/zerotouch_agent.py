@@ -930,18 +930,25 @@ def restaurar_limpio(cfg: dict, snapshot: str) -> dict:
                         rel = os.path.relpath(actual, base)
                         if (restored / rel).exists() or (SYSTEM == "windows" and _buscar_sin_mayusculas(restored, rel)):
                             continue                  # se sustituye por el de la copia
-                        destino = cuarentena / Path(base).name / rel
+                        # con su número delante: dos carpetas protegidas con el mismo nombre no se mezclan
+                        destino = cuarentena / f"{len(resultados) + 1}_{Path(base).name}" / rel
                         try:
                             destino.parent.mkdir(parents=True, exist_ok=True)
                             shutil.move(actual, destino)
                             apartados += 1
                         except OSError as exc:
                             log(f"No se pudo apartar {actual}: {exc}")
-                shutil.copytree(restored, base, dirs_exist_ok=True)
+                fallidos = []
+                try:
+                    shutil.copytree(restored, base, dirs_exist_ok=True)
+                except shutil.Error as exc:     # algún archivo abierto o bloqueado: el resto se copia igual
+                    fallidos = [str(e[1]) for e in exc.args[0]][:50] if exc.args and isinstance(exc.args[0], list) else [str(exc)]
+                    log(f"Restauración limpia de {base}: {len(fallidos)} archivos no se pudieron poner (abiertos o bloqueados)")
                 devolver_dueno(base)
             else:
+                fallidos = []
                 shutil.copy2(restored, base)
-            resultados.append({"ruta": base, "ok": True, "apartados": apartados})
+            resultados.append({"ruta": base, "ok": not fallidos, "apartados": apartados, "no_puestos": fallidos})
             if apartados:
                 log(f"Restauración limpia de {base}: {apartados} archivos que no estaban en la copia, apartados en {cuarentena}")
     aceptar_senuelos_actuales()
@@ -1032,7 +1039,7 @@ def mostrar_aviso(titulo: str, mensaje: str) -> dict:
             except Exception:
                 pass
             if shutil.which("wall"):
-                subprocess.run(["wall"], input=texto, text=True, capture_output=True, timeout=10)
+                subprocess.run(["wall"], input=texto, text=True, errors="replace", capture_output=True, timeout=10)
                 hechos.append("terminales abiertos (wall)")
             if shutil.which("notify-send") and shutil.which("loginctl"):
                 ses = run_cmd(["loginctl", "list-sessions", "--no-legend"], timeout=10).stdout or ""
@@ -1617,7 +1624,7 @@ def ejecutar_copia(cmd: list[str], env: dict, tipo: str = "copia") -> subprocess
 def _ejecutar_leyendo(cmd: list[str], env: dict, al_leer, timeout: int) -> subprocess.CompletedProcess:
     """Como run_cmd, pero pasando cada línea de la salida en cuanto llega."""
     try:
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", env=env)
     except FileNotFoundError as exc:
         return subprocess.CompletedProcess(cmd, 127, "", f"no encontrado: {exc}")
     errores: list[str] = []
@@ -1692,11 +1699,34 @@ ESTADO_PUBLICO = (Path(os.environ.get("PROGRAMDATA", "C:\\ProgramData")) / "Octo
                   else Path("/var/lib/octopus-estado")) / "estado.json"
 
 
+_estado_cerrado: list = []
+
+
+def _cerrar_estado_publico() -> None:
+    """Windows: en ProgramData cualquier usuario puede crear archivos, y quien crea uno lo puede cambiar siempre. Un
+    usuario normal podía dejar su propio estado.json (con «panel» apuntando a un programa) y el icono lo abría con
+    la sesión de quien hiciera doble clic (revisión de Antigravity, 29/12/2026). Se deja solo de lectura para los
+    usuarios y se rehacen los archivos (los nuevos ya son del sistema). Una vez por arranque del agente."""
+    if SYSTEM != "windows" or _estado_cerrado:
+        return
+    _estado_cerrado.append(True)
+    carpeta = ESTADO_PUBLICO.parent
+    run_cmd(["icacls", str(carpeta), "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F",
+             "*S-1-5-32-545:(OI)(CI)RX", "/remove:g", "*S-1-5-11", "*S-1-1-0", "*S-1-3-0", "*S-1-5-4", "/C", "/Q"],
+            timeout=120)
+    for nombre in os.listdir(carpeta) if carpeta.is_dir() else []:
+        try:
+            os.remove(carpeta / nombre)
+        except OSError:
+            pass
+
+
 def estado_usuario(ok: bool, texto: str = "") -> None:
     try:
         cfg = load_config()
         ultima = ULTIMA_COPIA.read_text().strip() if ULTIMA_COPIA.is_file() else ""
         ESTADO_PUBLICO.parent.mkdir(parents=True, exist_ok=True)
+        _cerrar_estado_publico()
         tmp = ESTADO_PUBLICO.with_suffix(".tmp")
         tmp.write_text(json.dumps({"ok": bool(ok), "texto": texto[:200], "ultima_copia": ultima,
                                    "panel": cfg.get("panel_url", ""), "t": datetime.now().isoformat(timespec="seconds")},
@@ -1790,7 +1820,7 @@ def copia_cortada() -> bool:
         try:
             if SYSTEM == "windows":
                 vivo = str(pid) in subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True,
-                                                  text=True, timeout=15, creationflags=0x08000000).stdout
+                                                  text=True, errors="replace", timeout=15, creationflags=0x08000000).stdout
             else:
                 os.kill(pid, 0)
                 vivo = True

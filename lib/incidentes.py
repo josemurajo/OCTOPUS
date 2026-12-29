@@ -225,6 +225,7 @@ def responder(inc_id, mantener_aislado=True, contacto="el departamento de seguri
     # 2. Copia forense
     r = ag._req("POST", "/webhook/forense", {"incidente": str(inc_id)}, timeout=3600)
     ok = r.get("status") == "success"
+    forense_ok = ok
     errores += 0 if ok else 1
     if ok:
         _set(inc_id, snapshot_forense=r.get("snapshot_id"))
@@ -236,12 +237,20 @@ def responder(inc_id, mantener_aislado=True, contacto="el departamento de seguri
     limite = detectado - timedelta(minutes=2)
     snaps = ag.snapshots()
     sana = None
+    # solo copias normales de carpetas (no la de una base de datos, una máquina virtual o la forense)
+    especiales = {"forense", "completa", "bd", "vm", "nube", "servidor"}
     for c in sorted(snaps.get("snapshots", []), key=lambda c: c.get("time") or "", reverse=True):
         t = agentes.parse_time(c.get("time"))
-        if t and t < limite:
+        if t and t < limite and not (set(c.get("tags") or []) & especiales):
             sana = c
             break
-    if not sana:
+    if not forense_ok:
+        # sin la copia forense, restaurar machacaría para siempre lo que la persona hizo hoy (y si era una falsa
+        # alarma, se perdería sin remedio): se para aquí y lo decide una persona (revisión de Antigravity, 29/12/2026)
+        errores += 1
+        _paso(inc_id, "No se restaura nada solo: sin la copia forense se perderían los cambios de hoy. "
+                      "Revísalo y restaura a mano desde el panel si hace falta", False)
+    elif not sana:
         errores += 1
         _paso(inc_id, "No hay ninguna copia sana anterior al ataque: no se restaura nada", False)
     else:
@@ -332,7 +341,7 @@ def preparar_sala(inc_id):
     import mantenimiento as _m
     restic = _m.restic_bin()
     r = subprocess.run([restic, "restore", inc["snapshot_forense"], "--target", destino],
-                       env=_restic_cuarentena_env(), capture_output=True, text=True, timeout=3600)
+                       env=_restic_cuarentena_env(), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=3600)
     if r.returncode != 0:
         return False, (r.stderr or r.stdout)[-500:]
     # Nada ejecutable y solo lectura
@@ -508,7 +517,7 @@ def paquete(inc_id):
         os.remove(out)
     r = subprocess.run([seven, "a", "-t7z", "-mhe=on", f"-p{clave}", out,
                         os.path.join(base, "muestras"), os.path.join(base, "INFORME_INCIDENTE.json"),
-                        os.path.join(base, "LEEME.txt")], capture_output=True, text=True, timeout=1800)
+                        os.path.join(base, "LEEME.txt")], capture_output=True, text=True, errors="replace", timeout=1800)
     if r.returncode != 0:
         return None, (r.stderr or r.stdout)[-400:]
     _paso(inc_id, "Paquete forense generado para descarga", True, os.path.basename(out))
@@ -561,10 +570,10 @@ def _volumen_boveda():
     if os.environ.get("OCTOPUS_BOVEDA_DIR"):
         return os.environ["OCTOPUS_BOVEDA_DIR"]
     try:
-        nombres = subprocess.run(["docker", "volume", "ls", "-q"], capture_output=True, text=True, timeout=20).stdout.split()
+        nombres = subprocess.run(["docker", "volume", "ls", "-q"], capture_output=True, text=True, errors="replace", timeout=20).stdout.split()
         vol = next(n for n in nombres if n.endswith("boveda_data"))
         return subprocess.run(["docker", "volume", "inspect", "-f", "{{.Mountpoint}}", vol],
-                              capture_output=True, text=True, timeout=20).stdout.strip()
+                              capture_output=True, text=True, errors="replace", timeout=20).stdout.strip()
     except Exception:
         return ""
 
@@ -591,7 +600,7 @@ def destruir_forense(inc_id):
     env["RESTIC_PASSWORD"] = _env("RESTIC_PASSWORD_CUARENTENA") or _env("RESTIC_PASSWORD")
     import mantenimiento as _m
     restic = _m.restic_bin()
-    r = subprocess.run([restic, "-r", repo, "forget", snap, "--prune"], env=env, capture_output=True, text=True, timeout=1800)
+    r = subprocess.run([restic, "-r", repo, "forget", snap, "--prune"], env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800)
     ok = r.returncode == 0
     if ok:
         _set(inc_id, snapshot_forense=None, clave_paquete=None)

@@ -140,7 +140,7 @@ def copias_por_equipo(force=False):
         datos, error = {}, None
         try:
             r = subprocess.run([restic, "snapshots", "--json", "--no-lock"], env=env, capture_output=True,
-                               text=True, timeout=120)
+                               text=True, encoding="utf-8", errors="replace", timeout=120)
             if r.returncode == 0:
                 for c in json.loads(r.stdout or "[]") or []:
                     t = parse_time(c.get("time"))
@@ -315,7 +315,7 @@ def copia_bd_en_servidor(system, snapshot):
     """Datos de una copia de base de datos de este equipo leída en el servidor (para descargarla): (ruta, nombre)."""
     restic, env, subprocess = _restic_servidor()
     r = subprocess.run([restic, "snapshots", "--json", "--no-lock", "--tag", "bd"], env=env, capture_output=True,
-                       text=True, timeout=300)
+                       text=True, encoding="utf-8", errors="replace", timeout=300)
     try:
         snaps = json.loads(r.stdout or "[]") or []
     except ValueError:
@@ -396,7 +396,7 @@ def listar_en_servidor(system, snapshot, path):
     nodos = indice.listar(copia["id"], folder)   # con índice: al momento
     if nodos is None:
         r = subprocess.run([restic, "ls", "--json", "--no-lock", copia["id"], folder], env=env,
-                           capture_output=True, text=True, timeout=300)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
         if r.returncode != 0:
             return {"status": "error", "message": (r.stderr or r.stdout)[-300:]}
         nodos = []
@@ -451,7 +451,7 @@ def buscar_en_servidor(system, texto, exacta=None, max_copias=None, max_rutas=40
             cmd += ["--snapshot", c["id"]]
         cmd.append(f"*{texto}*")
         try:
-            r = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=600)
+            r = subprocess.run(cmd, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
         except Exception as exc:
             return {"status": "error", "message": f"No se pudo buscar: {exc}"}
         if r.returncode != 0 and not (r.stdout or "").strip():

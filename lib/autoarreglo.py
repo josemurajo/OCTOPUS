@@ -187,7 +187,10 @@ def limpiar_viejos(claves_activas: set[str]) -> None:
         cuenta = {k: v for k, v in (datos.get("_cuenta") or {}).items() if v.get("dia") == hoy}
         if cuenta:
             nuevos["_cuenta"] = cuenta
-        if len(nuevos) != len(datos):
+        # comparar el contenido, no cuántas claves hay arriba: «_vistos» y «_avisados» siguen estando aunque se
+        # vacíen por dentro, y no se guardaba nunca: un aviso resuelto no volvía a avisar jamás si se repetía
+        # (revisión de Antigravity, 29/12/2026)
+        if nuevos != datos:
             _guardar(nuevos)
 
 
