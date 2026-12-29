@@ -149,7 +149,15 @@ def log(message: str) -> None:
             fh.write(line + "\n")
     except OSError:
         pass
-    print(line, flush=True)
+    try:
+        print(line, flush=True)
+    except (UnicodeEncodeError, OSError, ValueError, AttributeError):
+        # consola de Windows sin UTF-8 (tildes, flechas…): el registro ya está escrito; nunca debe romper nada
+        # (visto en el portátil de pruebas: un «→» en un mensaje cortaba la búsqueda del servidor)
+        try:
+            print(line.encode("ascii", "replace").decode("ascii"), flush=True)
+        except Exception:
+            pass
 
 
 def load_config() -> dict:
@@ -2373,7 +2381,7 @@ def buscar_servidor_movido(cfg: dict) -> str | None:
     except (OSError, ValueError) as exc:
         log(f"El servidor está ahora en {nueva}, pero no se pudo apuntar ({exc})")
         return None
-    log(f"El servidor OCTOPUS ha cambiado de dirección ({vieja} → {nueva}): apuntada, todo sigue igual")
+    log(f"El servidor OCTOPUS ha cambiado de dirección ({vieja} -> {nueva}): apuntada, todo sigue igual")
     return nueva
 
 

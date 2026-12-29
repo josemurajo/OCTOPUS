@@ -49,7 +49,11 @@ def programa(nombre: str) -> str:
 
 
 def log(msg: str) -> None:
-    print(f"[{datetime.now():%Y-%m-%d %H:%M:%S}] [octopus] {msg}", flush=True)
+    linea = f"[{datetime.now():%Y-%m-%d %H:%M:%S}] [octopus] {msg}"
+    try:
+        print(linea, flush=True)
+    except UnicodeEncodeError:      # registro de Windows sin UTF-8: que una tilde o una flecha nunca pare el servidor
+        print(linea.encode("ascii", "replace").decode("ascii"), flush=True)
 
 
 def preparar_carpetas() -> None:
@@ -106,7 +110,7 @@ def actualizar_ip() -> None:
     import configuracion
     nueva = ip_cambiada()
     if nueva:
-        log(f"La IP de este servidor ha cambiado ({os.environ.get('OCTOPUS_IP')} → {nueva}): se actualiza el "
+        log(f"La IP de este servidor ha cambiado ({os.environ.get('OCTOPUS_IP')} -> {nueva}): se actualiza el "
             f"certificado; los equipos lo encuentran solos")
         os.environ["OCTOPUS_IP"] = nueva
     ip = os.environ.get("OCTOPUS_IP", "").strip()
@@ -268,7 +272,8 @@ def main() -> int:
     preparar_carpetas()
     if os.name == "nt":   # que otras cuentas del PC no puedan cambiar OCTOPUS ni borrar las copias (lib/permisos.py)
         import permisos
-        threading.Thread(target=permisos.proteger, args=([BASE_DIR, DATA, BOVEDA, boveda_actual()], log),
+        threading.Thread(target=permisos.proteger,
+                         args=(permisos.rutas_servidor(BASE_DIR, DATA, [BOVEDA, boveda_actual()]), log),
                          daemon=True).start()
     import configuracion
     configuracion.preparar(HTPASSWD)

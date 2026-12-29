@@ -205,23 +205,34 @@ def restauracion_limpia_no_borra():
 
 def permisos_servidor():
     import permisos
-    chk(permisos.hace_falta({"protegida": False, "sids": ["S-1-5-18", "S-1-5-32-544"]}),
-        "carpeta que hereda permisos de arriba: hay que cerrarla")
-    chk(permisos.hace_falta({"protegida": True, "sids": ["S-1-5-18", "S-1-5-32-544", "S-1-5-11"]}),
-        "«Usuarios autentificados» con permisos: hay que cerrarla (podían borrar las copias)")
-    chk(not permisos.hace_falta({"protegida": True, "sids": ["S-1-5-18", "S-1-5-32-544"]}),
-        "solo SYSTEM y Administradores: está bien")
+    R = lambda sid, d=0x1F01FF: {"sid": sid, "derechos": d, "tipo": "Allow"}
+    bien = [R("S-1-5-18"), R("S-1-5-32-544")]
+    chk(permisos.hace_falta({"protegida": False, "reglas": bien}), "carpeta que hereda permisos de arriba: hay que cerrarla")
+    chk(permisos.hace_falta({"protegida": True, "reglas": bien + [R("S-1-5-11", 0x1301BF)]}),
+        "«Usuarios autentificados» pueden modificar: hay que cerrarla (podían borrar las copias)")
+    chk(not permisos.hace_falta({"protegida": True, "reglas": bien}), "solo SYSTEM y Administradores: está bien")
+    chk(not permisos.hace_falta({"protegida": True, "reglas": bien + [R("S-1-5-32-545", 0x1200A9)]}, lectura=True),
+        "programa y registros: que los usuarios los LEAN está bien")
+    chk(permisos.hace_falta({"protegida": True, "reglas": bien + [R("S-1-5-32-545", 0x1200A9)]}, lectura=False),
+        "datos y copias: ni leerlos")
+    chk(permisos.hace_falta({"protegida": True, "reglas": bien + [R("S-1-5-32-545", 0x1301BF)]}, lectura=True),
+        "programa: que los usuarios lo MODIFIQUEN no")
+    rs = permisos.rutas_servidor(Path("/o"), Path("/o/datos"), [Path("/o/boveda")])
+    chk(rs[0] == (Path("/o"), True) and (Path("/o/datos"), False) in rs and (Path("/o/boveda"), False) in rs
+        and (Path("/o/datos/logs"), True) in rs, "qué carpetas se cierran y cómo", rs)
     if os.name != "nt":
-        chk(permisos.proteger([tempfile.mkdtemp()]) == [], "fuera de Windows no toca nada")
+        chk(permisos.proteger([(tempfile.mkdtemp(), False)]) == [], "fuera de Windows no toca nada")
         return
     d = Path(tempfile.mkdtemp())
     estado = permisos.leer(d)
-    chk(estado is not None and estado["sids"], "Windows: lee los permisos de verdad", estado)
+    chk(estado is not None and estado["reglas"], "Windows: lee los permisos de verdad", estado)
     if permisos.soy_admin():
-        hechas = permisos.proteger([d], print)
-        e2 = permisos.leer(d)
-        chk(hechas == [str(d.resolve())] and not permisos.hace_falta(e2), "Windows: la cierra de verdad", e2)
-        chk(permisos.proteger([d], print) == [], "la segunda vez ya no hace falta (no repite el trabajo)")
+        (d / "datos").mkdir()
+        hechas = permisos.proteger([(d, True), (d / "datos", False)], print)
+        chk(len(hechas) == 2 and not permisos.hace_falta(permisos.leer(d), True)
+            and not permisos.hace_falta(permisos.leer(d / "datos"), False), "Windows: las cierra de verdad", hechas)
+        chk(permisos.proteger([(d, True), (d / "datos", False)], print) == [],
+            "la segunda vez ya no hace falta (no repite el trabajo)")
 
 
 if __name__ == "__main__":

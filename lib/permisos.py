@@ -11,8 +11,10 @@ Visto en el servidor de pruebas (29/12/2026): instalado en D:\\OCTOPUS, la carpe
   - BORRAR LAS COPIAS (boveda), que es justo lo que un ransomware intenta primero.
 En ProgramData (la carpeta por defecto) pasa algo parecido: cualquier usuario puede leer y crear archivos.
 
-Al arrancar, el servidor (que funciona como SYSTEM) mira sus carpetas y, si alguien más que SYSTEM y Administradores
-tiene permisos, deja solo a esos dos (sin heredar de la carpeta de arriba). No toca nada en Linux/Mac (allí ya se
+Al arrancar, el servidor (que funciona como SYSTEM) mira sus carpetas y las deja así (sin heredar de la de arriba):
+  - el programa y los registros: SYSTEM y Administradores, todo; los demás usuarios, SOLO LEER (el código es libre
+    y los registros sirven para ver qué pasa sin ser administrador);
+  - los datos (contraseñas, certificados) y las copias: SOLO SYSTEM y Administradores. No toca nada en Linux/Mac (allí ya se
 usan permisos 700) ni en discos sin permisos (FAT32/exFAT) ni en carpetas de red.
 """
 from __future__ import annotations
@@ -24,13 +26,17 @@ from pathlib import Path
 
 SID_SYSTEM = "S-1-5-18"
 SID_ADMINS = "S-1-5-32-544"
+SID_USUARIOS = "S-1-5-32-545"
 PERMITIDOS = {SID_SYSTEM, SID_ADMINS}
+# lo que permite cambiar algo: escribir, añadir, borrar, cambiar permisos o dueño (y sus formas «genéricas»)
+_ESCRIBIR = 0x2 | 0x4 | 0x10 | 0x40 | 0x100 | 0x10000 | 0x40000 | 0x80000 | 0x10000000 | 0x40000000
 
 _PS_LEER = (
     "$a = Get-Acl -LiteralPath $env:OCTOPUS_RUTA_ACL; "
-    "$r = @($a.Access | ForEach-Object { try { $_.IdentityReference.Translate("
-    "[Security.Principal.SecurityIdentifier]).Value } catch { $_.IdentityReference.Value } }); "
-    "@{ protegida = $a.AreAccessRulesProtected; sids = $r } | ConvertTo-Json -Compress"
+    "$r = @($a.Access | ForEach-Object { $s = try { $_.IdentityReference.Translate("
+    "[Security.Principal.SecurityIdentifier]).Value } catch { $_.IdentityReference.Value }; "
+    "@{ sid = $s; derechos = [int64]$_.FileSystemRights; tipo = [string]$_.AccessControlType } }); "
+    "@{ protegida = $a.AreAccessRulesProtected; reglas = $r } | ConvertTo-Json -Compress -Depth 4"
 )
 
 
@@ -39,7 +45,7 @@ def _sin_ventana() -> int:
 
 
 def leer(ruta: Path) -> dict | None:
-    """{'protegida': bool, 'sids': [...]} o None si no se puede leer (disco sin permisos, no existe...)."""
+    """{'protegida': bool, 'reglas': [{'sid', 'derechos', 'tipo'}]} o None si no se puede leer (FAT32, no existe...)."""
     try:
         r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", _PS_LEER],
                            capture_output=True, text=True, timeout=60, creationflags=_sin_ventana(),
@@ -47,23 +53,38 @@ def leer(ruta: Path) -> dict | None:
         if r.returncode != 0 or not r.stdout.strip():
             return None
         d = json.loads(r.stdout)
-        sids = d.get("sids") or []
-        return {"protegida": bool(d.get("protegida")), "sids": [sids] if isinstance(sids, str) else list(sids)}
+        reglas = d.get("reglas") or []
+        reglas = [reglas] if isinstance(reglas, dict) else list(reglas)
+        return {"protegida": bool(d.get("protegida")),
+                "reglas": [{"sid": str(x.get("sid")), "derechos": int(x.get("derechos") or 0) & 0xFFFFFFFF,
+                            "tipo": str(x.get("tipo") or "Allow")} for x in reglas]}
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return None
 
 
-def hace_falta(estado: dict) -> bool:
-    return not estado["protegida"] or any(s not in PERMITIDOS for s in estado["sids"])
+def hace_falta(estado: dict, lectura: bool = False) -> bool:
+    """¿Hay que cerrarla? Sí si hereda de arriba, o si alguien que no es SYSTEM/Administradores puede cambiar algo
+    (o leer, en las carpetas de datos y copias)."""
+    if not estado["protegida"]:
+        return True
+    for regla in estado["reglas"]:
+        if regla["tipo"] != "Allow" or regla["sid"] in PERMITIDOS:
+            continue
+        if lectura and regla["sid"] == SID_USUARIOS and not regla["derechos"] & _ESCRIBIR:
+            continue                         # los usuarios pueden leer el programa y los registros, nada más
+        return True
+    return False
 
 
-def cerrar(ruta: Path) -> bool:
-    """Deja la carpeta (y lo que hereda dentro) solo para SYSTEM y Administradores."""
+def cerrar(ruta: Path, lectura: bool = False) -> bool:
+    """Solo SYSTEM y Administradores (y, con lectura=True, los usuarios pueden leer)."""
     cmd = ["icacls", str(ruta), "/inheritance:r",
-           "/grant:r", f"*{SID_SYSTEM}:(OI)(CI)F", f"*{SID_ADMINS}:(OI)(CI)F",
-           "/remove:g", "*S-1-5-11", "*S-1-5-32-545", "*S-1-1-0", "*S-1-5-4", "*S-1-3-0", "/C", "/Q"]
+           "/grant:r", f"*{SID_SYSTEM}:(OI)(CI)F", f"*{SID_ADMINS}:(OI)(CI)F"]
+    cmd += [f"*{SID_USUARIOS}:(OI)(CI)RX"] if lectura else []
+    cmd += ["/remove:g", "*S-1-5-11", "*S-1-1-0", "*S-1-5-4", "*S-1-3-0"] + ([] if lectura else [f"*{SID_USUARIOS}"])
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=1800, creationflags=_sin_ventana())
+        r = subprocess.run(cmd + ["/C", "/Q"], capture_output=True, text=True, timeout=1800,
+                           creationflags=_sin_ventana())
         return r.returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         return False
@@ -78,12 +99,13 @@ def soy_admin() -> bool:
 
 
 def proteger(rutas, log=print) -> list[str]:
-    """Cierra las carpetas que lo necesiten. Devuelve las que ha cerrado. Solo Windows y solo como administrador."""
+    """rutas: [(ruta, lectura_para_usuarios)], de la de fuera a las de dentro. Cierra las que lo necesiten y devuelve
+    las que ha cerrado. Solo Windows y solo como administrador (el servidor funciona como SYSTEM)."""
     if os.name != "nt" or not soy_admin():
         return []
-    cerradas = []
-    vistas = set()
-    for ruta in rutas:
+    cerradas, vistas = [], set()
+    for item in rutas:
+        ruta, lectura = (item if isinstance(item, tuple) else (item, False))
         try:
             ruta = Path(ruta).resolve()
         except OSError:
@@ -92,15 +114,20 @@ def proteger(rutas, log=print) -> list[str]:
         if clave in vistas or str(ruta).startswith("\\\\") or not ruta.is_dir():
             continue
         vistas.add(clave)
-        if any(clave.startswith(v + "\\") for v in vistas if v != clave):
-            continue                        # ya está dentro de una carpeta cerrada (hereda de ella)
         estado = leer(ruta)
-        if estado is None or not hace_falta(estado):
+        if estado is None or not hace_falta(estado, lectura):
             continue
-        if cerrar(ruta):
+        if cerrar(ruta, lectura):
             cerradas.append(str(ruta))
-            log(f"Seguridad: la carpeta {ruta} la podían cambiar otros usuarios del equipo; "
-                f"ahora es solo del sistema y de los administradores")
+            log(f"Seguridad: {ruta} la podian cambiar otros usuarios del equipo; ahora "
+                + ("solo la leen" if lectura else "es solo del sistema y de los administradores"))
         else:
             log(f"AVISO: no se pudieron cerrar los permisos de {ruta}")
     return cerradas
+
+
+def rutas_servidor(base: Path, datos: Path, bovedas) -> list:
+    """Las carpetas del servidor y cómo deben quedar (en este orden: de fuera a dentro)."""
+    r = [(base, True), (base / "data", False), (datos, False), (datos / "logs", True),
+         (base / "version_anterior", True)]
+    return r + [(b, False) for b in bovedas]
