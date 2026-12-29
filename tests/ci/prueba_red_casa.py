@@ -235,9 +235,49 @@ def permisos_servidor():
             "la segunda vez ya no hace falta (no repite el trabajo)")
 
 
+def carpeta_imagenes_en_servidor():
+    """Windows y administrador (las pruebas de GitHub): el botón «Guardarla en el servidor OCTOPUS» de verdad."""
+    import carpeta_imagenes as ci
+    import permisos
+    if os.name != "nt" or not permisos.soy_admin():
+        chk(not ci.disponible()[0] or os.name == "nt", "fuera de Windows no se ofrece", ci.disponible())
+        return
+    import subprocess
+    base = Path(tempfile.mkdtemp())
+    r = ci.preparar(base, "127.0.0.1")
+    try:
+        chk(r.get("ok") and r["destino"] == "\\\\127.0.0.1\\OCTOPUS_imagenes" and len(r["clave"]) >= 28,
+            "prepara la carpeta compartida, su usuario y una contraseña larga", {k: v for k, v in r.items() if k != "clave"})
+        chk(ci.estado(base).get("lista"), "y el panel la ve preparada")
+        import octopus_imagen as oi
+        fallo = oi.conectar(r["destino"], r["usuario"], r["clave"])
+        chk(fallo == "", "el agente entra en la carpeta con ese usuario y contraseña", fallo)
+        prueba = Path(r["destino"]) / "prueba.txt"
+        try:
+            prueba.write_text("imagen")
+            escrito = (ci.carpeta(base) / "prueba.txt").read_text() == "imagen"
+        except OSError as exc:
+            escrito = exc
+        chk(escrito is True, "y puede escribir en ella (allí irá la imagen)", escrito)
+        oi.desconectar(r["destino"], r["usuario"])
+        mal = oi.conectar(r["destino"], r["usuario"], "contraseña-mala")
+        chk(mal and "contraseña-mala" not in mal, "con la contraseña mal, lo dice claro (y sin enseñarla)", mal)
+        r2 = ci.preparar(base, "127.0.0.1")
+        chk(r2.get("ok") and r2["clave"] != r["clave"], "se puede volver a preparar (contraseña nueva)")
+        e = subprocess.run(["powershell", "-NoProfile", "-Command",
+                            f"(Get-LocalUser {ci.USUARIO}).PasswordExpires -eq $null"], capture_output=True, text=True)
+        chk("True" in e.stdout, "su contraseña no caduca (si no, a los 42 días dejarían de hacerse)", e.stdout)
+    finally:
+        subprocess.run(["net", "use", "\\\\127.0.0.1\\OCTOPUS_imagenes", "/delete", "/y"], capture_output=True)
+        subprocess.run(["net", "share", ci.RECURSO, "/delete", "/y"], capture_output=True)
+        subprocess.run(["net", "user", ci.USUARIO, "/delete"], capture_output=True)
+        subprocess.run(["powershell", "-NoProfile", "-Command",
+                        f"Remove-NetFirewallRule -DisplayName '{ci.REGLA}' -EA SilentlyContinue"], capture_output=True)
+
+
 if __name__ == "__main__":
     for f in (agente_encuentra_servidor_movido, servidor_ve_su_ip_nueva, destinos_con_usuario,
-              restauracion_limpia_no_borra, permisos_servidor):
+              restauracion_limpia_no_borra, permisos_servidor, carpeta_imagenes_en_servidor):
         print("==", f.__name__)
         try:
             f()
