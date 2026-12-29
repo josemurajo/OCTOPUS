@@ -41,10 +41,10 @@ def disponible() -> tuple[bool, str]:
     return True, ""
 
 
-def _run(cmd: list[str], ocultar: str = "") -> tuple[int, str]:
+def _run(cmd: list[str], ocultar: str = "", env: dict | None = None) -> tuple[int, str]:
     try:
-        # «net user» pregunta (S/N) si la contraseña tiene más de 14 letras: se le contesta que sí (visto en Windows)
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=120, creationflags=0x08000000, input="S\nY\n")
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=120, creationflags=0x08000000,
+                           stdin=subprocess.DEVNULL, env={**os.environ, **env} if env else None)
         salida = (r.stdout + "\n" + r.stderr).strip()
         return r.returncode, salida.replace(ocultar, "***") if ocultar else salida
     except (OSError, subprocess.TimeoutExpired) as exc:
@@ -75,17 +75,17 @@ def preparar(base: Path, ip: str) -> dict:
     if not ok:
         return {"ok": False, "mensaje": motivo}
     clave = clave_nueva()
-    c, s = _run(["net", "user", USUARIO], clave)
-    if c == 0:
-        c, s = _run(["net", "user", USUARIO, clave], clave)
-    else:
-        c, s = _run(["net", "user", USUARIO, clave, "/add", "/passwordchg:no", "/expires:never",
-                     "/comment:OCTOPUS: solo para guardar imagenes de disco"], clave)
+    # con PowerShell y la contraseña por una variable de entorno: «net user» pregunta (S/N) si tiene más de 14 letras
+    # y se quedaba esperando (visto en las pruebas de Windows); así tampoco sale en la lista de procesos
+    ps = (f"$c = ConvertTo-SecureString $env:OCTOPUS_CLAVE_IMG -AsPlainText -Force; "
+          f"$u = Get-LocalUser -Name '{USUARIO}' -ErrorAction SilentlyContinue; "
+          f"if ($u) {{ Set-LocalUser -Name '{USUARIO}' -Password $c -PasswordNeverExpires $true "
+          f"-AccountNeverExpires -Description 'OCTOPUS: solo para guardar imagenes de disco'; Enable-LocalUser '{USUARIO}' }} "
+          f"else {{ New-LocalUser -Name '{USUARIO}' -Password $c -PasswordNeverExpires -AccountNeverExpires "
+          f"-UserMayNotChangePassword -Description 'OCTOPUS: solo para guardar imagenes de disco' | Out-Null }}")
+    c, s = _run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], clave, {"OCTOPUS_CLAVE_IMG": clave})
     if c != 0:
         return {"ok": False, "mensaje": "No se pudo crear el usuario de las imágenes: " + s[-300:]}
-    # sin esto, Windows la caduca a los 42 días y las imágenes dejarían de hacerse sin que nadie sepa por qué
-    _run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
-          f"Set-LocalUser -Name '{USUARIO}' -PasswordNeverExpires $true"])
     # que no salga en la pantalla de inicio de Windows (no es una persona)
     _run(["reg", "add", r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\SpecialAccounts\UserList",
           "/v", USUARIO, "/t", "REG_DWORD", "/d", "0", "/f"])
