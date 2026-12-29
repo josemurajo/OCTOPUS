@@ -3,7 +3,7 @@
 Cada versión publicada va firmada por José Murillo Rajo. Los servidores se actualizan solos (o desde el panel) y solo
 instalan versiones con esa firma. Lo más nuevo, arriba.
 
-## 3.1.7 - en preparación
+## 3.1.7 - 2026-12-29 (barra de carga, un solo «Guardar», menos avisos que asustan)
 
 - **Barra de carga mientras copia**: en la ficha del equipo, en Inicio y en el aviso sale «Copiando… 57 %» con una
   barra que se mueve sola, cuántos GB y archivos lleva y cuánto le queda. El botón «Hacer copia ahora» se apaga
