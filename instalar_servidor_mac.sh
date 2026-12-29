@@ -124,6 +124,7 @@ aviso "Instalando las librerias de Python (1-3 minutos)..."
     > "$R/datos/logs/pip.log" 2>&1 || { tail -5 "$R/datos/logs/pip.log"; fallo "No se pudieron instalar las librerias de Python"; }
 "$R/python/bin/python3" -c "import flask, gunicorn, paramiko, cryptography, bcrypt" || fallo "Faltan librerias de Python"
 bien "librerias instaladas"
+"$R/python/bin/python3" -c "import pyzipper" 2>/dev/null || aviso "Falta pyzipper: OCTOPUS funciona, pero no podrá preparar el paquete para la policía hasta que se instale."
 
 # ajustes anadidos a mano: se conservan
 EXTRA="$( [ -f "$HOST_ENV" ] && grep -E '^[A-Z_][A-Z0-9_]*=' "$HOST_ENV" | grep -vE '^(OCTOPUS_NATIVO|OCTOPUS_IP|OCTOPUS_PUBLIC_HOST|OCTOPUS_NOMBRES_EXTRA|OCTOPUS_BOVEDA_DIR|ADMIN_PORT)=' || true)"

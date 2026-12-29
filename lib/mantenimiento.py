@@ -322,6 +322,14 @@ def autocopia(env: dict) -> dict:
             elif src.is_file():
                 (dest / rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(src, dest / rel)
+        try:   # la clave con la que el servidor firma los paquetes para la policía (que siga siendo la misma)
+            import custodia
+            clave_f = custodia.ruta_clave_firma()
+            if clave_f.is_file():
+                (dest / "forense").mkdir(exist_ok=True)
+                shutil.copy2(clave_f, dest / "forense" / clave_f.name)
+        except Exception:
+            pass
         ssh = Path(os.environ.get("OCTOPUS_DATA", "/data")) / "ssh"   # en el contenedor, la misma que /root/.ssh
         try:
             for f in ssh.glob("octopus_ed25519*"):

@@ -10,6 +10,8 @@ import sqlite3
 import sys
 import tempfile
 import zipfile
+import glob
+import time
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -193,6 +195,15 @@ if os.path.isfile(restic) or _sh.which("restic"):
         b"Pay 1 BTC to bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4 http://abcdefghijklmnop.onion/pay")
     (equipo / "Documentos" / "Factura.pdf.lnk").write_bytes(lnk_fake)
     (equipo / "Documentos" / "foto.jpg").write_bytes(b"\xff\xd8\xff" + b"x" * 1000)
+    # un ataque «grande»: más archivos cifrados que el tope de la sala (en la prueba, 40) y lo que recogió el agente
+    incidentes.SALA_MAX_ARCHIVOS = 40
+    (equipo / "Cifrados").mkdir()
+    for n in range(60):
+        (equipo / "Cifrados" / f"doc{n}.docx.locked").write_bytes(os.urandom(300))
+    forense_dir = equipo / "estado" / "forense" / "20"
+    forense_dir.mkdir(parents=True)
+    (forense_dir / "MANIFIESTO_ADQUISICION.json").write_text('{"esquema": "octopus.forense.adquisicion.v1"}', encoding="utf-8")
+    (forense_dir / "01_procesos_cmdline.txt").write_text("evil.exe --c2 abcdefghijklmnop.onion", encoding="utf-8")
     r = _sp.run([restic, "backup", str(equipo), "--json", "--tag", "forense"], env=renv, capture_output=True,
                 text=True, encoding="utf-8", errors="replace", timeout=300)
     snap = [json.loads(l) for l in r.stdout.splitlines() if '"summary"' in l][0]["snapshot_id"]
@@ -208,6 +219,9 @@ if os.path.isfile(restic) or _sh.which("restic"):
     nombres = {a["ruta"].rsplit("/", 1)[-1]: a for a in idx}
     chk(ok_s and "LEEME_RESCATE.txt" in nombres and nombres["LEEME_RESCATE.txt"]["sospechoso"]
         and "señalado por el detector" in nombres["LEEME_RESCATE.txt"]["motivos"], "la sala se prepara con restic", msg_s)
+    chk(len(idx) <= incidentes.SALA_MAX_ARCHIVOS and not [a for a in idx if "/forense/20/" in a["ruta"]]
+        and len(incidentes.resumen_sala(20).get("forense") or []) == 2,
+        "lo que recogió el agente va aparte (no se pierde por el tope de la sala)", incidentes.resumen_sala(20).get("forense"))
     chk(not any(p.is_file() and p.name not in ("indice.json", "sala.json") for p in (tmp / "sala" / "20").iterdir()),
         "en la sala solo queda el índice (ninguna muestra en el disco)", list((tmp / "sala" / "20").iterdir()))
     chk(not [n for n in {p.name for p in Path(tempfile.gettempdir()).iterdir()} - antes if "Factura" in n or "LEEME" in n],
@@ -221,14 +235,36 @@ if os.path.isfile(restic) or _sh.which("restic"):
         chk(False, "no deja leer algo que no está en la sala")
     except ValueError:
         chk(True, "no deja leer algo que no está en la sala")
+    claves = []
+    chk(incidentes.paquete_policia_fondo(20, actor="prueba", guardar_clave=claves.append), "el paquete se prepara aparte")
+    chk(not incidentes.paquete_policia_fondo(20, actor="prueba"), "dos clics: un solo paquete")
+    for _ in range(600):
+        if not incidentes.paquete_estado(20)["haciendo"]:
+            break
+        time.sleep(0.5)
+    est_p = incidentes.paquete_estado(20)
+    chk(claves and est_p.get("sha256_zip") and not est_p.get("error"), "el paquete queda listo con su huella", est_p)
     zip_p, clave_p = incidentes.paquete_policia(20, actor="prueba")
+    chk(len(glob.glob(str(tmp / "sala" / "20" / "*_policia.zip"))) == 1
+        and not glob.glob(str(tmp / "sala" / "20" / "*.tmp")), "solo queda el último paquete y ningún temporal")
     chk(bool(zip_p) and os.path.isfile(zip_p), "paquete para la policía desde la sala real", clave_p)
     if zip_p:
         with zipfile.ZipFile(zip_p) as z:
             with pyzipper.AESZipFile(io.BytesIO(z.read("10_MUESTRAS_CIFRADAS.zip"))) as zc:
                 zc.setpassword(clave_p.encode())
                 dentro = [n for n in zc.namelist() if n.endswith("Factura.pdf.lnk")]
+                chk(not [n for n in zc.namelist() if "/forense/" in n], "los datos del agente no van como «virus»")
                 chk(dentro and zc.read(dentro[0]) == lnk_fake, "las muestras van cifradas e idénticas", zc.namelist())
+            nombres_zip = set(z.namelist())
+            chk("05_MANIFIESTO_ADQUISICION.json" in nombres_zip
+                and "09_EVIDENCIAS_VOLATILES/01_procesos_cmdline.txt" in nombres_zip
+                and "09_EVIDENCIAS_VOLATILES/MANIFIESTO_ADQUISICION.json" not in nombres_zip,
+                "el paquete lleva el manifiesto y los datos del momento aunque el ataque tocara cientos de archivos",
+                sorted(n for n in nombres_zip if n.startswith(("05", "09"))))
+            man_z = z.read("06_MANIFIESTO_SHA256.sha256").decode("utf-8")
+            chk(all(hashlib.sha256(z.read(nom)).hexdigest() == h for h, nom in
+                    (l.split("  ", 1) for l in man_z.splitlines() if l.strip())),
+                "las huellas del paquete cuadran (también la de las muestras cifradas)")
             iocs_txt = z.read("03_IOCS_Y_INDICADORES.txt").decode("utf-8")
             chk("bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4" in iocs_txt and "185.220.101.7" in iocs_txt,
                 "las pistas (cartera, IP) van en el paquete", iocs_txt[:400])
@@ -255,8 +291,8 @@ with ap.app.test_request_context("/incidentes/5"):
     _ses["role"] = "admin"
     h = render_template("incidente.html", inc=inc_web, sala=True, preparando=None,
                         resumen_sala={"examinados": 3, "total_en_copia": 9}, cadena_ok=True, cadena_txt="ok",
-                        paquete={"clave": "CLAVE-XYZ", "listo": True}, archivos=[])
-    chk("Preparar paquete para la policía" in h and "CLAVE-XYZ" in h and "Conservando para denuncia" in h
+                        paquete={"clave": "CLAVE-XYZ", "listo": True, "haciendo": False, "sha256_zip": "abc123", "sello_ok": False}, archivos=[])
+    chk("Volver a preparar el paquete" in h and "Paquete listo" in h and "CLAVE-XYZ" in h and "abc123" in h and "Conservando para denuncia" in h
         and "Destruir copia forense" not in h, "página del incidente: paquete, contraseña y pruebas protegidas")
     det = {"ruta": "C/x.lnk", "tipo": "Acceso directo", "sha256": "a" * 64, "entropia": 3.1, "nivel_riesgo": "alto",
            "motivos": ["doble extensión"], "lnk": "powershell -enc", "pe": None, "hex": "00", "strings": "", "yara": "",

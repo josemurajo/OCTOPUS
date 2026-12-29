@@ -282,18 +282,6 @@ def iniciar_repositorios() -> None:
         pass
 
 
-def imagen_sandbox() -> None:
-    """La sala de analisis usa contenedores aparte (sin red ni permisos). Necesita el Docker del anfitrion."""
-    if not Path("/var/run/docker.sock").exists() or not shutil.which("docker"):
-        log("Sala de analisis: sin acceso a Docker, se usara el analisis basico")
-        return
-    if subprocess.run(["docker", "image", "inspect", "octopus-sandbox:1"], capture_output=True).returncode == 0:
-        return
-    r = subprocess.run(["docker", "build", "-q", "-t", "octopus-sandbox:1", str(BASE_DIR / "install" / "sandbox")],
-                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800)
-    log("Imagen de la sala de analisis " + ("lista" if r.returncode == 0 else "no disponible: " + r.stderr[-200:]))
-
-
 def mantenimiento_nocturno() -> None:
     hora, minuto = (os.environ.get("MANTENIMIENTO_HORA", "03:30").split(":") + ["0"])[:2]
     while not _parar.is_set():
@@ -336,10 +324,25 @@ def mostrar_acceso_en_registro(cred: Path) -> None:
     log(raya)
 
 
+def quitar_marca_parado() -> bool:
+    """Marca huérfana: si el PC se apagó a mitad de pasar las copias a otro disco, el almacén se quedaba parado para
+    siempre y sin aviso (revisión 3 de Antigravity, R3-C02). Al arrancar no hay ningún traslado en marcha."""
+    try:
+        PARAR_ALMACEN.unlink()
+        log("Había una marca de «almacén parado» de un traslado de copias que no terminó: se quita")
+        return True
+    except FileNotFoundError:
+        return False
+    except OSError as exc:
+        log(f"No se pudo quitar la marca de almacén parado: {exc}")
+        return False
+
+
 def main() -> int:
     signal.signal(signal.SIGTERM, terminar)
     signal.signal(signal.SIGINT, terminar)
     preparar_carpetas()
+    quitar_marca_parado()
     if os.name == "nt":   # que otras cuentas del PC no puedan cambiar OCTOPUS ni borrar las copias (lib/permisos.py)
         import permisos
         threading.Thread(target=permisos.proteger,
@@ -356,7 +359,6 @@ def main() -> int:
         iniciar_repositorios()
     arrancar("panel", cmds["panel"])
     threading.Thread(target=mantenimiento_nocturno, daemon=True).start()
-    threading.Thread(target=imagen_sandbox, daemon=True).start()
     cred = BASE_DIR / "data" / "CREDENCIALES_INICIALES.txt"
     if cred.is_file():
         log(f"Acceso inicial: ver {cred}" + ("" if os.environ.get("OCTOPUS_NATIVO")
@@ -366,6 +368,15 @@ def main() -> int:
     flag = DATA / "reiniciar_servicios"   # lo pone el panel tras renovar el certificado (boton Solucionar)
     mirar_ip = mirar_disco = time.time()
     while not _parar.wait(2):
+        # el panel pide parar el almacén para pasar las copias a otro disco: enseguida, no a los 30 s
+        if PARAR_ALMACEN.exists() and "almacen" in _procesos and _procesos["almacen"].poll() is None:
+            log("Se para el almacén mientras se pasan las copias a otro disco")
+            _procesos["almacen"].terminate()
+            try:
+                _procesos["almacen"].wait(20)
+            except subprocess.TimeoutExpired:
+                _procesos["almacen"].kill()
+                _procesos["almacen"].wait(5)
         if time.time() - mirar_disco > 30:    # ¿se ha enchufado (o desenchufado) el disco de las copias?
             mirar_disco = time.time()
             try:

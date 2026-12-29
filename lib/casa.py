@@ -253,13 +253,18 @@ def mover_copias(destino_disco: str, env_file: Path | None = None) -> None:
             # copia en marcha: espera hasta 1 min a que el servidor lo pare (revisión de Antigravity)
             parar.write_text(str(time.time()), encoding="utf-8")
             import socket as _so
-            for _ in range(45):                    # hasta que el almacén deja de contestar (lo para lib/servidor.py)
+            parado = False
+            for _ in range(60):                    # hasta que el almacén deja de contestar (lo para lib/servidor.py)
                 try:
                     with _so.create_connection(("127.0.0.1", 8000), timeout=1):
                         pass
                 except OSError:
+                    parado = True
                     break
                 time.sleep(1)
+            if not parado and nativo():            # nunca copiar con el almacén escribiendo (la copia quedaría rota)
+                raise OSError("el almacén de copias no se ha parado a tiempo; inténtalo otra vez cuando no haya "
+                              "ninguna copia en marcha")
             destino.mkdir(parents=True, exist_ok=True)
             if origen.exists() and origen.resolve() != destino.resolve():
                 shutil.copytree(origen, destino, dirs_exist_ok=True)

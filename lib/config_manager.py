@@ -71,7 +71,6 @@ class ConfigManager:
         "incident_auto_response": True,      # aislar + copia forense + restaurar + avisar automaticamente
         "incident_keep_isolated": True,      # el equipo sigue aislado hasta que seguridad lo libere
         "security_contact": "el departamento de seguridad",
-        "sandbox_terminal": True,            # permitir comandos en la sala de analisis (solo administradores)
 
         # Velocidad de las copias (para no saturar la red): 0 = sin limite. En KB/s.
         "copias_limite_kbps": 0,

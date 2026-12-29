@@ -74,6 +74,9 @@ red y tú eliges cuáles proteger, sin escribir nombres ni direcciones (si algun
 
 - **Ataques**: si un equipo empieza a cifrar archivos en masa, OCTOPUS lo aísla de la red, guarda una copia
   forense, restaura la última copia limpia y avisa.
+- **Sala de análisis y pruebas para denunciar**: ves qué trajo el ataque sin abrir nada (todo se examina en memoria,
+  así el antivirus no borra la prueba), con las pistas del atacante (IPs, webs, carteras de criptomoneda). Cada paso
+  queda en un acta que no se puede cambiar, y con un botón preparas el **paquete para la policía**.
 - **Pasar a un ordenador nuevo**: si se rompe o lo cambias, traes tus carpetas al nuevo sin sobrescribir nada.
 - **USB de rescate** (en pruebas): un pendrive para cuando un ordenador ya no arranca. Con un código del panel, deja un
   Linux como estaba o saca los archivos de cualquier equipo a un disco USB. Arranca también con «Arranque seguro».
@@ -166,7 +169,7 @@ La primera vez que entras, OCTOPUS pregunta **«¿Para casa o para una empresa?�
 - `ansible/` — Despliegue de agentes a muchos equipos Linux a la vez (`octopus.sh desplegar`)
 - `rescate/` — El USB de rescate: el programa que va dentro (`octopus_rescate.py`) y cómo se fabrica la imagen (`hacer_iso.sh`)
 - `install/pxe/` — Arranque por red (contenedor aparte que enciende el panel)
-- `install/sandbox/` — Sala de análisis de incidentes (contenedor aislado sin red)
+- `install/sandbox/` — Contenedor para el análisis a fondo en Linux (próxima fase; la sala ya funciona sin él)
 - `tests/ci/` — Pruebas automáticas en equipos reales de GitHub (Linux, Windows y Mac)
 
 El laboratorio de pruebas con máquinas virtuales está en la carpeta `maquinas` (al lado de esta).

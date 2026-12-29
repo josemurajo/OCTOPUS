@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import hashlib
-import io
 import json
 import os
 import secrets
@@ -80,21 +79,44 @@ def generar_paquete_policia(
     eventos = custodia.listar(db_file, inc_id)
     integra, msg_cad = custodia.verificar_cadena(db_file, inc_id)
 
-    # 1. Empaquetar las muestras sospechosas EN MEMORIA dentro de 10_MUESTRAS_CIFRADAS.zip (AES-256)
-    buf_muestras = io.BytesIO()
-    muestras_incluidas = []
-    with pyzipper.AESZipFile(buf_muestras, "w", compression=pyzipper.ZIP_DEFLATED, encryption=pyzipper.WZ_AES) as zc:
-        zc.setpassword(clave.encode("utf-8"))
-        for r_snap in rutas_muestras[:200]:
-            try:
-                datos = sbx.leer_de_cuarentena(restic_bin, env_cuarentena, inc["snapshot_forense"], r_snap)
-                nombre_rel = r_snap.lstrip("/")
-                zc.writestr(nombre_rel, datos)
-                muestras_incluidas.append({"ruta": nombre_rel, "tamano": len(datos),
-                                           "sha256": hashlib.sha256(datos).hexdigest()})
-            except Exception:
-                continue
-    bytes_muestras_zip = buf_muestras.getvalue()
+    # 1. Las muestras sospechosas, ya CIFRADAS (AES-256), a un temporal: nunca tocan el disco en claro y no se
+    #    juntan todas en la memoria (con 200 muestras grandes un NAS pequeño se quedaba sin RAM; revisión 3, R3-C03)
+    carpeta_salida.mkdir(parents=True, exist_ok=True)
+    tmp_muestras = carpeta_salida / f".muestras_{inc_id}_{secrets.token_hex(4)}.zip.tmp"
+    muestras_incluidas, muestras_omitidas = [], []
+    try:
+        with pyzipper.AESZipFile(tmp_muestras, "w", compression=pyzipper.ZIP_DEFLATED, encryption=pyzipper.WZ_AES) as zc:
+            zc.setpassword(clave.encode("utf-8"))
+            for r_snap in rutas_muestras[:200]:
+                try:
+                    datos = sbx.leer_de_cuarentena(restic_bin, env_cuarentena, inc["snapshot_forense"],
+                                                   "/" + r_snap.lstrip("/"))
+                    nombre_rel = r_snap.lstrip("/")
+                    zc.writestr(nombre_rel, datos)
+                    muestras_incluidas.append({"ruta": nombre_rel, "tamano": len(datos),
+                                               "sha256": hashlib.sha256(datos).hexdigest()})
+                    del datos
+                except Exception as exc:
+                    muestras_omitidas.append(f"{r_snap}: {str(exc)[:150]}")
+        sha_muestras = _sha256_archivo(tmp_muestras)
+        return _resto_del_paquete(db_file, inc, inc_id, analisis, restic_bin, env_cuarentena, rutas_volatiles,
+                                  manifiesto_adq_bytes, actor, carpeta_salida, clave, generado_utc, eventos, integra,
+                                  msg_cad, tmp_muestras, sha_muestras, muestras_incluidas, muestras_omitidas)
+    finally:
+        tmp_muestras.unlink(missing_ok=True)
+
+
+def _sha256_archivo(ruta: Path) -> str:
+    h = hashlib.sha256()
+    with open(ruta, "rb") as fh:
+        while bloque := fh.read(1 << 20):
+            h.update(bloque)
+    return h.hexdigest()
+
+
+def _resto_del_paquete(db_file, inc, inc_id, analisis, restic_bin, env_cuarentena, rutas_volatiles,
+                       manifiesto_adq_bytes, actor, carpeta_salida, clave, generado_utc, eventos, integra, msg_cad,
+                       tmp_muestras, sha_muestras, muestras_incluidas, muestras_omitidas):
 
     # 2. Preparar los documentos legibles en claro
     archivos_paquete: dict[str, bytes] = {}
@@ -138,8 +160,21 @@ def generar_paquete_policia(
             lineas_inf.append(f"    YARA:    {', '.join(a['yara'][:5])}")
         if a.get("lnk"):
             lineas_inf.append(f"    LNK:     {a['lnk']}")
+        if a.get("pdf"):
+            lineas_inf.append(f"    PDF:     {'; '.join(a['pdf'][:5])}")
+        if (a.get("pe") or {}).get("imports_sospechosos"):
+            lineas_inf.append(f"    Funciones del programa: {', '.join(a['pe']['imports_sospechosos'][:8])}")
+        if a.get("comprimido"):
+            c = a["comprimido"]
+            lineas_inf.append(f"    Comprimido: {c.get('entradas')} archivos"
+                              + (" · POSIBLE BOMBA DE DESCOMPRESIÓN" if c.get("bomba_descompresion") else "")
+                              + (f" · dentro: {', '.join((c.get('sospechosos') or [])[:8])}" if c.get("sospechosos") else ""))
         for k in iocs_tot:
             iocs_tot[k].update((a.get("iocs") or {}).get(k) or [])
+    lineas_inf += ["", f"Muestras incluidas (cifradas) en 10_MUESTRAS_CIFRADAS.zip: {len(muestras_incluidas)}"]
+    lineas_inf += [f"  {m['sha256']}  {m['ruta']}" for m in muestras_incluidas]
+    if muestras_omitidas:
+        lineas_inf += ["", "Muestras que NO se pudieron incluir (y por qué):"] + [f"  - {x}" for x in muestras_omitidas]
     archivos_paquete["02_INFORME_ANALISIS.txt"] = ("\n".join(lineas_inf) + "\n").encode("utf-8")
 
     lineas_ioc = [f"INDICADORES DE COMPROMISO (IOCs) — INCIDENTE #{inc_id}", "=" * 72, "", "HASHES SHA-256 SOSPECHOSOS:"]
@@ -160,15 +195,16 @@ def generar_paquete_policia(
     # Volátiles (solo texto plano) desde cuarentena
     for r_vol in rutas_volatiles[:20]:
         try:
-            datos_v = sbx.leer_de_cuarentena(restic_bin, env_cuarentena, inc["snapshot_forense"], r_vol, limite=2 * 1024 * 1024)
+            datos_v = sbx.leer_de_cuarentena(restic_bin, env_cuarentena, inc["snapshot_forense"],
+                                             "/" + r_vol.lstrip("/"), limite=2 * 1024 * 1024)
             archivos_paquete["09_EVIDENCIAS_VOLATILES/" + os.path.basename(r_vol)] = datos_v
         except Exception:
             continue
 
-    archivos_paquete["10_MUESTRAS_CIFRADAS.zip"] = bytes_muestras_zip
-
     # 3. Manifiesto estándar sha256sum -c + firma Ed25519 + sellado de tiempo RFC 3161
-    lineas_sha = [f"{hashlib.sha256(b).hexdigest()}  {nom}" for nom, b in sorted(archivos_paquete.items())]
+    lineas_sha = [f"{hashlib.sha256(b).hexdigest()}  {nom}" for nom, b in archivos_paquete.items()]
+    lineas_sha.append(f"{sha_muestras}  10_MUESTRAS_CIFRADAS.zip")
+    lineas_sha.sort(key=lambda linea: linea.split("  ", 1)[1])
     manifiesto_sha_bytes = ("\n".join(lineas_sha) + "\n").encode("utf-8")
     archivos_paquete["06_MANIFIESTO_SHA256.sha256"] = manifiesto_sha_bytes
 
@@ -187,17 +223,23 @@ def generar_paquete_policia(
             "  openssl ts -verify -data 06_MANIFIESTO_SHA256.sha256 -in 08_SELLADO_TIEMPO/manifiesto.tsr -CAfile cacert.pem\n"
         ).encode("utf-8")
 
-    # 4. Escribir el ZIP final
-    carpeta_salida.mkdir(parents=True, exist_ok=True)
+    # 4. Escribir el ZIP final de una vez (nunca se descarga uno a medias)
     fecha_nom = datetime.now(timezone.utc).strftime("%Y%m%d")
     host_limpio = "".join(c if c.isalnum() or c in "-_" else "_" for c in str(inc["hostname"]))[:40]
     ruta_zip = carpeta_salida / f"incidente_{inc_id}_{host_limpio}_{fecha_nom}_policia.zip"
-    with zipfile.ZipFile(ruta_zip, "w", compression=zipfile.ZIP_DEFLATED) as zout:
-        for nom, contenido in sorted(archivos_paquete.items()):
-            zout.writestr(nom, contenido)
+    tmp_zip = ruta_zip.with_name(ruta_zip.name + ".tmp")
+    try:
+        with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED) as zout:
+            for nom, contenido in sorted(archivos_paquete.items()):
+                zout.writestr(nom, contenido)
+            zout.write(tmp_muestras, arcname="10_MUESTRAS_CIFRADAS.zip", compress_type=zipfile.ZIP_STORED)
+        os.replace(tmp_zip, ruta_zip)
+    finally:
+        tmp_zip.unlink(missing_ok=True)
 
-    sha_paquete = hashlib.sha256(ruta_zip.read_bytes()).hexdigest()
+    sha_paquete = _sha256_archivo(ruta_zip)
     custodia.registrar(db_file, inc_id, actor, "PAQUETE_POLICIA_LISTO", sha_paquete,
                        f"sello_rfc3161={'si' if sello.get('ok') else 'no'}; muestras={len(muestras_incluidas)}")
     return ruta_zip, clave, {"sha256_zip": sha_paquete, "muestras": len(muestras_incluidas),
+                             "omitidas": len(muestras_omitidas),
                              "sello_ok": bool(sello.get("ok")), "integra": integra}

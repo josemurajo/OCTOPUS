@@ -39,6 +39,7 @@ DESTINOS_DOCKER = [
     ("dosfa.key", "panel/dosfa.key"),
     ("data/tls", "panel/tls"),
     ("data/tunel", "panel/tunel"),
+    ("forense", "forense"),              # clave de firma de los paquetes para la policía
     ("ssh", "ssh"),
     ("ansible/config.json", "ansible/config.json"),
     ("ansible/equipos.ini", "ansible/equipos.ini"),
@@ -53,6 +54,7 @@ DESTINOS_NATIVO = [
     ("dosfa.key", "@/data/dosfa.key"),
     ("data/tls", "@/data/tls"),
     ("data/tunel", "@/data/tunel"),
+    ("forense", "forense"),
     ("ssh", "ssh"),
     ("ansible/config.json", "@/ansible/config.json"),
     ("ansible/equipos.ini", "@/ansible/equipos.ini"),

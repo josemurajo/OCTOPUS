@@ -314,6 +314,10 @@ def revision_antigravity():
     sv.DATA = tmp / "datos"
     sv.DATA.mkdir()
     sv.RUTA_ELEGIDA, sv.DESCONECTADA = sv.DATA / "boveda_ruta.txt", sv.DATA / "boveda_desconectada"
+    sv.PARAR_ALMACEN = sv.DATA / "almacen_parado"
+    sv.PARAR_ALMACEN.write_text("1")
+    chk(sv.desconectada() and sv.quitar_marca_parado() and not sv.desconectada(),
+        "tras un apagón a mitad de pasar las copias, el almacén vuelve a arrancar (la marca vieja se quita)")
     vacio = tmp / "pendrive" / "OCTOPUS-copias"
     vacio.mkdir(parents=True)
     sv.RUTA_ELEGIDA.write_text(str(vacio))

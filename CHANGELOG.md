@@ -3,7 +3,29 @@
 Cada versión publicada va firmada por José Murillo Rajo. Los servidores se actualizan solos (o desde el panel) y solo
 instalan versiones con esa firma. Lo más nuevo, arriba.
 
-## Próxima versión (sin publicar todavía) - fallos «de red de casa» y de seguridad
+## 3.1.9 - 2026-12-29 (sala de análisis para denunciar, fallos «de red de casa» y de seguridad)
+
+- **Revisión 3 de Antigravity, antes de publicar:**
+  - **Tras un apagón mientras se pasaban las copias a otro disco, el almacén ya no se queda parado para siempre.**
+    Además, el almacén se para enseguida y nunca se copia mientras escribe.
+  - **El paquete para la policía no pierde nada en un ataque grande.** Lo que recogió el equipo en el momento del
+    ataque (procesos, conexiones, manifiesto) va siempre, aunque el ataque tocara cientos de archivos.
+  - El paquete **se prepara aparte, sin dejar colgado el panel**, y sin llenar la memoria del servidor. También enseña
+    su huella para anotarla en la denuncia y si se consiguió el sello de fecha.
+  - En Windows, la copia forense recoge **lo que arranca solo de cada usuario** (donde se esconde casi todo el
+    malware) y los textos salen con sus tildes.
+  - La clave con la que el servidor firma los paquetes **va en la autocopia del servidor**. Si se reconstruye el
+    servidor, sigue siendo la misma.
+  - En el acta queda **quién** hizo cada cosa (usuario e IP), no «panel».
+  - Antes de quitar «Conservar para denuncia» se pregunta «¿Seguro?». Y se avisa de que nunca se suba el archivo a
+    VirusTotal, solo su huella.
+  - Otros arreglos:
+    - correo por el puerto 465 y con tiempo máximo de espera;
+    - la barra de progreso ya no mantiene la sesión abierta;
+    - en Windows se pueden borrar las salas antiguas y «Estado de la red» funciona;
+    - el actualizador funciona con espacios en la ruta;
+    - una versión descargada con enlaces simbólicos se rechaza;
+    - los administradores del equipo se leen aunque haya cuentas borradas.
 
 - **Sala de análisis nueva, pensada para denunciar.** Diseñada y revisada con Antigravity.
   - **El antivirus ya no borra las pruebas.** Antes la sala sacaba los archivos del ataque al disco del servidor y

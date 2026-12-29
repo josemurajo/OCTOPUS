@@ -596,7 +596,7 @@ $ap=@(Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000,1002; Start
 $o.cuelgues=@($ap|%{ if($_.Properties.Count){ $m=$(if($_.Id -eq 1000 -and $_.Properties.Count -gt 3){"$($_.Properties[3].Value)"}else{'(no responde)'}); "$($_.Properties[0].Value)|$m" } }|?{$_}|group|sort Count -Desc|select -First 8|%{ $p=$_.Name.Split('|'); @{programa=$p[0]; modulo=$p[1]; veces=[int]$_.Count} })
 $lf=@(Get-WinEvent -FilterHashtable @{LogName='Security'; Id=4625; StartTime=(Get-Date).AddDays(-1)} -MaxEvents 1000)
 $o.accesos_fallidos=@{ ultimas_24h=[int]$lf.Count }
-$o.administradores=@(Get-LocalGroupMember -SID 'S-1-5-32-544'|%{"$($_.Name)"})
+$o.administradores=@(try{Get-LocalGroupMember -SID 'S-1-5-32-544' -ErrorAction Stop|%{"$($_.Name)"}}catch{try{$gn=(New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-544')).Translate([System.Security.Principal.NTAccount]).Value.Split('\')[-1];([ADSI]"WinNT://./$gn,group").Invoke('Members')|%{try{$_.GetType().InvokeMember('Name','GetProperty',$null,$_,$null)}catch{$null}}|?{$_}}catch{}})
 $k='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
 $pg=@(Get-ItemProperty $k|?{$_.DisplayName -and -not $_.SystemComponent}|sort DisplayName -Unique)
 $o.programas_total=$pg.Count

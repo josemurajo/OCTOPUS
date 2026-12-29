@@ -110,25 +110,35 @@ def analizar_muestra(data: bytes, nombre: str, perfil: str = "rapido") -> dict:
 def leer_de_cuarentena(restic_bin: str, env: dict, snapshot: str, ruta_en_snap: str, limite: int = MAX_BYTES) -> bytes:
     """Lee un archivo de la cuarentena directamente a RAM con `restic dump` (el malware nunca toca el disco)."""
     import tempfile
-    err_f = tempfile.TemporaryFile()        # el error a un archivo: con una tubería se podía quedar colgado
-    p = subprocess.Popen([restic_bin, "dump", "--no-lock", snapshot, ruta_en_snap],
-                         env=env, stdout=subprocess.PIPE, stderr=err_f,
-                         creationflags=0x08000000 if os.name == "nt" else 0)
+    ruta = "/" + str(ruta_en_snap).lstrip("/")      # nunca empieza por «-» (restic lo tomaría por una opción)
+    err_f = tempfile.TemporaryFile()                # el error a un archivo: con una tubería se podía quedar colgado
+    p = None
     trozos, total = [], 0
     try:
+        p = subprocess.Popen([restic_bin, "dump", "--no-lock", snapshot, ruta], env=env, stdout=subprocess.PIPE,
+                             stderr=err_f, creationflags=0x08000000 if os.name == "nt" else 0)
         while chunk := p.stdout.read(262144):
             total += len(chunk)
             if total > limite:
                 p.kill()
-                raise ValueError(f"El archivo supera el límite de {limite // (1024*1024)} MB")
+                try:
+                    p.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    pass
+                raise ValueError(f"El archivo supera el límite de {limite // (1024 * 1024)} MB")
             trozos.append(chunk)
-        p.wait(timeout=120)
+        try:
+            p.wait(timeout=120)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait(timeout=5)
+            raise TimeoutError("Tiempo agotado leyendo el archivo de la cuarentena")
+        err_f.seek(0)
+        err = err_f.read()[-2000:].decode("utf-8", "replace")[-300:]
+        if p.returncode != 0:
+            raise RuntimeError(f"No se pudo leer de cuarentena: {err}")
+        return b"".join(trozos)
     finally:
-        if p.stdout:
+        if p and p.stdout:
             p.stdout.close()
-    err_f.seek(0)
-    err = err_f.read()[-2000:].decode("utf-8", "replace")[-300:]
-    err_f.close()
-    if p.returncode != 0:
-        raise RuntimeError(f"No se pudo leer de cuarentena: {err}")
-    return b"".join(trozos)
+        err_f.close()

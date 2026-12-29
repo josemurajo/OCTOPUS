@@ -15,6 +15,7 @@ import hashlib
 import os
 import secrets
 import sqlite3
+import threading
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -23,7 +24,13 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
-DATA_DIR = Path(os.environ.get("OCTOPUS_DATA") or (Path(__file__).resolve().parent.parent / "data"))
+DATA_DIR = None      # None: la carpeta de datos del servidor (OCTOPUS_DATA); las pruebas la cambian
+_CLAVE_LOCK = threading.Lock()
+
+
+def _data_dir() -> Path:
+    return Path(DATA_DIR) if DATA_DIR else Path(os.environ.get("OCTOPUS_DATA") or
+                                                (Path(__file__).resolve().parent.parent / "data"))
 TSA_URL_DEFECTO = os.environ.get("OCTOPUS_TSA_URL", "https://freetsa.org/tsr")
 
 
@@ -134,25 +141,34 @@ def verificar_cadena(db_file: str, inc_id: int) -> tuple[bool, str]:
 
 # ------------------------------------------------------------------ Firma Ed25519 del servidor
 def _ruta_clave_firma(data_dir: Path | None = None) -> Path:
-    base = (data_dir or DATA_DIR) / "forense"
+    base = Path(data_dir or _data_dir()) / "forense"
     base.mkdir(parents=True, exist_ok=True)
     return base / "servidor_forense_ed25519.pem"
 
 
+def ruta_clave_firma() -> Path:
+    """Dónde está la clave con la que el servidor firma los paquetes (va en la autocopia del servidor)."""
+    return _ruta_clave_firma()
+
+
 def clave_firma(data_dir: Path | None = None) -> tuple[Ed25519PrivateKey, bytes]:
     ruta = _ruta_clave_firma(data_dir)
-    if ruta.is_file():
-        priv = serialization.load_pem_private_key(ruta.read_bytes(), password=None)
-    else:
-        priv = Ed25519PrivateKey.generate()
-        pem = priv.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
-        fd = os.open(str(ruta), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "wb") as fh:
-            fh.write(pem)
-        try:
-            os.chmod(ruta, 0o600)
-        except OSError:
-            pass
+    with _CLAVE_LOCK:     # dos paquetes a la vez no pueden crear dos claves distintas
+        if ruta.is_file():
+            priv = serialization.load_pem_private_key(ruta.read_bytes(), password=None)
+        else:
+            priv = Ed25519PrivateKey.generate()
+            pem = priv.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                     serialization.NoEncryption())
+            tmp = ruta.with_name(ruta.name + ".tmp")
+            fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(pem)
+            os.replace(tmp, ruta)
+            try:
+                os.chmod(ruta, 0o600)
+            except OSError:
+                pass
     pub_pem = priv.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
     return priv, pub_pem
 
@@ -210,14 +226,17 @@ def sellar_tiempo_rfc3161(datos: bytes, url_tsa: str | None = None, timeout: int
     if not url or not url.startswith(("https://", "http://")):
         return {"ok": False, "motivo": "Sellado de tiempo desactivado"}
     digest = hashlib.sha256(datos).digest()
-    tsq, _ = construir_tsq_sha256(digest)
+    tsq, nonce = construir_tsq_sha256(digest)
+    nonce_bytes = nonce.to_bytes((nonce.bit_length() + 8) // 8, "big")
     try:
         req = urllib.request.Request(url, data=tsq, headers={"Content-Type": "application/timestamp-query"}, method="POST")
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             tsr = resp.read(256 * 1024)
         # Verificación básica de respuesta ASN.1: SEQUENCE + PKIStatusInfo (0=granted o 1=grantedWithMods) + digest presente
-        if not tsr or tsr[0] != 0x30 or digest not in tsr:
-            return {"ok": False, "motivo": "Respuesta de la TSA no válida o no contiene el hash"}
+        # PKIStatusInfo al principio: estado 0 (concedido) o 1 (concedido con cambios); y con nuestro hash y nonce
+        estado_ok = b"\x02\x01\x00" in tsr[:32] or b"\x02\x01\x01" in tsr[:32]
+        if not tsr or tsr[0] != 0x30 or not estado_ok or digest not in tsr or nonce_bytes not in tsr:
+            return {"ok": False, "motivo": "La TSA rechazó la petición o la respuesta no coincide"}
         return {"ok": True, "tsa": url, "sha256": digest.hex(), "fecha_solicitud_utc": utc_ahora(),
                 "tsq": tsq, "tsr": tsr}
     except Exception as exc:

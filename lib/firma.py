@@ -105,8 +105,13 @@ def comprobar_carpeta(pub_texto: str, carpeta: Path) -> None:
             raise ValueError(f"linea del MANIFIESTO no valida: {linea[:80]}")
         esperados[nombre] = huella.lower()
     en_disco = set()
-    for raiz, _, archivos in os.walk(carpeta):
+    for raiz, dirs, archivos in os.walk(carpeta):
+        for d in dirs:   # un enlace podría hacer que se lea (o se instale) algo de fuera de la versión firmada
+            if os.path.islink(os.path.join(raiz, d)):
+                raise ValueError(f"la version descargada contiene un enlace simbolico no permitido: {d}")
         for a in archivos:
+            if os.path.islink(os.path.join(raiz, a)):
+                raise ValueError(f"la version descargada contiene un enlace simbolico no permitido: {a}")
             rel = Path(raiz, a).relative_to(carpeta).as_posix()
             if rel not in ("MANIFIESTO", "MANIFIESTO.sig"):
                 en_disco.add(rel)
@@ -117,7 +122,10 @@ def comprobar_carpeta(pub_texto: str, carpeta: Path) -> None:
     if faltan:
         raise ValueError(f"faltan archivos de la version firmada: {', '.join(faltan[:5])}")
     for nombre, huella in esperados.items():
-        if hashlib.sha256((carpeta / nombre).read_bytes()).hexdigest() != huella:
+        ruta = carpeta / nombre
+        if ruta.is_symlink() or not ruta.is_file():
+            raise ValueError(f"el archivo {nombre} no es un archivo normal")
+        if hashlib.sha256(ruta.read_bytes()).hexdigest() != huella:
             raise ValueError(f"el archivo {nombre} no coincide con lo firmado")
 
 

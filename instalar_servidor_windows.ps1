@@ -165,6 +165,8 @@ if ($LASTEXITCODE -ne 0) {
     Fallo "No se pudieron instalar las librerias de Python (mira $Progreso). No se ha cambiado nada: OCTOPUS sigue como estaba."
 }
 Bien "Python y librerias listos"
+& "$PyNuevo\python\python.exe" -c "import pyzipper" 2>$null
+if ($LASTEXITCODE -ne 0) { Aviso "Falta pyzipper: OCTOPUS funciona, pero no podra preparar el paquete para la policia hasta que se instale." }
 
 # ------------------------------------------------------------------ copia de la version actual (por si hay que volver)
 # (dentro de la carpeta de OCTOPUS, para que todo quede en un solo sitio; antes iba al lado, en «carpeta.anterior»)

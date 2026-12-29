@@ -256,7 +256,7 @@ html[data-tema="oscuro"] img:not([src$=".svg"]) { filter: brightness(.9); }
   function mirar() {
     if (document.hidden) return;
     barras.forEach(function (b) {
-      fetch('/api/equipos/' + b.dataset.progresoSid + '/progreso', {credentials: 'same-origin'})
+      fetch('/api/equipos/' + b.dataset.progresoSid + '/progreso', {credentials: 'same-origin', headers: {'X-Auto': '1'}})
         .then(function (r) { return r.json(); })
         .then(function (d) {
           var p = d.copiando;

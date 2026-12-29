@@ -74,7 +74,7 @@ Se hacen al acabar la prueba de copia y recuperación, cada uno con su prueba en
 - ✅ Discos de máquinas virtuales fuera de la copia normal si está su copia propia (3.1.8).
 - ⬜ Avisar en la ficha si un equipo tiene discos de máquinas virtuales en la copia normal (y proponer su copia).
 - ✅ Pruebas más reales en GitHub: 3.000 archivos con tildes y registro del agente sin errores (3.1.8).
-- ⬜ PowerShell 5.1 (Windows 10) no conecta con el panel («Error inesperado de envío»); curl y Python sí.
+- ✅ PowerShell 5.1 (Windows 10) con el panel: probado el 29/12 desde el portátil (Windows 10) y el PC, conecta bien. Si vuelve a pasar, anotar en qué equipo.
 
 ## 2b. Revisión «lo que en casa falla» (29/12/2026, arreglado en main, falta versión)
 
@@ -107,6 +107,7 @@ Falta (comprobado que son de verdad o muy probables; por orden):
   - ✅ Fase 1: huellas y datos del momento tomados en el equipo, copia forense que no falla en Windows, cadena de
     custodia que no se puede tocar, «Conservar para denuncia».
   - ✅ Fase 2: análisis en memoria (Defender ya no borra las pruebas), sin consola, paquete para la policía.
+  - ✅ Revisión 3 de Antigravity aplicada (REVISION_ANTIGRAVITY_3.md) salvo A-17 (SQL Server: hay que probarlo con uno de verdad).
   - ⬜ Fase 3: quitar `docker.sock` del docker-compose y poner un intermediario pequeño (octopus-sandboxd) para el
     análisis profundo (YARA, ClamAV) en Linux.
   - ⬜ Fase 4: ClamAV actualizado, gVisor, capa/FLOSS.
@@ -122,19 +123,19 @@ Falta (comprobado que son de verdad o muy probables; por orden):
 - ✅ A-07 recuperar va en segundo plano (sale en la ficha del equipo).
 - ⬜ A-08 resto: `panel_solo_redes` con /24, adaptador elegido por el instalador (VPN/virtuales), `octopus.ps1 ajustes`.
 - ✅ A-09 mover copias de disco: con el almacén parado, sin mezclar almacenes, con candado.
-- ⬜ A-10 PowerShell 5.1 (TLS): cadena completa y `OP_NO_TICKET` en cheroot.
+- ✅ A-10: no se reproduce (PowerShell 5.1 en Windows 10 y 11 conecta); no se toca cheroot sin un fallo real.
 - ✅ A-13: «descomprime el zip primero», `fltmc` en vez de `net session`, al quitar el agente ya no borra el cortafuegos
   del servidor.
 - ⬜ A-13 resto: SHA-256 en los instaladores del agente, Python de 32 bits, ARM64, `octopus.ps1 desinstalar`.
 - ⬜ A-14 resto: un usuario/carpeta por equipo para las imágenes, contraseña fuera de `net use`, error 1219.
-- ⬜ A-15 resto: `Get-LocalGroupMember`, PowerShell cada 3 s en vivo, memoria en Mac.
+- ✅ A-15 `Get-LocalGroupMember` con cuentas borradas.  ⬜ A-15 resto: PowerShell cada 3 s en vivo, memoria en Mac.
 - ✅ A-16: la marca de copia en curso solo se borra si se cortó.  ⬜ PID reutilizado.
 - ⬜ A-17 SQL Server (`;` en la contraseña, comillas), MySQL en Windows.
-- ✅ A-18 `date -Iseconds` en Mac 11/12.  ⬜ A-18 resto (comillas en `sh -c`, enlaces simbólicos en el paquete).
+- ✅ A-18 `date -Iseconds` en Mac 11/12.  ✅ A-18 resto (comillas en `sh -c`, enlaces simbólicos).
 - ⬜ A-20 nube: renovar token, descargar por trozos, `pageToken`.  ⬜ A-21 instalación remota Windows/Linux.
 - ✅ A-22 `OCT-SRV-02` en Linux y ruta del aviso de reinicio.  ✅ M-02 el kit ya no gasta el código si falla.  ⬜ M-02 resto (secretos en claro en la base de datos, 7z).  ⬜ M-03 rutas Windows
   (D:\ entero, `C:\` en las migas, mayúsculas, `EQUIPO\usuario`).  ⬜ M-04 DHCP con el equipo aislado, autoactualizar
-  durante una recuperación.  ⬜ M-06 Descargas y OneDrive «solo en la nube».  ✅ M-07 textos de «Desbloquear» y «Seguir».  ⬜ M-08.
+  durante una recuperación.  ⬜ M-06 Descargas y OneDrive «solo en la nube».  ✅ M-07 textos de «Desbloquear» y «Seguir».  ✅ M-08 (correo 465, barra sin sesión eterna, salas viejas en Windows, «Estado de la red» en Windows).
   ⬜ Bajos.
 - ⬜ Ideas «para tontos» de Antigravity (sección 6 del informe): Windows y doble clic por defecto en modo casa, aviso
   «descomprime el zip», elegir carpetas con casillas, disco USB aunque cambie de letra, prueba de tranquilidad con un

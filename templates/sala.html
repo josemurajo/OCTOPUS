@@ -27,10 +27,15 @@
   <h2>{{ detalle.ruta }}</h2>
   <dl class="kv"><dt>Tipo real</dt><dd>{{ detalle.tipo }}</dd>
     <dt>SHA-256</dt><dd class="mono">{{ detalle.sha256 }}</dd>
-    <dt>Entropía</dt><dd>{{ detalle.entropia }} (8 = totalmente aleatorio o cifrado)</dd>
+    <dt>Entropía</dt><dd>{{ detalle.entropia }} de 8{% if detalle.entropia and detalle.entropia > 7.5 %} (muy probablemente cifrado o comprimido){% endif %}</dd>
     <dt>Riesgo</dt><dd>{{ {'alto': 'Alto', 'medio': 'Medio', 'bajo': 'Bajo'}.get(detalle.nivel_riesgo, '—') }}{% if detalle.motivos %}: {{ detalle.motivos | join('; ') }}{% endif %}</dd>
     {% if detalle.lnk %}<dt>El acceso directo lanza</dt><dd class="mono">{{ detalle.lnk }}</dd>{% endif %}
-    {% if detalle.pe %}<dt>Programa compilado</dt><dd>{{ detalle.pe.compilado_utc or '—' }} · {{ 'firmado' if detalle.pe.firmado else 'sin firma digital' }}</dd>{% endif %}
+    {% if detalle.pe %}<dt>Programa compilado</dt><dd>{{ detalle.pe.compilado_utc or '—' }} · {{ 'firmado' if detalle.pe.firmado else 'sin firma digital' }}</dd>
+      {% if detalle.pe.imports_sospechosos %}<dt>Funciones sospechosas</dt><dd class="mono">{{ detalle.pe.imports_sospechosos | join(', ') }}</dd>{% endif %}{% endif %}
+    {% if detalle.pdf %}<dt>Partes activas del PDF</dt><dd>{{ detalle.pdf | join('; ') }}</dd>{% endif %}
+    {% if detalle.comprimido %}<dt>Dentro del comprimido</dt><dd>{{ detalle.comprimido.entradas }} archivos{% if detalle.comprimido.bomba_descompresion %} · <strong>posible bomba de descompresión</strong> (no se ha abierto){% endif %}{% if detalle.comprimido.sospechosos %} · sospechosos: <span class="mono">{{ detalle.comprimido.sospechosos[:10] | join(', ') }}</span>{% endif %}</dd>{% endif %}
+    {% if detalle.clamav %}<dt>Antivirus (ClamAV)</dt><dd>{{ detalle.clamav }}</dd>{% endif %}
+    {% if detalle.oletools %}<dt>Macros de Office</dt><dd class="mono">{{ detalle.oletools | join('; ') }}</dd>{% endif %}
   </dl>
   {% set i = detalle.iocs or {} %}
   {% if i.ips or i.urls or i.onions or i.correos or i.carteras %}
@@ -40,7 +45,7 @@
     {% for x in (i.onions or []) %}<li>Web oculta (Tor): {{ x }}</li>{% endfor %}{% for x in (i.correos or []) %}<li>Correo: {{ x }}</li>{% endfor %}
     {% for x in (i.carteras or []) %}<li>Cartera de criptomoneda: {{ x }}</li>{% endfor %}
   </ul>{% endif %}
-  <p class="hint">Puedes buscar la huella SHA-256 en VirusTotal u otros servicios para saber si es un malware conocido.</p>
+  <p class="hint">Puedes buscar <strong>solo la huella SHA-256</strong> en VirusTotal (pestaña «Search») para saber si es un virus conocido. <strong>Nunca subas el archivo</strong>: si tiene datos personales, se harían públicos.</p>
   <form method="post" action="{{ url_for('incidente_accion', inc_id=inc.id) }}" style="margin-top:10px"
         data-confirm="Se borrará este archivo del equipo {{ inc.hostname }} (si sigue allí). La copia de la sala no se toca. ¿Continuar?">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="accion" value="eliminar_amenaza">

@@ -26,12 +26,13 @@ NATIVO=0
 PY3=python3
 if [ -x "$RAIZ/python/bin/python3" ]; then NATIVO=1; D="$RAIZ/datos/actualizacion"; PY3="$RAIZ/python/bin/python3"; fi
 
-en_c() { if [ $NATIVO = 1 ]; then sh -c "$1"; else docker exec -i "$C" sh -c "$1"; fi; }
-estado() { printf '%s' "$1" | en_c "mkdir -p $D && cat > $D/estado"; echo "[$(date '+%F %T')] $1"; }
+# la carpeta va como argumento ($1 dentro de sh -c), nunca pegada a la orden: con un espacio en la ruta (Mac) fallaba
+en_c() { local cmd="$1"; shift; if [ $NATIVO = 1 ]; then sh -c "$cmd" _ "$@"; else docker exec -i "$C" sh -c "$cmd" _ "$@"; fi; }
+estado() { printf '%s' "$1" | en_c 'mkdir -p "$1" && cat > "$1/estado"' "$D"; echo "[$(date '+%F %T')] $1"; }
 resultado() { # resultado <ok|error> <texto>
-    printf '{"ok": %s, "fecha": "%s", "detalle": %s}' "$( [ "$1" = ok ] && echo true || echo false )" "$(date -Iseconds 2>/dev/null || date)" \
+    printf '{"ok": %s, "fecha": "%s", "detalle": %s}' "$( [ "$1" = ok ] && echo true || echo false )" "$(date -Iseconds 2>/dev/null || date '+%Y-%m-%dT%H:%M:%S%z')" \
         "$(printf '%s' "$2" | "$PY3" -c 'import json,sys; print(json.dumps(sys.stdin.read()))' 2>/dev/null || printf '"%s"' "$2")" \
-        | en_c "cat > $D/resultado.json; rm -f $D/pedida"
+        | en_c 'cat > "$1/resultado.json"; rm -f "$1/pedida"' "$D"
     estado "$2"
 }
 version_mayor() { # version_mayor A B -> 0 si A > B
@@ -42,10 +43,10 @@ version_mayor() { # version_mayor A B -> 0 si A > B
 # señal de vida: el panel sabe que el actualizador está activado en este equipo
 # (macOS 11/12 no tiene «date -Iseconds»: entonces el formato a mano; antes se escribia vacio y el panel creia que
 #  el actualizador estaba apagado)
-{ date -Iseconds 2>/dev/null || date '+%Y-%m-%dT%H:%M:%S%z'; } | en_c "mkdir -p $D && cat > $D/actualizador_vivo" || true
-en_c "test -f $D/pedida" 2>/dev/null || exit 0
+{ date -Iseconds 2>/dev/null || date '+%Y-%m-%dT%H:%M:%S%z'; } | en_c 'mkdir -p "$1" && cat > "$1/actualizador_vivo"' "$D" || true
+en_c 'test -f "$1/pedida"' "$D" 2>/dev/null || exit 0
 
-PEDIDA="$(en_c "cat $D/pedida" | tr -cd '0-9.' | head -c 20)"
+PEDIDA="$(en_c 'cat "$1/pedida"' "$D" | tr -cd '0-9.' | head -c 20)"
 ACTUAL="$(cat "$RAIZ/VERSION" 2>/dev/null | tr -cd '0-9.')"
 estado "Petición recibida: actualizar de $ACTUAL a ${PEDIDA:-la última versión}"
 command -v ssh-keygen >/dev/null || { resultado error "Falta ssh-keygen en el equipo (paquete openssh-client): no se puede comprobar la firma"; exit 1; }

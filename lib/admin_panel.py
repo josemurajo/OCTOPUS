@@ -1398,15 +1398,23 @@ def estado_red():
         ("Almacen de copias", "8000", "Toda la red (HTTPS)", "Los equipos dejan aqui sus copias, cifradas"),
     ]
     escucha = ""
-    try:
-        escucha = _sp.run(["ss", "-tulnH"], capture_output=True, text=True, errors="replace", timeout=5).stdout
-    except Exception:
-        pass
+    if os.name != "nt":
+        try:
+            escucha = _sp.run(["ss", "-tulnH"], capture_output=True, text=True, errors="replace", timeout=5).stdout
+        except Exception:
+            pass
     filas = []
     for nombre, puerto, esperado, nota in servicios:
         num = puerto.split("/")[0]
         direcciones = sorted({l.split()[4].rsplit(":", 1)[0] for l in escucha.splitlines()
                               if len(l.split()) > 4 and l.split()[4].endswith(":" + num)})
+        if not direcciones and not escucha:   # Windows (o sin «ss»): se prueba a conectar; vale en cualquier idioma
+            import socket as _so
+            try:
+                with _so.create_connection(("127.0.0.1", int(num)), timeout=1):
+                    direcciones = ["en marcha"]
+            except OSError:
+                pass
         filas.append({"nombre": nombre, "puerto": puerto, "esperado": esperado, "nota": nota,
                       "activo": bool(direcciones), "direcciones": ", ".join(direcciones) or "-"})
     try:
@@ -1706,14 +1714,12 @@ def _avisos(lista):
         try:   # incidentes: la sala no se pudo preparar, o alguien ha tocado su cadena de custodia
             import custodia as _cus
             for inc_ in _inc.listar(50):
-                if not inc_.get('snapshot_forense'):
-                    continue
-                err = _inc.error_sala(inc_['id'])
-                if err:
-                    avisos.append(_aviso('OCT-SALA-01', None, None, sol, detalle=f"incidente #{inc_['id']}: {err}"))
                 bien, txt = _cus.verificar_cadena(DB_FILE, inc_['id'])
                 if not bien:
                     avisos.append(_aviso('OCT-SALA-02', None, None, sol, detalle=f"incidente #{inc_['id']}: {txt}"))
+                err = _inc.error_sala(inc_['id']) if inc_.get('snapshot_forense') else ''
+                if err:
+                    avisos.append(_aviso('OCT-SALA-01', None, None, sol, detalle=f"incidente #{inc_['id']}: {err}"))
         except Exception:
             pass
         try:   # copias fuera de la UE (función «donde_y_coste»); se calla de los sitios que ya aceptaste
@@ -3395,7 +3401,7 @@ def ajustes():
                            "ORDER BY timestamp DESC LIMIT 5", (session['user_id'],)).fetchall()
     conn.close()
     cfg = {k: config_manager.get_config(k) for k in ('incident_auto_response', 'incident_keep_isolated',
-                                                    'security_contact', 'sandbox_terminal')}
+                                                    'security_contact')}
     cfg['senuelos'] = config_manager.get_config('senuelos') is not False
     cfg['autoarreglo'] = config_manager.get_config('autoarreglo') is not False
     import mantenimiento as _mant
@@ -4061,13 +4067,14 @@ def incidente(inc_id):
         cadena_ok, cadena_txt = _cus.verificar_cadena(DB_FILE, inc_id)
     except Exception as e:
         cadena_ok, cadena_txt = False, f'No se pudo comprobar ({e.__class__.__name__})'
-    paquete = None
-    if puede_actuar() and str(inc.get('clave_paquete') or '').startswith('enc:'):
+    paquete = _inc.paquete_estado(inc_id)
+    paquete['listo'] = False
+    if puede_actuar() and not paquete['haciendo'] and str(inc.get('clave_paquete') or '').startswith('enc:') \
+            and _paquete_policia_ruta(inc_id):
         try:
-            paquete = {'clave': _dosfa.descifrar(DB_FILE, inc['clave_paquete'][4:]),
-                       'listo': bool(_paquete_policia_ruta(inc_id))}
+            paquete.update(clave=_dosfa.descifrar(DB_FILE, inc['clave_paquete'][4:]), listo=True)
         except Exception:
-            paquete = None
+            pass
     return render_template('incidente.html', inc=inc, sala=_inc.sala_preparada(inc_id),
                            preparando=_inc.sala_estado(inc_id), resumen_sala=_inc.resumen_sala(inc_id),
                            cadena_ok=cadena_ok, cadena_txt=cadena_txt, paquete=paquete,
@@ -4081,16 +4088,22 @@ def _paquete_policia_ruta(inc_id):
     return hechos[-1] if hechos else None
 
 
+def _actor_incidente():
+    """Quién hace algo en un incidente, para la cadena de custodia: «usuario@IP»."""
+    return f"{session.get('username', '?')}@{request.remote_addr}"
+
+
 @app.route('/incidentes/<int:inc_id>/accion', methods=['POST'])
 @login_required
 @role_required('admin', 'supremo')
-def incidente_accion(inc_id):
+def incidente_accion(inc_id):  # noqa: C901
     accion = request.form.get('accion')
     inc = _inc.obtener(inc_id)
     if not inc:
         return redirect(url_for('incidentes'))
+    actor = _actor_incidente()
     if accion == 'liberar':
-        ok, msg = _inc.liberar(inc_id, cerrar=True, notas=request.form.get('notas', '')[:1000])
+        ok, msg = _inc.liberar(inc_id, cerrar=True, notas=request.form.get('notas', '')[:1000], actor=actor)
         flash('Equipo reincorporado a la red e incidente cerrado.' if ok else f'No se pudo liberar: {msg}', 'success' if ok else 'error')
     elif accion == 'responder':
         import threading as _th
@@ -4098,31 +4111,31 @@ def incidente_accion(inc_id):
                    config_manager.get_config('security_contact') or 'el departamento de seguridad'), daemon=True).start()
         flash('Respuesta en marcha.', 'success')
     elif accion == 'preparar_sala':
-        if _inc.preparar_sala_fondo(inc_id):
+        if _inc.preparar_sala_fondo(inc_id, actor=actor):
             flash('Preparando la sala: se examina cada archivo en memoria, sin sacarlo al disco. Tarda unos minutos; '
                   'esta página se actualiza sola.', 'success')
         else:
             flash('La sala ya se está preparando.', 'info')
     elif accion == 'borrar_sala':
-        _inc.borrar_sala(inc_id)
+        _inc.borrar_sala(inc_id, actor=actor)
         flash('Sala de análisis eliminada del servidor.', 'success')
     elif accion == 'eliminar_amenaza':
         ruta = request.form.get('ruta_sala')
         rutas = [_inc.ruta_en_equipo(inc_id, ruta)] if ruta else None
-        ok, msg = _inc.eliminar_amenaza(inc_id, rutas)
+        ok, msg = _inc.eliminar_amenaza(inc_id, rutas, actor=actor)
         flash(f'Amenaza eliminada del equipo: {msg}.' if ok else f'No se pudo eliminar: {msg}', 'success' if ok else 'error')
         if ruta:
             log_audit(session['user_id'], 'INCIDENT_ELIMINAR_AMENAZA', f'#{inc_id} {ruta}', request.remote_addr)
             return redirect(url_for('sala', inc_id=inc_id, archivo=ruta) + '#detalle')
     elif accion == 'destruir_forense':
-        ok, msg = _inc.destruir_forense(inc_id)
+        ok, msg = _inc.destruir_forense(inc_id, actor=actor)
         flash(msg + '.' if ok else f'No se pudo destruir: {msg}', 'success' if ok else 'error')
     elif accion == 'retencion_legal':
         poner = request.form.get('poner') == '1'
         if not poner and inc.get('retencion_legal') and _pedir_aprobacion(
                 'retencion_legal', {'id': inc_id, 'poner': False}, f'Quitar «Conservar para denuncia» del incidente #{inc_id}'):
             return redirect(url_for('incidente', inc_id=inc_id))
-        _inc.retencion_legal(inc_id, poner, actor=f"{session.get('username', '?')}@{request.remote_addr}")
+        _inc.retencion_legal(inc_id, poner, actor=actor)
         flash('Pruebas protegidas: no se pueden destruir mientras esté marcado.' if poner
               else 'Marca quitada: las pruebas ya se pueden destruir.', 'success')
     log_audit(session['user_id'], f'INCIDENT_{str(accion).upper()}', f'#{inc_id}', request.remote_addr)
@@ -4141,7 +4154,7 @@ def sala(inc_id):
     ruta = request.args.get('archivo')
     if ruta:
         try:
-            detalle = _inc.ver_archivo(inc_id, ruta)
+            detalle = _inc.ver_archivo(inc_id, ruta, actor=_actor_incidente())
         except Exception as e:
             error = str(e)[:300]
     return render_template('sala.html', inc=inc, archivos=_inc.indice(inc_id), detalle=detalle, error=error,
@@ -4152,16 +4165,24 @@ def sala(inc_id):
 @login_required
 @role_required('admin', 'supremo')
 def incidente_policia(inc_id):
-    """Prepara el paquete para denunciar (acta, huellas, indicios y muestras cifradas aparte)."""
-    actor = f"{session.get('username', '?')}@{request.remote_addr}"
-    path, clave = _inc.paquete_policia(inc_id, actor=actor)
-    if not path:
-        flash(f'No se pudo preparar el paquete: {clave}', 'error')
+    """Prepara el paquete para denunciar (acta, huellas, indicios y muestras cifradas aparte), en segundo plano."""
+    actor = _actor_incidente()
+    if not _inc.obtener(inc_id):
+        return redirect(url_for('incidentes'))
+    if not _inc.sala_preparada(inc_id):
+        _inc.preparar_sala_fondo(inc_id, actor=actor)
+        flash('Primero se prepara la sala de análisis (unos minutos). Cuando termine, pulsa otra vez «Preparar paquete '
+              'para la policía».', 'info')
         return redirect(url_for('incidente', inc_id=inc_id))
-    # la contraseña de las muestras se guarda cifrada (nunca en claro en la base de datos)
-    _inc._set(inc_id, clave_paquete='enc:' + _dosfa.cifrar(DB_FILE, clave))
-    log_audit(session['user_id'], 'PAQUETE_POLICIA', f'#{inc_id}', request.remote_addr)
-    flash('Paquete para la policía listo. Apunta la contraseña aparte y descarga el archivo.', 'success')
+
+    def guardar_clave(clave):   # la contraseña de las muestras, cifrada (nunca en claro en la base de datos)
+        _inc._set(inc_id, clave_paquete='enc:' + _dosfa.cifrar(DB_FILE, clave))
+
+    if _inc.paquete_policia_fondo(inc_id, actor=actor, guardar_clave=guardar_clave):
+        log_audit(session['user_id'], 'PAQUETE_POLICIA', f'#{inc_id}', request.remote_addr)
+        flash('Preparando el paquete para la policía. Tarda unos minutos; esta página se actualiza sola.', 'success')
+    else:
+        flash('El paquete ya se está preparando.', 'info')
     return redirect(url_for('incidente', inc_id=inc_id) + '#policia')
 
 
@@ -4176,8 +4197,11 @@ def incidente_policia_descargar(inc_id):
         return redirect(url_for('incidente', inc_id=inc_id))
     try:
         import custodia as _cus
+        h = hashlib.sha256()
         with open(path, 'rb') as fh:
-            huella = hashlib.sha256(fh.read()).hexdigest()
+            while bloque := fh.read(1 << 20):
+                h.update(bloque)
+        huella = h.hexdigest()
         _cus.registrar(DB_FILE, inc_id, f"{session.get('username', '?')}@{request.remote_addr}",
                        'PAQUETE_POLICIA_DESCARGADO', huella, os.path.basename(path))
     except Exception:
@@ -4908,7 +4932,8 @@ def _ejecutar_aprobada(p, uid):
         _borrar_usuario(p['datos']['id'])
         return 'usuario borrado'
     if p['accion'] == 'retencion_legal':
-        _inc.retencion_legal(p['datos']['id'], bool(p['datos'].get('poner')), actor=f'aprobado por usuario {uid}')
+        _inc.retencion_legal(p['datos']['id'], bool(p['datos'].get('poner')),
+                             actor=f"{_actor_incidente()} (aprobado; lo pidió {p.get('pedido_nombre') or '?'})")
         return 'marca «Conservar para denuncia» quitada'
     if p['accion'] == 'borrar_equipo':
         with get_db_connection() as c:

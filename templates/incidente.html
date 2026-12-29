@@ -89,7 +89,8 @@
     <span class="small muted">{{ cadena_txt }}</span></p>
   <p class="hint" style="margin-bottom:12px">Cada paso de este incidente queda anotado con su hora exacta (UTC) y la huella del anterior: si alguien cambia o borra algo, se nota.</p>
   {% if puede_actuar() %}
-    <form method="post" action="{{ url_for('incidente_accion', inc_id=inc.id) }}" style="margin-bottom:14px">
+    <form method="post" action="{{ url_for('incidente_accion', inc_id=inc.id) }}" style="margin-bottom:14px"
+          {% if inc.retencion_legal %}data-confirm="Al quitar esta marca, las pruebas se podrán destruir cuando el caso esté cerrado. ¿Seguro?" data-si="Sí, quitar la marca"{% endif %}>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="accion" value="retencion_legal">
       <input type="hidden" name="poner" value="{{ '0' if inc.retencion_legal else '1' }}">
       {% if inc.retencion_legal %}
@@ -100,12 +101,22 @@
         <p class="hint">Mientras esté marcado, nadie puede destruir la copia forense (ni sin querer).</p>
       {% endif %}
     </form>
-    <form method="post" action="{{ url_for('incidente_policia', inc_id=inc.id) }}" data-confirm="Se prepara un archivo .zip con el acta, las huellas, los indicios del ataque y las muestras cifradas aparte. Tarda unos minutos." data-si="Sí, prepararlo">
+    {% if paquete.haciendo %}
+      <div class="notice atencion"><strong>Preparando el paquete…</strong>Tarda unos minutos. Esta página se actualiza sola.</div>
+    {% else %}
+    <form method="post" action="{{ url_for('incidente_policia', inc_id=inc.id) }}" data-confirm="Se prepara un archivo .zip con el acta, las huellas, las pistas del ataque y las muestras cifradas aparte. Tarda unos minutos.{% if paquete.listo %} El paquete anterior se sustituye (y su contraseña cambia).{% endif %}" data-si="Sí, prepararlo">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button class="btn btn-primary" type="submit">Preparar paquete para la policía</button></form>
-    {% if paquete and paquete.listo %}
+      <button class="btn btn-primary" type="submit">{{ 'Volver a preparar el paquete' if paquete.listo else 'Preparar paquete para la policía' }}</button></form>
+    {% endif %}
+    {% if paquete.error and not paquete.haciendo and not paquete.listo %}
+      <div class="notice problema" style="margin-top:12px"><strong>No se pudo preparar el paquete</strong>{{ paquete.error }}</div>
+    {% endif %}
+    {% if paquete.listo %}
       <div class="notice ok" style="margin-top:12px"><strong>Paquete listo</strong>
         Contraseña de las muestras (apúntala aparte, no la guardes junto al archivo): <code class="mono">{{ paquete.clave }}</code><br>
+        {% if paquete.sha256_zip %}<span class="small">Huella del paquete (para anotarla en la denuncia): <code class="mono">{{ paquete.sha256_zip }}</code></span><br>{% endif %}
+        <span class="small">Sello de fecha externo: {{ 'conseguido' if paquete.sello_ok else 'no se pudo (el servidor no tenía Internet); el paquete vale igual, con la firma del servidor' }}.
+        {% if paquete.omitidas %}{{ paquete.omitidas }} muestra(s) no se pudieron incluir: lo explica el informe de dentro.{% endif %}</span><br>
         <a class="btn btn-small" style="margin-top:8px" href="{{ url_for('incidente_policia_descargar', inc_id=inc.id) }}">Descargar el paquete (.zip)</a></div>
       <p class="hint">Cópialo a un pendrive <strong>sin descomprimirlo</strong> y lleva la contraseña aparte. Dentro hay un LEEME con dónde denunciar (017 de INCIBE, Policía Nacional, Guardia Civil).
         Si es un delito grave, no borres ni formatees el disco del equipo atacado hasta hablar con ellos.</p>
@@ -121,4 +132,4 @@
 </div>
 {% endif %}
 {% endblock %}
-{% block scripts %}{% if inc.estado in ['respondiendo','nuevo'] or preparando %}<script>setTimeout(function(){ location.href = location.pathname + '?auto=1'; }, 4000);</script>{% endif %}{% endblock %}
+{% block scripts %}{% if inc.estado in ['respondiendo','nuevo'] or preparando or (paquete and paquete.haciendo) %}<script>setTimeout(function(){ location.href = location.pathname + '?auto=1'; }, 4000);</script>{% endif %}{% endblock %}

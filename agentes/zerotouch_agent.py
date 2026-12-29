@@ -881,6 +881,7 @@ def _f_run(cmd: list[str], timeout: int = 60) -> str:
     kw = {"capture_output": True, "text": True, "errors": "replace", "timeout": timeout}
     if SYSTEM == "windows":
         kw["creationflags"] = 0x08000000
+        kw["encoding"] = "oem"      # netstat, ipconfig, query user… escriben en la página de la consola (tildes bien)
     try:
         r = subprocess.run(cmd, **kw)  # noqa: PLW1510
         return ((r.stdout or "") + ("\n" + r.stderr if r.stderr else "")).strip()
@@ -961,12 +962,20 @@ def _f_recoger(destino: Path, host: str, incidente: str, rutas_copia: list[str],
         artefactos["02_conexiones_red.txt"] =  _f_run(["netstat", "-ano"])
         artefactos["03_cache_dns_arp.txt"] =  _f_run(["ipconfig", "/displaydns"]) + "\n\n=== ARP ===\n" +  _f_run(["arp", "-a"])
         artefactos["04_usuarios_sesiones.txt"] =  _f_run(["query", "user"]) + "\n\n=== ADMINS ===\n" + _f_ps(
-            "Get-LocalGroupMember -SID 'S-1-5-32-544' | Select-Object Name,ObjectClass,PrincipalSource | Format-Table -Auto | Out-String -Width 200"
+            "try { Get-LocalGroupMember -SID 'S-1-5-32-544' -ErrorAction Stop | Select-Object Name,ObjectClass,PrincipalSource | Format-Table -Auto | Out-String -Width 200 } "
+            "catch { $n=(New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-544')).Translate([System.Security.Principal.NTAccount]).Value.Split('\\')[-1]; "
+            "([ADSI]\"WinNT://./$n,group\").Invoke('Members') | ForEach-Object { try { $_.GetType().InvokeMember('Name','GetProperty',$null,$_,$null) } catch {} } }"
         )
         artefactos["05_persistencia.txt"] = _f_ps(
-            "'=== RUN HKLM/HKCU ==='; "
+            "'=== RUN HKLM ==='; "
             "foreach($k in @('HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run','HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\RunOnce','HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run')){"
             "  Write-Output $k; Get-ItemProperty $k | Out-String -Width 300 }; "
+            "'=== RUN DE CADA USUARIO (HKEY_USERS) ==='; "
+            "Get-ChildItem Registry::HKEY_USERS | Where-Object { $_.PSChildName -notlike '*_Classes' } | ForEach-Object { "
+            "  foreach($sub in @('Software\\Microsoft\\Windows\\CurrentVersion\\Run','Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce')) { "
+            "    $p = Join-Path $_.PSPath $sub; if (Test-Path $p) { Write-Output $p; Get-ItemProperty $p | Out-String -Width 300 } } }; "
+            "'=== CARPETAS DE INICIO (STARTUP) ==='; "
+            "Get-ChildItem 'C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Startup','C:\\Users\\*\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup' -ErrorAction SilentlyContinue | Select-Object FullName,Length,LastWriteTime | Format-Table -Auto | Out-String -Width 300; "
             "'=== TAREAS NO MICROSOFT ==='; "
             "Get-ScheduledTask | Where-Object {$_.TaskPath -notlike '\\Microsoft\\*'} | Select-Object TaskPath,TaskName,State,@{n='Exe';e={$_.Actions.Execute -join ';'}},@{n='Args';e={$_.Actions.Arguments -join ';'}} | Format-List | Out-String -Width 400; "
             "'=== SERVICIOS NO WINDOWS ==='; "
@@ -1121,8 +1130,10 @@ def copia_forense(cfg: dict, incidente: str, evidencias: list | None = None) -> 
            "--host", agent_host(cfg), "--json"]
     for pat in ("*/INetCache", "*/Cache/Cache_Data", "*/Code Cache", "*/GPUCache"):   # cachés del navegador: solo peso
         cmd += ["--exclude", pat]
-    # en Windows, foto del disco (instantánea VSS): así se copian también los archivos que están abiertos
-    intentos = [cmd + ["--use-fs-snapshot"], cmd] if SYSTEM == "windows" else [cmd]
+    # en Windows, foto del disco (instantánea VSS): así se copian también los archivos que están abiertos. Sin ella,
+    # el registro de cada usuario (NTUSER.DAT) está siempre bloqueado: se deja fuera para no dar error por nada
+    sin_vss = cmd + ["--exclude", "NTUSER.DAT*", "--exclude", "UsrClass.dat*"]
+    intentos = [cmd + ["--use-fs-snapshot"], sin_vss] if SYSTEM == "windows" else [cmd]
     r = None
     for c in intentos:
         r = run_cmd(c, env=env, timeout=3600)

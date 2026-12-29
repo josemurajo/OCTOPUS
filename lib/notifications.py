@@ -29,7 +29,10 @@ class NotificationManager:
         
         # Obtener configuración SMTP
         smtp_server = config.get('smtp_server', 'smtp.gmail.com')
-        smtp_port = config.get('smtp_port', 587)
+        try:
+            smtp_port = int(config.get('smtp_port', 587) or 587)
+        except (TypeError, ValueError):
+            smtp_port = 587
         smtp_username = config.get('smtp_username', '')
         smtp_password = config.get('smtp_password', '')
         smtp_from = config.get('smtp_from', config.get('alert_email', 'noreply@zerotouch.local'))
@@ -55,8 +58,14 @@ class NotificationManager:
             # Conectar y enviar
             context = ssl.create_default_context()
             
-            with smtplib.SMTP(smtp_server, smtp_port) as server:
-                if smtp_use_tls:
+            # 465 = cifrado desde el principio (SSL); 587/25 = STARTTLS. Con tope de 30 s: antes, un servidor de
+            # correo que no contestaba dejaba el aviso colgado para siempre
+            if smtp_port == 465:
+                conexion = smtplib.SMTP_SSL(smtp_server, smtp_port, timeout=30, context=context)
+            else:
+                conexion = smtplib.SMTP(smtp_server, smtp_port, timeout=30)
+            with conexion as server:
+                if smtp_port != 465 and smtp_use_tls:
                     server.starttls(context=context)
                 
                 server.login(smtp_username, smtp_password)
