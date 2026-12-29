@@ -249,6 +249,20 @@ def unidad():
         audit = " ".join(r[0] or "" for r in cx.execute("SELECT details FROM audit_logs").fetchall())
     chk("Secreta-123" not in audit, "la contraseña no sale en el registro de auditoría")
     cm.set_config("imagen_disco", False)
+    # doble aprobación: un administrador nuevo no puede aprobar lo del que lo creó (empieza como «solo ver»)
+    cm.set_config("doble_aprobacion", True)
+    post("/ajustes/usuarios/nuevo", {"username": "segundo", "email": "s@x.es", "role": "admin"}, "/ajustes/usuarios")
+    post("/ajustes/usuarios/nuevo", {"username": "tercero", "email": "t@x.es", "role": "admin"}, "/ajustes/usuarios")
+    with a.get_db_connection() as cx:
+        roles = dict(cx.execute("SELECT username, role FROM users WHERE username IN ('segundo','tercero')").fetchall())
+    chk(roles == {"segundo": "admin", "tercero": "lectura"},
+        "doble aprobación: el primer administrador extra se crea (no hay quien apruebe), el siguiente espera aprobación",
+        roles)
+    with a.get_db_connection() as cx:
+        cx.execute("DELETE FROM users WHERE username IN ('segundo','tercero')")
+        cx.execute("DELETE FROM aprobaciones") if cx.execute(
+            "SELECT name FROM sqlite_master WHERE name='aprobaciones'").fetchone() else None
+    cm.set_config("doble_aprobacion", False)
     # recuperar: la copia tiene que ser de este equipo (todas están en el mismo almacén)
     import agentes as _ag2
     antes = len(_ag2.trabajos_de(sid, 50))

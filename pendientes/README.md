@@ -106,7 +106,8 @@ Falta (comprobado que son de verdad o muy probables; por orden):
 - ⬜ C-16 `docker.sock` en docker-compose y SHA-256 en el Dockerfile (cambia cómo va la «sala de análisis»: decidir).
 - ⬜ C-17 Secure Boot (shim firmado), Fedora/RHEL, LUKS y SELinux en el USB de rescate.
 - ✅ C-06 resto: `casa.discos()` y `permisos.leer` en UTF-8, lector de tarjetas vacío.
-- ⬜ A-03 doble aprobación: crear admins, quitar 2FA a otros, apagar SMTP/Telegram, opciones de funciones.
+- ✅ A-03 doble aprobación al crear o ascender administradores, quitarles la 2FA o cambiarles la contraseña.
+- ⬜ A-03 resto: apagar SMTP/Telegram, opciones internas de funciones protegidas.
 - ✅ A-04 SQLite (WAL una vez, esperar 30 s), `AGENT_REJECTED` una vez cada 10 min por IP, 3 MB por petición.
 - ✅ A-05 Wazuh: casillas, XSS (también Telegram), dirección https, clave fuera del HTML, tiempo de espera, recarga.
 - ✅ A-06 `/restaurar` comprueba que la copia es de ese equipo.

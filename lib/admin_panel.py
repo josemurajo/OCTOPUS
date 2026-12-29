@@ -4819,6 +4819,22 @@ def _ejecutar_aprobada(p, uid):
             return 'hecho'
         config_manager.set_config(p['datos']['clave'], p['datos']['valor'], uid)
         return 'hecho'
+    if p['accion'] == 'rol_usuario':
+        with get_db_connection() as c:
+            c.execute('UPDATE users SET role = ? WHERE id = ?', (p['datos']['rol'], p['datos']['id']))
+        return f'{p["datos"].get("usuario")} ya es administrador'
+    if p['accion'] == 'quitar2fa_usuario':
+        _dosfa.quitar(DB_FILE, p['datos']['id'])
+        return 'doble autenticación quitada (la tendrá que activar otra vez al entrar)'
+    if p['accion'] == 'clave_usuario':
+        clave = _clave_temporal()
+        with get_db_connection() as c:
+            c.execute('UPDATE users SET password_hash = ?, must_change_password = 1, failed_logins = 0, locked_until = NULL, '
+                      'recovery_token = NULL, sesion_gen = COALESCE(sesion_gen, 0) + 1 WHERE id = ?',
+                      (hash_password(clave), p['datos']['id']))
+        _seg.olvidar_dispositivos(DB_FILE, p['datos']['id'])
+        session['clave_una_vez'] = {'usuario': p['datos'].get('usuario'), 'clave': clave}
+        return 'contraseña nueva puesta (se enseña una sola vez en Usuarios)'
     if p['accion'] == 'borrar_usuario':
         with get_db_connection() as c:
             u = c.execute('SELECT role FROM users WHERE id = ?', (p['datos']['id'],)).fetchone()
@@ -5034,13 +5050,21 @@ def usuario_nuevo():
         flash('Elige un papel de la lista.', 'error')
         return redirect(url_for('usuarios'))
     clave = _clave_temporal()
+    # con la doble aprobación, un administrador nuevo empieza como «solo ver» hasta que lo apruebe OTRO administrador
+    # (si no, uno solo podía crearse un segundo administrador y aprobarse a sí mismo; revisión de Antigravity)
+    pide = rol in ('admin', 'supremo') and _fun.activa('doble_aprobacion')
     try:
         with get_db_connection() as c:
-            c.execute('INSERT INTO users (username, email, password_hash, role, must_change_password) VALUES (?, ?, ?, ?, 1)',
-                      (nombre, correo, hash_password(clave), rol))
+            cur = c.execute('INSERT INTO users (username, email, password_hash, role, must_change_password) VALUES (?, ?, ?, ?, 1)',
+                            (nombre, correo, hash_password(clave), 'lectura' if pide else rol))
+            nuevo_id = cur.lastrowid
     except sqlite3.IntegrityError:
         flash('Ya hay un usuario con ese nombre o ese correo.', 'error')
         return redirect(url_for('usuarios'))
+    if pide and not _pedir_aprobacion('rol_usuario', {'id': nuevo_id, 'rol': rol, 'usuario': nombre},
+                                      f'Hacer administrador a «{nombre}»'):
+        with get_db_connection() as c:      # no hay otro administrador que pueda aprobarlo: se hace ya
+            c.execute('UPDATE users SET role = ? WHERE id = ?', (rol, nuevo_id))
     log_audit(session['user_id'], 'USER_ADD', f'{nombre} ({NOMBRE_ROL[rol]})', request.remote_addr)
     session['clave_una_vez'] = {'usuario': nombre, 'clave': clave}
     return redirect(url_for('usuarios'))
@@ -5071,6 +5095,9 @@ def usuario_cambiar(uid):
             flash('No puedes cambiar tu propio papel (pídeselo a otro administrador).', 'error')
         elif u['role'] in ('admin', 'supremo') and rol not in ('admin',) and not _admins_restantes(uid):
             flash('Tiene que quedar al menos un administrador.', 'error')
+        elif rol == 'admin' and u['role'] != 'admin' and _pedir_aprobacion(
+                'rol_usuario', {'id': uid, 'rol': rol, 'usuario': u['username']}, f'Hacer administrador a «{u["username"]}»'):
+            pass
         else:
             with get_db_connection() as c:
                 c.execute('UPDATE users SET role = ? WHERE id = ?', (rol, uid))
@@ -5083,6 +5110,9 @@ def usuario_cambiar(uid):
             return redirect(url_for('usuarios'))
         if (u['origen'] or 'local') != 'local':
             flash('Es un usuario de la empresa: su contraseña se cambia en el servidor de la empresa.', 'error')
+            return redirect(url_for('usuarios'))
+        if u['role'] in ('admin', 'supremo') and _pedir_aprobacion(
+                'clave_usuario', {'id': uid, 'usuario': u['username']}, f'Poner una contraseña nueva a «{u["username"]}»'):
             return redirect(url_for('usuarios'))
         clave = _clave_temporal()
         with get_db_connection() as c:
@@ -5097,6 +5127,10 @@ def usuario_cambiar(uid):
             flash('Para la tuya usa «Tu cuenta → Doble autenticación».', 'error')
         elif not _codigo_ok(session['user_id']):
             flash('Para quitar la doble autenticación de otro usuario hace falta tu código de la app.', 'error')
+        elif u['role'] in ('admin', 'supremo') and _pedir_aprobacion(
+                'quitar2fa_usuario', {'id': uid, 'usuario': u['username']},
+                f'Quitar la doble autenticación de «{u["username"]}»'):
+            pass
         else:
             _dosfa.quitar(DB_FILE, uid)
             log_audit(session['user_id'], '2FA_QUITADA', f'{u["username"]}: quitada por {session.get("username")}',
