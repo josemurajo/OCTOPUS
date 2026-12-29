@@ -234,9 +234,32 @@ def mover_copias(destino_disco: str, env_file: Path | None = None) -> None:
     origen = boveda_actual()
     destino = Path(destino_disco) / "OCTOPUS-copias"
 
+    if not _moviendo.acquire(blocking=False):      # dos clics: una sola vez
+        return
+
     def trabajo():
         _guardar(mover={"fase": "copiando", "destino": str(destino), "desde": str(origen), "t": time.time()})
+        parar = DATA / "almacen_parado"
         try:
+            # si ya hay OTRO almacén en ese disco, no se mezclan (las claves de los dos no casan entre sí)
+            if destino.exists() and origen.resolve() != destino.resolve():
+                ajeno = [h.name for h in destino.iterdir() if h.is_dir() and (h / "config").is_file()
+                         and (origen / h.name / "config").is_file()
+                         and (h / "config").read_bytes() != (origen / h.name / "config").read_bytes()]
+                if ajeno:
+                    raise OSError("en ese disco ya hay otras copias de OCTOPUS distintas (" + ", ".join(ajeno) +
+                                  "): elige otro disco o cambia de nombre su carpeta OCTOPUS-copias")
+            # con el almacén parado mientras se copia (si no, una copia a medias podía quedar rota) y sin ninguna
+            # copia en marcha: espera hasta 1 min a que el servidor lo pare (revisión de Antigravity)
+            parar.write_text(str(time.time()), encoding="utf-8")
+            import socket as _so
+            for _ in range(45):                    # hasta que el almacén deja de contestar (lo para lib/servidor.py)
+                try:
+                    with _so.create_connection(("127.0.0.1", 8000), timeout=1):
+                        pass
+                except OSError:
+                    break
+                time.sleep(1)
             destino.mkdir(parents=True, exist_ok=True)
             if origen.exists() and origen.resolve() != destino.resolve():
                 shutil.copytree(origen, destino, dirs_exist_ok=True)
@@ -257,7 +280,13 @@ def mover_copias(destino_disco: str, env_file: Path | None = None) -> None:
             _guardar(mover={"fase": "hecho", "destino": str(destino), "desde": str(origen), "t": time.time()})
         except Exception as exc:
             _guardar(mover={"fase": "error", "destino": str(destino), "error": str(exc)[:300], "t": time.time()})
+        finally:
+            parar.unlink(missing_ok=True)
+            _moviendo.release()
     threading.Thread(target=trabajo, daemon=True).start()
+
+
+_moviendo = threading.Lock()
 
 
 # ------------------------------------------------------------------------------------------- proteger este equipo

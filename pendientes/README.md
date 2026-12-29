@@ -113,7 +113,7 @@ Falta (comprobado que son de verdad o muy probables; por orden):
 - ⬜ A-06 resto: pasar a ordenador nuevo entre sistemas distintos; las carpetas traídas no se añaden a lo que copia.
 - ✅ A-07 recuperar va en segundo plano (sale en la ficha del equipo).
 - ⬜ A-08 resto: `panel_solo_redes` con /24, adaptador elegido por el instalador (VPN/virtuales), `octopus.ps1 ajustes`.
-- ⬜ A-09 mover copias de disco: con el almacén parado, sin mezclar almacenes, con candado.
+- ✅ A-09 mover copias de disco: con el almacén parado, sin mezclar almacenes, con candado.
 - ⬜ A-10 PowerShell 5.1 (TLS): cadena completa y `OP_NO_TICKET` en cheroot.
 - ✅ A-13: «descomprime el zip primero», `fltmc` en vez de `net session`, al quitar el agente ya no borra el cortafuegos
   del servidor.

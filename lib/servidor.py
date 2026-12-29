@@ -173,8 +173,12 @@ def _es_nuestra(ruta: Path) -> bool:
     return False
 
 
+PARAR_ALMACEN = DATA / "almacen_parado"           # lo pone el panel mientras pasa las copias a otro disco
+
+
 def desconectada() -> bool:
-    return DESCONECTADA.exists()
+    """¿El almacén tiene que estar parado? (sin su disco, o mientras se pasan las copias a otro)."""
+    return DESCONECTADA.exists() or PARAR_ALMACEN.exists()
 
 
 def boveda_actual() -> Path:
