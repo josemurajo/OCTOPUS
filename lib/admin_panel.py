@@ -848,14 +848,20 @@ def bienvenida():
     if not puede_actuar():
         return redirect(url_for('inicio'))
     if request.method == 'POST':
-        # solo la primera vez: si no, servía para saltarse el móvil obligatorio (2FA) y la doble aprobación
-        # eligiendo «casa» (revisión de Antigravity, 29/12/2026). Después se cambia en Ajustes.
-        if not _falta_modo():
-            return redirect(url_for('inicio'))
         modo = request.form.get('modo')
         if modo not in ('casa', 'empresa'):
             flash('Elige una de las dos opciones.', 'error')
             return redirect(url_for('bienvenida'))
+        # no sirve para saltarse el móvil obligatorio (2FA) ni la doble aprobación eligiendo «casa»
+        # (revisión de Antigravity, 29/12/2026)
+        primera_vez = _falta_modo()
+        if session.get('falta_2fa') and not primera_vez:
+            flash('Primero activa el código del móvil (te lo pide tu servidor).', 'error')
+            return redirect(url_for('cuenta_2fa'))
+        if not primera_vez and modo == 'casa' and modo_uso() != 'casa' and \
+                _pedir_aprobacion('ajuste', {'clave': 'modo_uso', 'valor': 'casa'},
+                                  'Pasar a modo casa (apaga el código del móvil)'):
+            return redirect(url_for('inicio'))
         _casa.aplicar_preset(modo, config_manager, session['user_id'])
         log_audit(session['user_id'], 'MODO_USO', f'Modo elegido: {modo}', request.remote_addr)
         if modo == 'casa':

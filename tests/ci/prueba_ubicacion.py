@@ -139,12 +139,14 @@ def tok(h):
     return x.group(1) if x else ""
 
 
+# un servidor que ya tiene equipos queda en «empresa» y, desde 3.1.9, pasar a «casa» no se salta el móvil
+# obligatorio: aquí se elige casa antes de entrar, como haría la instalación
+ap._casa.aplicar_preset("casa", ap.config_manager)
 cl.post("/login", data={"csrf_token": tok(cl.get("/login").get_data(as_text=True)), "username": "admin",
                         "password": "ClaveInicialDePrueba-123"})
 nueva = "OtraClaveSegura-2026!"
 cl.post("/cuenta/contrasena", data={"csrf_token": tok(cl.get("/cuenta/contrasena").get_data(as_text=True)),
                                     "actual": "ClaveInicialDePrueba-123", "nueva": nueva, "repetir": nueva})
-cl.post("/bienvenida", data={"csrf_token": tok(cl.get("/bienvenida").get_data(as_text=True)), "modo": "casa"})
 ap.config_manager.set_config("donde_y_coste", True)
 m._guardar_prueba("PC-PRUEBA", {"ok": True, "fecha": "2026-12-12T10:00:00+01:00", "detalle": "bien", **prueba})
 h = cl.get(f"/equipos/{fila['id']}").get_data(as_text=True)

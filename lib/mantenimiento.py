@@ -269,9 +269,14 @@ def autocopia(env: dict) -> dict:
     # siempre la MISMA carpeta (dentro de los datos del servidor, que solo leen el sistema y los administradores):
     # con una temporal distinta cada noche, cada copia del servidor era «otra carpeta» y la limpieza no la borraba
     # nunca; y en Windows la temporal la podía leer cualquiera (revisión de Antigravity, 29/12/2026)
-    tmp = Path(os.environ.get("OCTOPUS_DATA", "/data")) / "autocopia"
+    tmp = Path(os.environ.get("OCTOPUS_DATA") or (BASE_DIR / "data")) / "autocopia"
     shutil.rmtree(tmp, ignore_errors=True)
-    tmp.mkdir(parents=True, exist_ok=True)
+    try:
+        tmp.mkdir(parents=True, exist_ok=True)
+    except OSError:              # sin la carpeta de datos (pruebas): una fija en la temporal, siempre la misma
+        tmp = Path(tempfile.gettempdir()) / "octopus_autocopia_servidor"
+        shutil.rmtree(tmp, ignore_errors=True)
+        tmp.mkdir(parents=True, exist_ok=True)
     os.chmod(tmp, 0o700)
     try:
         dest = tmp / "servidor"

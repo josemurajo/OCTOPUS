@@ -118,12 +118,12 @@ def tok(h):
     return x.group(1) if x else ""
 
 
+ap._casa.aplicar_preset("casa", ap.config_manager)   # (con equipos ya dados de alta, «casa» se elige antes de entrar)
 cl.post("/login", data={"csrf_token": tok(cl.get("/login").get_data(as_text=True)), "username": "admin",
                         "password": "ClaveInicialDePrueba-123"})
 nueva = "OtraClaveSegura-2026!"
 cl.post("/cuenta/contrasena", data={"csrf_token": tok(cl.get("/cuenta/contrasena").get_data(as_text=True)),
                                     "actual": "ClaveInicialDePrueba-123", "nueva": nueva, "repetir": nueva})
-cl.post("/bienvenida", data={"csrf_token": tok(cl.get("/bienvenida").get_data(as_text=True)), "modo": "casa"})
 
 h = cl.get(f"/equipos/{sid}/instalar").get_data(as_text=True)
 chk("¿Este equipo está en la nube?" not in h, "con la función apagada no sale nada")

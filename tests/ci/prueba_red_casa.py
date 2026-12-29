@@ -331,7 +331,7 @@ def revision_antigravity():
     chk(quitar == ["a1"], "la limpieza normal no borra copias de bases de datos ni del servidor (y lee bien el JSON)", quitar)
     # la autocopia del servidor guarda la clave de cifrado de los secretos
     texto = (RAIZ / "lib" / "mantenimiento.py").read_text(encoding="utf-8")
-    chk('"dosfa.key"' in texto and "octopus_autocopia_" not in texto,
+    chk('"dosfa.key"' in texto and "mkdtemp(prefix=\"octopus_autocopia_\")" not in texto,
         "la copia del servidor guarda dosfa.key y va siempre a la misma carpeta")
 
 

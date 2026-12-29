@@ -43,12 +43,12 @@ def tok(h):
     return x.group(1) if x else ""
 
 
+ap._casa.aplicar_preset("casa", ap.config_manager)   # (con equipos ya dados de alta, «casa» se elige antes de entrar)
 cl.post("/login", data={"csrf_token": tok(cl.get("/login").get_data(as_text=True)), "username": "admin",
                         "password": "ClaveInicialDePrueba-123"})
 nueva = "OtraClaveSegura-2026!"
 cl.post("/cuenta/contrasena", data={"csrf_token": tok(cl.get("/cuenta/contrasena").get_data(as_text=True)),
                                     "actual": "ClaveInicialDePrueba-123", "nueva": nueva, "repetir": nueva})
-cl.post("/bienvenida", data={"csrf_token": tok(cl.get("/bienvenida").get_data(as_text=True)), "modo": "casa"})
 
 chk(cl.get(f"/equipos/{viejo}/otra-nube").status_code == 404, "con la función apagada no existe")
 chk("Levantar en otra nube" not in cl.get(f"/equipos/{viejo}").get_data(as_text=True), "ni sale el botón en la ficha")
