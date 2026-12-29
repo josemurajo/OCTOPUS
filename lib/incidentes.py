@@ -603,6 +603,8 @@ def paquete_policia_fondo(inc_id, actor="panel", guardar_clave=None):
             path, clave = paquete_policia(inc_id, actor=actor)
             if path and guardar_clave:
                 guardar_clave(clave)
+            elif not path:
+                _guardar_estado_paquete(inc_id, {"error": clave})
         except Exception as exc:
             _guardar_estado_paquete(inc_id, {"error": f"{exc.__class__.__name__}: {str(exc)[:200]}"})
         finally:
@@ -612,6 +614,12 @@ def paquete_policia_fondo(inc_id, actor="panel", guardar_clave=None):
 
 
 def _guardar_estado_paquete(inc_id, datos):
+    if set(datos) == {"error"}:      # un intento fallido no borra la huella del paquete anterior (sigue ahí)
+        previo = paquete_estado(inc_id)
+        previo.pop("haciendo", None)
+        datos = dict(previo, **datos)
+    else:
+        datos = dict(datos, error="")
     try:
         os.makedirs(sala_dir(inc_id), exist_ok=True)
         with open(os.path.join(sala_dir(inc_id), "paquete.json"), "w", encoding="utf-8") as fh:

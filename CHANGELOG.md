@@ -26,6 +26,7 @@ instalan versiones con esa firma. Lo más nuevo, arriba.
     - el actualizador funciona con espacios en la ruta;
     - una versión descargada con enlaces simbólicos se rechaza;
     - los administradores del equipo se leen aunque haya cuentas borradas.
+  - Comprobación final de Antigravity (revisión 4): si el paquete no se puede preparar, ahora se dice por qué.
 
 - **Sala de análisis nueva, pensada para denunciar.** Diseñada y revisada con Antigravity.
   - **El antivirus ya no borra las pruebas.** Antes la sala sacaba los archivos del ataque al disco del servidor y
