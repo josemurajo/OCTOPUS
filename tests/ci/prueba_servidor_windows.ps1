@@ -81,7 +81,8 @@ $antes = Equipos
 $rc = Instalar
 Resultado ($rc -eq 0 -and (Salud)) "volver a instalar (actualizar) funciona"
 Resultado ((Equipos) -eq $antes -and $antes -ge 1) "al reinstalar se conservan los equipos y los datos" "equipos: $antes -> $(Equipos)"
-Resultado (Test-Path "$R.anterior\lib\servidor.py") "se guarda la version anterior por si hay que volver"
+Resultado (Test-Path "$R\version_anterior\lib\servidor.py") "se guarda la version anterior por si hay que volver (dentro de la carpeta de OCTOPUS)"
+Resultado (-not (Test-Path "$R\version_anterior\version_anterior")) "la copia de la version anterior no se copia a si misma"
 
 # 6. actualizacion a distancia firmada (desde un archivo local, con una clave de PRUEBA)
 $claves = "$env:RUNNER_TEMP\claves"

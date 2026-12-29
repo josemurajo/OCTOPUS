@@ -71,7 +71,7 @@ try {
     $log = Join-Path $R "datos\logs\actualizacion_$vnueva.log"
     & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $nuevo "instalar_servidor_windows.ps1") -SinPreguntas -Destino $R *> $log
     if ($LASTEXITCODE -eq 0) {
-        Resultado $true "Actualizado a la version $vnueva. Todo funciona. (Copia de la version anterior en $R.anterior)"
+        Resultado $true "Actualizado a la version $vnueva. Todo funciona. (Copia de la version anterior en $R\version_anterior)"
     } else {
         $ult = ((Get-Content $log -Tail 3 -ErrorAction SilentlyContinue) -join " ")
         Resultado $false "La instalacion de $vnueva dio problemas y se ha dejado todo como estaba: $($ult.Substring(0, [Math]::Min(300, $ult.Length)))"

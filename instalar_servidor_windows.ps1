@@ -148,13 +148,16 @@ $fRestic = Descargar $RESTIC_URL $RESTIC_SHA "restic.zip"
 $fRest = Descargar $REST_URL $REST_SHA "rest-server.tar.gz"
 
 # ------------------------------------------------------------------ copia de la version actual (por si hay que volver)
-$Anterior = "$R.anterior"
-$Excluir = @("datos", "boveda", "python", "bin", "data", ".git", "__pycache__")
+# (dentro de la carpeta de OCTOPUS, para que todo quede en un solo sitio; antes iba al lado, en «carpeta.anterior»)
+$Anterior = "$R\version_anterior"
+$Excluir = @("datos", "boveda", "python", "bin", "data", ".git", "__pycache__", "version_anterior")
 if ($yaEstaba) {
     Paso "Guardando la version instalada por si hay que volver a ella"
     Parar-Octopus
     if (Test-Path $Anterior) { Remove-Item -Recurse -Force $Anterior -ErrorAction SilentlyContinue }
     & robocopy $R $Anterior /E /NFL /NDL /NJH /NJS /NP /XD @Excluir | Out-Null
+    # la copia vieja de fuera (versiones 3.1.7 y anteriores) ya no hace falta: la de dentro la sustituye
+    if ((Test-Path "$Anterior\lib\servidor.py") -and (Test-Path "$R.anterior")) { Remove-Item -Recurse -Force "$R.anterior" -ErrorAction SilentlyContinue }
     Bien "copia guardada en $Anterior"
 }
 
@@ -211,6 +214,8 @@ if ((Test-Path $log) -and (Get-Item $log).Length -gt 10MB) { Move-Item -Force $l
 foreach ($l in (Get-Content "$R\install\.env" -ErrorAction SilentlyContinue)) {
     if ($l -match '^\s*([A-Z_][A-Z0-9_]*)=(.*)$' -and $Matches[2].Trim()) { Set-Item -Path "env:$($Matches[1])" -Value $Matches[2].Trim().Trim('"') }
 }
+# Windows malinterpreta TZ con nombres como «Europe/Madrid» (salía la hora universal): Windows ya sabe su zona horaria
+if ($env:TZ -and $env:TZ.Contains('/')) { $env:OCTOPUS_TZ = $env:TZ; Remove-Item env:TZ }
 $env:OCTOPUS_NATIVO = "1"
 $env:OCTOPUS_DATA = "$R\datos"
 if (-not $env:OCTOPUS_BOVEDA_DIR) { $env:OCTOPUS_BOVEDA_DIR = "$R\boveda" }

@@ -11,6 +11,8 @@ Pensado para empaquetarse con PyInstaller: el usuario final no instala Python.
 """
 from __future__ import annotations
 
+import base64
+import hashlib
 import hmac
 import http.server
 import ipaddress
@@ -1502,6 +1504,10 @@ def resumen_discreto(result) -> str:
     return mod.resumen(d) if mod and d else ""
 
 
+DISCOS_VM = ["*.vdi", "*.vmdk", "*.vhd", "*.vhdx", "*.avhdx", "*.qcow2", "*.vmem", "*.vmsn", "*.vmss", "*.nvram",
+             "*.sav", "*.hdd", "*.hds"]
+
+
 def opciones_backup(cfg: dict) -> list[str]:
     """Exclusiones (cache, temporales, archivos bloqueados de Windows), instantanea VSS en Windows
     y limite de velocidad si se ha elegido en el panel."""
@@ -1515,6 +1521,13 @@ def opciones_backup(cfg: dict) -> list[str]:
                 else ["/home/*/.cache", "*.tmp"])
     for e in _lista_rutas(excl) if not isinstance(excl, list) else excl:
         opts += ["--exclude", str(e)]
+    # con «Copias de máquinas virtuales» activa, sus discos van en su propia copia (bien hecha, con la máquina
+    # quieta): en la copia normal saldrían rotos si la máquina está encendida y ocuparían muchísimo cada día
+    # (en el portátil de pruebas eran 30,6 GB de VirtualBox).
+    vms = AJUSTES_SERVIDOR.get("vms")
+    if isinstance(vms, dict) and vms.get("activa"):
+        for e in DISCOS_VM:
+            opts += ["--exclude", e]
     if SYSTEM == "windows" and cfg.get("vss", True):
         opts.append("--use-fs-snapshot")  # copia coherente aunque haya archivos abiertos
     return opts
@@ -2180,6 +2193,10 @@ def bucle_ordenes() -> None:
             if len(en_curso) > 1000:
                 en_curso.clear()
             espera = float(r.get("espera", 2))
+            if r.get("agente_version"):
+                estado = actualizar_agente(cfg, str(r["agente_version"]))
+                if estado not in ("al día",) and not estado.startswith("esperando"):
+                    log(f"Ponerse al día: {estado}")
             m = r.get("monitor")
             if isinstance(m, dict):
                 antes = dict(MONITOR_ESTADO)
@@ -2233,6 +2250,62 @@ def monitor_loop() -> None:
             espera = 120
             if "urlopen" not in str(exc):
                 log(f"Monitorizacion: {exc.__class__.__name__}")
+
+
+# ---- ponerse al día solo: cuando el servidor tiene un agente más nuevo (Ajustes → «Los equipos se actualizan solos»)
+ARCHIVOS_AGENTE = ("zerotouch_agent.py", "octopus_discreto.py", "octopus_monitor.py", "octopus_vms.py",
+                   "octopus_bd.py", "octopus_imagen.py", "octopus_reinstalar.py")
+_ultimo_intento_actualizar = [0.0]
+
+
+def huella_agente(carpeta: Path | None = None) -> str:
+    """La misma cuenta que hace el servidor (lib/admin_panel.py, _paquete_agente) con los archivos de esta carpeta."""
+    base = carpeta or Path(__file__).resolve().parent
+    h = hashlib.sha256()
+    for n in sorted(ARCHIVOS_AGENTE):
+        f = base / n
+        if f.exists():
+            h.update(n.encode() + b"\0" + f.read_bytes().replace(b"\r\n", b"\n") + b"\0")
+    return h.hexdigest()[:16]
+
+
+def actualizar_agente(cfg: dict, huella_servidor: str, carpeta: Path | None = None, reiniciar: bool = True) -> str:
+    """Descarga los archivos nuevos del servidor, comprueba que están bien y los pone. Devuelve qué ha pasado.
+    Nunca a mitad de una copia; si algo falla, se queda el agente de antes (y se reintenta en una hora)."""
+    base = carpeta or Path(__file__).resolve().parent
+    if not huella_servidor or huella_servidor == huella_agente(base):
+        return "al día"
+    if leer_progreso():
+        return "esperando: hay una copia en marcha"
+    if time.time() - _ultimo_intento_actualizar[0] < 3600:
+        return "esperando: se reintenta dentro de un rato"
+    _ultimo_intento_actualizar[0] = time.time()
+    try:
+        r = _https(cfg, "/api/agente/actualizacion", {}, timeout=120)
+        nuevos = {n: base64.b64decode(b) for n, b in (r.get("archivos") or {}).items() if n in ARCHIVOS_AGENTE}
+        if "zerotouch_agent.py" not in nuevos:
+            return "el servidor no ha mandado el agente"
+        for n, b in nuevos.items():             # que de verdad sea Python que se puede ejecutar
+            compile(b, n, "exec")
+        tmp = base / ".actualizando"
+        shutil.rmtree(tmp, ignore_errors=True)
+        tmp.mkdir()
+        for n, b in nuevos.items():
+            (tmp / n).write_bytes(b)
+        if huella_agente(tmp) != r.get("huella"):
+            shutil.rmtree(tmp, ignore_errors=True)
+            return "los archivos no han llegado bien (se reintentará)"
+        for n in nuevos:                         # el de antes se guarda al lado por si hiciera falta volver
+            if (base / n).exists():
+                shutil.copy2(base / n, base / (n + ".anterior"))
+            os.replace(tmp / n, base / n)
+        shutil.rmtree(tmp, ignore_errors=True)
+    except Exception as exc:
+        return f"no se pudo actualizar ({exc}); sigue el de antes"
+    log(f"Agente actualizado a la versión del servidor ({r.get('version', '?')}): se reinicia solo")
+    if reiniciar:
+        threading.Timer(3, lambda: os._exit(1)).start()   # el sistema lo vuelve a arrancar ya con el nuevo
+    return "actualizado"
 
 
 def _archivo_pid() -> Path:

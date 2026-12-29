@@ -12,7 +12,14 @@ Pone en marcha y vigila (si uno se cae, se vuelve a arrancar):
 from __future__ import annotations
 
 import os
-import shutil
+
+# En Windows, la variable TZ con un nombre como «Europe/Madrid» la malinterpreta Windows (la lee como «hora universal»)
+# y todas las horas del panel salían con una hora de menos. Windows ya sabe su zona horaria: se quita antes de que
+# nada mire la hora (y antes de arrancar el panel y los demás programas). Visto en el servidor de pruebas.
+if os.name == "nt" and "/" in os.environ.get("TZ", ""):
+    os.environ["OCTOPUS_TZ"] = os.environ.pop("TZ")
+
+import shutil  # noqa: E402
 import signal
 import subprocess
 import sys

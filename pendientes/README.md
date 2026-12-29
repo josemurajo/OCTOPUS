@@ -58,13 +58,14 @@ Se hacen al acabar la prueba de copia y recuperación, cada uno con su prueba en
   clara; gráficas con los primeros puntos (3.1.7).
 - ⬜ Que los demás avisos también se miren unos a otros (que no digan «no he podido arreglarlo» cuando solo hay
   que esperar).
-- ⬜ **Comandos de Linux en un servidor Windows** («sudo bash octopus.sh ajustes» en la regla 3-2-1).
-- ⬜ La página de actualización **no se refresca sola** (se quedó en «en marcha» tras acabar).
-- ⬜ **Horas con una hora de menos** en el servidor Windows (Python no entiende «Europe/Madrid»).
-- ⬜ La copia de la versión anterior va **fuera de la carpeta** (`D:\OCTOPUS.anterior`): dentro, sin romper la vuelta atrás.
-- ⬜ **Los agentes no se actualizan solos** cuando se actualiza el servidor.
-- ⬜ **Discos de máquinas virtuales en la copia normal**: saltárselos si está la copia de máquinas virtuales.
-- ⬜ **Pruebas más reales en GitHub**: miles de archivos, y fallar si el registro del agente tiene errores.
+- ✅ Comandos de Linux en un servidor Windows (3.1.8).
+- ✅ La página de actualización se refresca sola y dice «Listo» (3.1.8).
+- ✅ Horas con una hora de menos en el servidor Windows (3.1.8; comprobado en el PC: 02:29 en vez de 03:29).
+- ✅ La copia de la versión anterior va dentro (`D:\OCTOPUS\version_anterior`) (3.1.8).
+- ✅ Los agentes se actualizan solos (3.1.8) — falta verlo en el portátil al publicar.
+- ✅ Discos de máquinas virtuales fuera de la copia normal si está su copia propia (3.1.8).
+- ⬜ Avisar en la ficha si un equipo tiene discos de máquinas virtuales en la copia normal (y proponer su copia).
+- ✅ Pruebas más reales en GitHub: 3.000 archivos con tildes y registro del agente sin errores (3.1.8).
 - ⬜ PowerShell 5.1 (Windows 10) no conecta con el panel («Error inesperado de envío»); curl y Python sí.
 
 ## 3. Reinstalar o cambiar de sistema a distancia

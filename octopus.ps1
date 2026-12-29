@@ -152,7 +152,8 @@ switch ($Orden) {
     }
     "actualizar-pedido" { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Raiz "actualizador.ps1") }
     "volver" {
-        $ant = "$Raiz.anterior"
+        $ant = "$Raiz\version_anterior"
+        if (-not (Test-Path "$ant\lib\servidor.py")) { $ant = "$Raiz.anterior" }   # instalaciones de antes de la 3.1.8
         if (-not (Test-Path "$ant\lib\servidor.py")) { Write-Host "No hay version anterior guardada"; exit 1 }
         Parar
         & robocopy $ant $Raiz /E /NFL /NDL /NJH /NJS /NP | Out-Null

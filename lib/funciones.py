@@ -248,6 +248,10 @@ FUNCIONES: list[dict] = [
                 "programas y ajustes), hecha con la herramienta que trae Windows, en un disco USB o una carpeta de red. "
                 "Se recupera con un USB de instalación de Windows, sin OCTOPUS. Solo Windows.",
      "no_mac": True, "solo_windows": True},
+    {"clave": "actualizar_agentes", "grupo": "equipos", "nivel": "basico", "defecto": True,
+     "nombre": "Los equipos se actualizan solos",
+     "explica": "Cuando el servidor se actualiza, el programa de cada equipo se pone al día solo (sin ir a ellos). "
+                "Espera a que no esté copiando y, si algo sale mal, sigue con el de antes."},
     {"clave": "reinstalar_sistema", "grupo": "equipos", "nivel": "experto", "defecto": False, "en_pruebas": True,
      "nombre": "Reinstalar o cambiar de sistema (a distancia)",
      "explica": "Poner de nuevo el sistema de un equipo (o cambiarlo: Windows ↔ Linux) sin ir a él y que vuelvan "

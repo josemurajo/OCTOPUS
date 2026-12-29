@@ -122,6 +122,48 @@ def unidad():
     t = c.get("/ajustes").get_data(as_text=True)
     chk("Encendidas (" in t and "Apagadas (" in t and 'class="chip-fun' in t,
         "Ajustes: la tarjeta «Funciones» enseña qué está encendido y qué no")
+    # actualizaciones: la página se refresca sola mientras se actualiza y luego dice «Listo»
+    import actualizar as _act, json as _json
+    _act.DIR.mkdir(parents=True, exist_ok=True)
+    (_act.DIR / "pedida").write_text("9.9.9")
+    t = c.get("/ajustes").get_data(as_text=True)
+    chk('id="act-marcha"' in t and "se actualiza sola" in t, "actualizando: la página avisa de que se refresca sola")
+    (_act.DIR / "pedida").unlink()
+    (_act.DIR / "resultado.json").write_text(_json.dumps({"ok": True, "detalle": "Actualizado", "fecha": __import__("datetime").datetime.now().astimezone().isoformat()}))
+    t = c.get("/ajustes").get_data(as_text=True)
+    chk("Listo: ya tienes la versión" in t, "al acabar: «Listo, ya tienes la versión…»")
+    (_act.DIR / "resultado.json").unlink()
+    chk("sudo bash" not in c.get("/ajustes").get_data(as_text=True) or os.name != "nt", "en Windows no salen comandos de Linux")
+    # los agentes se actualizan solos: la huella del servidor y la del agente son la misma cuenta; se actualiza
+    # entero, guarda el de antes, no pone archivos rotos y no lo hace a mitad de una copia
+    import base64 as _b64, shutil as _sh, tempfile as _tf
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "agentes"))
+    import zerotouch_agent as ag
+    huella, archivos = a._paquete_agente()
+    chk(ag.huella_agente(Path(__file__).resolve().parents[2] / "agentes") == huella, "agente y servidor calculan la misma huella", huella)
+    chk(c.post("/api/agente/actualizacion").status_code == 401, "solo un agente de verdad puede pedir el agente nuevo")
+    viejo = Path(_tf.mkdtemp())
+    for n, b in archivos.items():
+        (viejo / n).write_bytes(b.replace(b"AGENT_VERSION", b"AGENT_VERSION_VIEJA", 1) if n == "zerotouch_agent.py" else b)
+    paquete = {"huella": huella, "version": "9.9", "archivos": {n: _b64.b64encode(b).decode() for n, b in archivos.items()}}
+    ag._https = lambda cfg, ruta, datos, timeout=0: paquete
+    ag.leer_progreso = lambda: {"porcentaje": 10}
+    chk(ag.actualizar_agente({}, huella, carpeta=viejo, reiniciar=False).startswith("esperando"), "no se actualiza a mitad de una copia")
+    ag.leer_progreso = lambda: None
+    ag._ultimo_intento_actualizar[0] = 0
+    chk(ag.actualizar_agente({}, huella, carpeta=viejo, reiniciar=False) == "actualizado" and ag.huella_agente(viejo) == huella
+        and (viejo / "zerotouch_agent.py.anterior").exists(), "se pone al día solo y guarda el de antes")
+    chk(ag.actualizar_agente({}, huella, carpeta=viejo, reiniciar=False) == "al día", "si ya está al día, no hace nada")
+    roto = dict(paquete, archivos=dict(paquete["archivos"], **{"zerotouch_agent.py": _b64.b64encode(b"def roto(:").decode()}))
+    ag._https = lambda cfg, ruta, datos, timeout=0: roto
+    (viejo / "octopus_bd.py").write_bytes(b"# distinto\n")
+    ag._ultimo_intento_actualizar[0] = 0
+    r = ag.actualizar_agente({}, "otra", carpeta=viejo, reiniciar=False)
+    chk(r.startswith("no se pudo") and b"def roto" not in (viejo / "zerotouch_agent.py").read_bytes(),
+        "si llega un archivo roto, no se pone nada y sigue el de antes", r)
+    _sh.rmtree(viejo, ignore_errors=True)
+    chk(any(f["clave"] == "actualizar_agentes" and f["defecto"] for f in __import__("funciones").FUNCIONES),
+        "«Los equipos se actualizan solos» viene encendida")
     # Ajustes → Funciones: un solo «Guardar cambios» para todo (antes, un botón por función)
     t = c.get("/ajustes/funciones").get_data(as_text=True)
     chk(t.count('type="submit" id="guardar-boton"') == 1 and ">Guardar</button>" not in t and 'onchange="this.form.submit()"' not in t,

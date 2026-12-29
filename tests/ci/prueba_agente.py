@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sqlite3
 import sys
 import time
@@ -47,6 +48,12 @@ def preparar(so: str, equipo: str, datos: str, destino: str) -> int:
     (d / "critico").mkdir(parents=True, exist_ok=True)
     (d / "critico" / "config.txt").write_text("config original", encoding="utf-8")
     (d / "documento.txt").write_text("datos importantes", encoding="utf-8")
+    # como un equipo de verdad: miles de archivos y nombres con tildes, eñes y espacios (con 2 archivos no salían
+    # los fallos que sí salieron en el portátil de pruebas)
+    for i in range(3000):
+        sub = d / "muchos" / f"carpeta {i // 300} año"
+        sub.mkdir(parents=True, exist_ok=True)
+        (sub / f"archivo ñ {i}.txt").write_text(f"contenido {i} canción", encoding="utf-8")
     conn = sqlite3.connect(DB)
     if not conn.execute("SELECT 1 FROM systems WHERE hostname = ?", (equipo,)).fetchone():
         conn.execute("INSERT INTO systems (hostname, ip_address, os_family, status, notes) VALUES (?, '127.0.0.1', ?, 'unknown', ?)",
@@ -61,6 +68,22 @@ def preparar(so: str, equipo: str, datos: str, destino: str) -> int:
         z.extractall(destino)
         print("Instalador del panel:", ", ".join(z.namelist()))
     return 0
+
+
+MALOS_EN_REGISTRO = ("IncompleteRead", "RemoteDisconnected", "Traceback", "UnicodeDecodeError", "No se pudieron leer los ajustes")
+
+
+def errores_en_registro() -> None:
+    """Que la copia salga bien no basta: el registro del agente no puede tener errores escondidos (así se escapó el
+    «IncompleteRead» de la monitorización y de los ajustes, que solo se vio en el portátil de pruebas)."""
+    sitios = [Path(os.environ.get("PROGRAMDATA", "C:/ProgramData")) / "Octopus" / "agent.log",
+              Path("/Library/Logs/Octopus/agent.log"), Path("/var/log/octopus/agent.log")]
+    reg = next((f for f in sitios if f.exists()), None)
+    if not reg:
+        resultado(True, "registro del agente sin errores escondidos", "(no se encuentra el registro)")
+        return
+    lineas = [l for l in reg.read_text(encoding="utf-8", errors="replace").splitlines() if any(m in l for m in MALOS_EN_REGISTRO)]
+    resultado(not lineas, "registro del agente sin errores escondidos", "; ".join(lineas[-3:]))
 
 
 def pedir(equipo: str, metodo: str, ruta: str, datos=None, segundos: float = 120) -> dict:
@@ -99,6 +122,15 @@ def probar(equipo: str, datos: str) -> int:
     resultado(r.get("status") == "success" and n > 0, "carpeta restaurada", f"{n} elementos {r.get('message', '')}")
     r = pedir(equipo, "GET", "/snapshots", segundos=120)
     resultado(r.get("status") == "success" and r.get("count", 0) > 0, "el agente lista sus copias", f"{r.get('count')} copias")
+    # una carpeta con tildes y eñes, entre miles de archivos (y en Windows, pedida con otras mayúsculas)
+    carpeta = d / "muchos" / "carpeta 3 año"
+    shutil.rmtree(carpeta)
+    pedida = str(carpeta).replace("carpeta 3 año", "CARPETA 3 AÑO") if os.name == "nt" else str(carpeta)
+    r = pedir(equipo, "POST", "/webhook/restaurar-archivo", {"archivo": pedida}, segundos=600)
+    n = len(list(carpeta.iterdir())) if carpeta.exists() else 0
+    bien = n == 300 and (carpeta / "archivo ñ 900.txt").read_text(encoding="utf-8") == "contenido 900 canción"
+    resultado(r.get("status") == "success" and bien, "carpeta con tildes recuperada entre miles de archivos", f"{n} de 300 {r.get('message', '')}")
+    errores_en_registro()
     print(f"\nRESUMEN: {'TODO CORRECTO' if not FALLOS else 'FALLOS: ' + ', '.join(FALLOS)}")
     return 1 if FALLOS else 0
 

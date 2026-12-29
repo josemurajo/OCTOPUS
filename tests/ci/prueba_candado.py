@@ -113,6 +113,14 @@ chk(a._buscar_sin_mayusculas(b, "C/Users/Otro") is None, "y si no está, lo dice
 r = a.run_cmd([sys.executable, "-c", "import sys; sys.stdout.buffer.write('Configuración local ñ'.encode('utf-8'))"])
 chk("Configuración" in r.stdout or r.returncode == 0, "las salidas con tildes no rompen nada")
 
+# discos de máquinas virtuales: fuera de la copia normal solo si su copia propia está activa
+a.AJUSTES_SERVIDOR["vms"] = {"activa": False}
+chk("*.vdi" not in a.opciones_backup({}), "sin copia de máquinas virtuales: sus discos siguen en la copia normal")
+a.AJUSTES_SERVIDOR["vms"] = {"activa": True}
+o = a.opciones_backup({})
+chk("*.vdi" in o and "*.vhdx" in o and "*.vmdk" in o, "con ella activa: los discos van en su copia propia, no en la normal")
+a.AJUSTES_SERVIDOR.pop("vms", None)
+
 # el detector de ataques: con pocos archivos repasa cada 10 s; si repasar tarda mucho, espera más (≤ 5 % del tiempo)
 chk(a._espera_detector(10, 0.2) == 10, "equipo normal: el detector repasa cada 10 s")
 e = a._espera_detector(10, 30)

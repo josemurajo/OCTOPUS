@@ -316,7 +316,7 @@ def autocopia(env: dict) -> dict:
                 run([restic_bin(), "forget", "--prune", "--host", "octopus-servidor", "--keep-daily", "14",
                      "--keep-weekly", "8", "--keep-monthly", "12"], env=e)
         if not env.get("OFFSITE_RESTIC_REPOSITORY"):
-            partes.append("sin almacen externo (recomendado: configuralo con  sudo bash octopus.sh ajustes  - ver PRODUCCION.md)")
+            partes.append("sin almacen externo (recomendado: configuralo con " + ("octopus.ps1 ajustes" if os.name == "nt" else "sudo bash octopus.sh ajustes") + " - ver PRODUCCION.md)")
         return {"ok": ok, "detalle": "; ".join(partes)}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

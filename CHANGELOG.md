@@ -10,6 +10,20 @@ instalan versiones con esa firma. Lo más nuevo, arriba.
   Visto en la prueba con el portátil (la recuperación, con el nombre exacto, salió perfecta: 4 de 4 archivos idénticos).
 - **Rutas con tildes en Windows**: lo que contesta el motor de copias se lee en UTF-8 (antes, con nombres como
   «Configuración local», la respuesta podía perderse entera).
+- **Los equipos se actualizan solos** (Ajustes → Funciones, encendida de serie): cuando el servidor se actualiza, el
+  programa de cada equipo se pone al día solo, sin ir a ellos. Espera a que no esté copiando, comprueba que los
+  archivos han llegado enteros y que funcionan, guarda los de antes y, si algo sale mal, sigue con el de antes.
+- **Horas bien en el servidor de Windows**: salían con una hora de menos (Windows malinterpretaba la zona horaria
+  «Europe/Madrid» que le ponía el instalador y usaba la hora universal).
+- **La página de actualización se refresca sola** mientras se actualiza (también mientras el panel se reinicia) y al
+  terminar dice «Listo: ya tienes la versión…».
+- **La copia de la versión anterior va dentro de la carpeta de OCTOPUS** en Windows (`version_anterior`), no al lado;
+  la vieja de fuera se borra sola al guardar la nueva. «Volver a la versión anterior» sigue funcionando.
+- **En Windows ya no salen comandos de Linux** («sudo bash…»): se dice lo que sirve en ese servidor.
+- **Los discos de máquinas virtuales ya no van en la copia normal** si está activa «Copias de máquinas virtuales»
+  (allí se copian bien, con la máquina quieta); antes salían en las dos, y en la normal podían salir rotos.
+- **Pruebas automáticas más reales**: con 3.000 archivos con tildes y eñes, y fallan si el registro del agente tiene
+  errores escondidos aunque la copia salga bien.
 - **«¿Está listo para reinstalar?» más fino**: cuenta la memoria instalada (4 GB salían como 3,9 y «no valía» para
   Windows 11) y, si la tarjeta de red por cable está en error, lo dice así en vez de «no tiene».
 

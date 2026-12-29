@@ -656,7 +656,7 @@ En el panel, este aviso tiene el botón **«Solucionar»**.
 **Cómo se arregla:**
 
 1. Pulsa «Solucionar» para repetirla ahora.
-2. Si usas almacén externo, comprueba la conexión a Internet y que sus claves siguen siendo válidas (sudo bash octopus.sh ajustes).
+2. Si usas almacén externo, comprueba la conexión a Internet y que sus claves siguen siendo válidas (ajustes del servidor: «sudo bash octopus.sh ajustes» en Linux y Mac; «octopus.ps1 ajustes» en Windows, en PowerShell como administrador).
 
 En el panel, este aviso tiene el botón **«Solucionar»**.
 

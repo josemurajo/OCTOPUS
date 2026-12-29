@@ -204,9 +204,22 @@
     <button class="btn" type="submit">Buscar actualizaciones</button></form>
   <p class="hint">Los botones son por si no se ha actualizado solo por lo que sea, o si lo quieres hacer ya sin esperar a la noche.</p>
   {% if act_estado.pedida %}
-  <div class="notice atencion" style="margin-top:14px"><strong>Actualización a la {{ act_estado.pedida }} en marcha</strong>{{ act_estado.estado }}
+  <div class="notice atencion" style="margin-top:14px" id="act-marcha"><strong>Actualización a la {{ act_estado.pedida }} en marcha</strong>{{ act_estado.estado }}
+    <p class="small muted" style="margin-top:4px">⏳ Esta página se actualiza sola: no hace falta recargarla. El panel se
+      reinicia un momento al terminar.</p>
     <form method="post" action="{{ url_for('actualizar_ahora') }}" style="margin-top:8px"><input type="hidden" name="accion" value="cancelar">
       <button class="btn btn-small" type="submit">Cancelar la petición</button></form></div>
+  <script>
+  // se queda mirando hasta que la actualización acaba (también mientras el panel se reinicia) y entonces recarga
+  (function () {
+    setInterval(function () {
+      fetch(location.pathname, {cache: 'no-store', credentials: 'same-origin'})
+        .then(function (r) { return r.ok ? r.text() : ''; })
+        .then(function (h) { if (h && h.indexOf('id="act-marcha"') < 0) location.reload(); })
+        .catch(function () {});
+    }, 8000);
+  })();
+  </script>
   {% elif act.hay_nueva %}
   <form method="post" action="{{ url_for('actualizar_ahora') }}" style="display:flex; gap:10px; flex-wrap:wrap; align-items:end; margin-top:14px"
         data-confirm="¿Actualizar OCTOPUS a la versión {{ act.remota }}? El panel se reiniciará solo en unos minutos.">
@@ -214,8 +227,11 @@
       <input type="password" id="actpw" name="password" required autocomplete="current-password"></div>
     <button class="btn btn-primary" type="submit">Actualizar ahora a la {{ act.remota }}</button>
   </form>
-  {% if not act_estado.actualizador %}<p class="hint">El actualizador automático no está activado en este servidor (en Windows aún no existe):
-    se actualiza a mano con <span class="mono">sudo bash octopus.sh actualizar</span>.</p>{% endif %}
+  {% if not act_estado.actualizador %}<p class="hint">El actualizador automático no está activado en este servidor:
+    se actualiza a mano con {{ orden_ajustes() | replace('ajustes', 'actualizar') }}.</p>{% endif %}
+  {% endif %}
+  {% if act_recien %}
+  <div class="notice ok" style="margin-top:14px"><strong>✓ Listo: ya tienes la versión {{ version }}</strong>Si ves algo raro, pulsa Ctrl+F5 para que el navegador cargue lo nuevo.</div>
   {% endif %}
   {% if act_estado.resultado and act_estado.resultado.detalle %}
   <p class="small" style="margin-top:12px">Última actualización ({{ act_estado.resultado.fecha | hace }}):

@@ -33,6 +33,7 @@ import threading
 import re
 import sqlite3
 import hashlib
+import base64
 import secrets
 from datetime import datetime, timedelta
 from markupsafe import escape as html_escape
@@ -2117,7 +2118,7 @@ def _semaforo_321(lista):
     externo_ok = externo and bool(auto.get('ok')) and 'externo' in str(auto.get('detalle', ''))
     if not externo:
         falta_ext = ('Configura un almacén externo (Backblaze, Wasabi, S3 o un NAS en otro sitio) con '
-                     '«sudo bash octopus.sh ajustes». Está explicado en PRODUCCION.md.')
+                     + _orden_ajustes() + '. Está explicado en PRODUCCION.md.')
     else:
         falta_ext = 'El almacén externo está configurado pero la última copia allí no salió bien: revisa los avisos.'
     luces = [
@@ -2751,6 +2752,16 @@ def equipo_destino(system_id):
                            modos=_destinos.MODOS, online=agentes.estado_equipo(row)['online'])
 
 
+def _orden_ajustes() -> str:
+    """Cómo se abren los ajustes del servidor EN ESTE servidor (en Windows no hay «sudo bash»)."""
+    if os.name == 'nt':
+        return f'«{os.path.join(BASE_DIR, "octopus.ps1")} ajustes» (en PowerShell como administrador, en el propio servidor)'
+    return '«sudo bash octopus.sh ajustes» (en el propio servidor)'
+
+
+app.jinja_env.globals['orden_ajustes'] = _orden_ajustes
+
+
 def copiando(equipo):
     """La copia en marcha de un equipo, lista para enseñar: porcentaje, GB, archivos y cuánto queda (o None)."""
     p = _ordenes.progreso(equipo if isinstance(equipo, str) else equipo['hostname'])
@@ -3272,6 +3283,12 @@ def ajustes():
     import mantenimiento as _mant
     with get_db_connection() as c:
         kit = c.execute("SELECT timestamp FROM audit_logs WHERE action = 'RECOVERY_KIT' ORDER BY timestamp DESC LIMIT 1").fetchone()
+    _act_est = __import__('actualizar').estado()
+    _r = _act_est.get('resultado') or {}
+    _f = agentes.parse_time(_r.get('fecha')) if _r.get('fecha') else None
+    # «Listo, ya tienes la versión…» durante un rato después de actualizar (para que se vea que ha terminado)
+    _act_recien = bool(_r.get('ok') and not _act_est.get('pedida') and _f
+                       and (datetime.now(timezone.utc) - _f).total_seconds() < 1800)
     # resumen para la tarjeta «Funciones»: qué está encendido y qué no (para que nada quede escondido)
     _enc = [f for f in _fun.FUNCIONES if _fun.activa(f['clave'])]
     _apag = [f for f in _fun.FUNCIONES if not _fun.activa(f['clave'])]
@@ -3283,7 +3300,7 @@ def ajustes():
                            mant=_mant.leer_estado(), mant_nombres=_mant.NOMBRES,
                            kit_fecha=kit['timestamp'] if kit else None,
                            ajustes_copias=_ajustes_copias(), act=_av.leer_actualizacion(),
-                           act_estado=__import__('actualizar').estado(), version=_av.version_local(),
+                           act_estado=_act_est, act_recien=_act_recien, version=_av.version_local(),
                            act_solo=config_manager.get_config('actualizar_solo') is not False,
                            act_atascada=__import__('actualizar').automatica_atascada(_av.leer_actualizacion().get('remota', '')))
 
@@ -3544,6 +3561,8 @@ def api_agente_ordenes():
     mon_activa = _fun.activa('monitorizacion') and _mon.activa(row['id'])
     return jsonify({'ordenes': _ordenes.pendientes(row['hostname']), 'espera': _ordenes.INTERVALO_AGENTE,
                     'ajustes': _ajustes_agente(row),
+                    # si el servidor tiene un agente más nuevo, el agente se lo pide y se pone al día solo
+                    'agente_version': _paquete_agente()[0] if _fun.activa('actualizar_agentes') else '',
                     # al momento: si se activa la monitorización o alguien abre su pantalla, el agente lo sabe ya
                     'monitor': {'activa': mon_activa, 'intervalo': _mon.intervalo(row['id']) if mon_activa else 300}})
 
@@ -3556,6 +3575,42 @@ def api_agente_ajustes():
     if not row:
         return jsonify({'error': 'no autorizado'}), 401
     return jsonify({'ajustes': _ajustes_agente(row)})
+
+
+# Archivos del agente que se actualizan solos (los mismos que lleva el instalador). Vienen de la versión firmada del
+# servidor y viajan por la conexión cifrada y comprobada de cada agente (su certificado y su clave propios).
+ARCHIVOS_AGENTE = ("zerotouch_agent.py", "octopus_discreto.py", "octopus_monitor.py", "octopus_vms.py",
+                   "octopus_bd.py", "octopus_imagen.py", "octopus_reinstalar.py")
+_paquete_cache = {}
+
+
+def _paquete_agente():
+    """(huella, {archivo: bytes}) de los archivos del agente que tiene este servidor. La huella es la misma cuenta
+    que hace el agente con los suyos (agentes/zerotouch_agent.py, huella_agente): si no coinciden, toca ponerse al día."""
+    base = Path(BASE_DIR) / 'agentes'
+    marca = tuple((n, (base / n).stat().st_mtime if (base / n).exists() else 0) for n in ARCHIVOS_AGENTE)
+    if _paquete_cache.get('marca') != marca:
+        archivos = {n: (base / n).read_bytes() for n in ARCHIVOS_AGENTE if (base / n).exists()}
+        h = hashlib.sha256()
+        for n in sorted(archivos):
+            h.update(n.encode() + b'\0' + archivos[n].replace(b'\r\n', b'\n') + b'\0')
+        _paquete_cache.update(marca=marca, huella=h.hexdigest()[:16], archivos=archivos)
+    return _paquete_cache['huella'], _paquete_cache['archivos']
+
+
+@app.route('/api/agente/actualizacion', methods=['POST'])
+@limiter.exempt
+def api_agente_actualizacion():
+    """El agente se pone al día solo: le damos los archivos nuevos (solo a agentes de verdad, con su clave)."""
+    row = _agente_autenticado()
+    if not row:
+        return jsonify({'error': 'no autorizado'}), 401
+    if not _fun.activa('actualizar_agentes'):
+        return jsonify({'error': 'apagado'}), 403
+    huella, archivos = _paquete_agente()
+    log_audit(None, 'AGENTE_ACTUALIZA', f'{row["hostname"]} descarga el agente {huella}', request.remote_addr)
+    return jsonify({'huella': huella, 'version': _av.version_local(),
+                    'archivos': {n: base64.b64encode(b).decode() for n, b in archivos.items()}})
 
 
 @app.route('/api/agente/resultado', methods=['POST'])

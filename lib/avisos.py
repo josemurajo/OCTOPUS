@@ -179,7 +179,8 @@ CATALOGO: dict[str, dict] = {
         "por_que": "Sin ella, si se pierde el servidor sería más difícil recuperarlo todo.",
         "pasos": ["Pulsa «Solucionar» para repetirla ahora.",
                   "Si usas almacén externo, comprueba la conexión a Internet y que sus claves siguen siendo válidas "
-                  "(sudo bash octopus.sh ajustes).",
+                  "(ajustes del servidor: «sudo bash octopus.sh ajustes» en Linux y Mac; «octopus.ps1 ajustes» en Windows, en "
+                  "PowerShell como administrador).",
                   "Detalle: {detalle}"],
         "accion": "copia_servidor", "boton": "Repetir la copia del servidor"},
     "OCT-SRV-02": {
