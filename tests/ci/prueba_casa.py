@@ -117,6 +117,13 @@ def unidad():
         post(f"/equipos/{eq['id']}/copia", {}, f"/equipos/{eq['id']}")
     chk(len(_ag.trabajos_de(eq["id"], 50)) == antes, "pulsar «copia» 5 veces mientras copia no pide ninguna copia más")
     chk("data-progreso-sid" in c.get("/inicio").get_data(as_text=True), "Inicio también enseña la barra")
+    # copia rápida: restic aún no ha dicho el porcentaje → barra que se mueve y cuánto lleva, no «0 %» parada
+    _o.guardar_progreso(eq["hostname"], {"tipo": "copia", "fase": "preparando", "porcentaje": 0, "inicio": time.time() - 12})
+    j = c.get(f"/api/equipos/{eq['id']}/progreso").get_json()["copiando"]
+    chk(j["preparando"] and j["etiqueta"].startswith("lleva ") and "Mirando qué ha cambiado" in j["texto"],
+        "sin porcentaje todavía: dice que está mirando qué ha cambiado y cuánto lleva", j)
+    t = c.get(f"/equipos/{eq['id']}").get_data(as_text=True)
+    chk('progreso esperando' in t and "0 %" not in t, "y la barra va y viene en vez de quedarse en 0 %")
     _o.guardar_progreso(eq["hostname"], None)
     chk(c.get(f"/api/equipos/{eq['id']}/progreso").get_json()["copiando"] is None, "al acabar la copia, la barra se va")
     t = c.get("/ajustes").get_data(as_text=True)
@@ -222,6 +229,25 @@ def unidad():
         and oi.destino_valido("rm -rf") is None and oi.destino_valido("\\\\srv") is None,
         "destino: unidad o carpeta de red, y nada más")
     chk(not a._fun.para_equipo("imagen_disco", "linux")[0], "en Linux no se ofrece")
+    # carpeta de red: el agente es SYSTEM y en casa necesita usuario y contraseña (29/12/2026)
+    post(f"/equipos/{sid}/imagen", {"activa": "on", "destino": "\\\\192.168.1.34\\OCTOPUS_imagenes", "dias": "7",
+                                    "usuario": "PC\\octopus_imagen", "clave": "Secreta-123"}, f"/equipos/{sid}/imagen")
+    fila = a._get_system(sid)
+    im = a.agentes.notas_equipo(fila).get("imagen") or {}
+    chk(im.get("usuario") == "PC\\octopus_imagen" and im.get("clave_cifrada") and "Secreta-123" not in json.dumps(im),
+        "carpeta de red: guarda el usuario y la contraseña CIFRADA", im)
+    aj = a._ajustes_agente(fila)["imagen"]
+    chk(aj["usuario"] == "PC\\octopus_imagen" and aj["clave"] == "Secreta-123", "y se la pasa al agente para entrar", aj)
+    post(f"/equipos/{sid}/imagen", {"activa": "on", "destino": "\\\\192.168.1.34\\OCTOPUS_imagenes", "dias": "7",
+                                    "usuario": "PC\\octopus_imagen", "clave": ""}, f"/equipos/{sid}/imagen")
+    chk(a._ajustes_agente(a._get_system(sid))["imagen"]["clave"] == "Secreta-123",
+        "guardar sin escribir otra vez la contraseña no la borra")
+    t = c.get(f"/equipos/{sid}/imagen").get_data(as_text=True)
+    chk("Carpeta de red: usuario y contraseña" in t and "Secreta-123" in t and "Apúntalos en papel" in t,
+        "la página enseña los datos para recuperar desde la carpeta de red")
+    with a.get_db_connection() as cx:
+        audit = " ".join(r[0] or "" for r in cx.execute("SELECT details FROM audit_logs").fetchall())
+    chk("Secreta-123" not in audit, "la contraseña no sale en el registro de auditoría")
     cm.set_config("imagen_disco", False)
 
     # «Este ordenador solo es para trabajar en la máquina virtual» y la máquina con OCTOPUS dentro

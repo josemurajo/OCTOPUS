@@ -49,7 +49,8 @@ def _descifrar(db_file, texto: str) -> dict:
 def leer(notas: dict) -> dict:
     """Lo que se puede enseñar en el panel (sin contraseñas)."""
     d = notas.get("destino") or {}
-    return {"tipo": d.get("tipo") or "octopus", "modo": d.get("modo") or "en_lugar", "donde": d.get("donde") or ""}
+    return {"tipo": d.get("tipo") or "octopus", "modo": d.get("modo") or "en_lugar", "donde": d.get("donde") or "",
+            "red_usuario": d.get("red_usuario") or ""}
 
 
 def activo(notas: dict) -> bool:
@@ -80,6 +81,14 @@ def guardar(db_file, notas: dict, form: dict) -> tuple[dict, str | None]:
         if len(ruta) < 2 or "\n" in ruta:
             return notas, "Escribe la carpeta (por ejemplo D:\\Copias o \\\\NAS\\copias)."
         donde, sec["repo"] = ruta, ruta
+        # carpeta de red en Windows: el agente es SYSTEM y, en una red de casa, Windows no le deja entrar en la
+        # carpeta de otro ordenador sin usuario y contraseña (revisión del 29/12/2026: antes fallaba siempre)
+        if ruta.startswith("\\\\"):
+            usuario, clave = (form.get("red_usuario") or "").strip(), form.get("red_clave") or ""
+            if usuario and not clave and usuario == sec_ant.get("red_usuario"):
+                clave = sec_ant.get("red_clave", "")
+            if usuario:
+                sec["red_usuario"], sec["red_clave"] = usuario[:120], clave[:200]
     elif tipo == "s3":
         ep, bucket = (form.get("endpoint") or "").strip().rstrip("/"), (form.get("bucket") or "").strip().strip("/")
         if not ep.startswith(("https://", "http://")) or not bucket:
@@ -108,7 +117,8 @@ def guardar(db_file, notas: dict, form: dict) -> tuple[dict, str | None]:
             netloc = f"{quote(usuario, safe='')}:{quote(clave, safe='')}@{netloc}"
         sec["repo"] = "rest:" + urlunsplit((p.scheme, netloc, p.path, "", ""))
         sec["rest_usuario"], sec["rest_clave"] = usuario, clave
-    notas["destino"] = {"tipo": tipo, "modo": modo, "donde": donde[:300], "secreto": _cifrar(db_file, sec)}
+    notas["destino"] = {"tipo": tipo, "modo": modo, "donde": donde[:300], "secreto": _cifrar(db_file, sec),
+                        "red_usuario": sec.get("red_usuario", "")}
     notas.pop("destino_anterior", None)
     return notas, None
 
@@ -121,8 +131,11 @@ def para_agente(db_file, notas: dict) -> dict:
     sec = _descifrar(db_file, d.get("secreto", ""))
     if not sec.get("repo") or not sec.get("clave_repo"):
         return {}
-    return {"tipo": d["tipo"], "modo": d.get("modo", "en_lugar"), "repo": sec["repo"], "password": sec["clave_repo"],
-            "env": sec.get("env") or {}, "retencion": RETENCION}
+    r = {"tipo": d["tipo"], "modo": d.get("modo", "en_lugar"), "repo": sec["repo"], "password": sec["clave_repo"],
+         "env": sec.get("env") or {}, "retencion": RETENCION}
+    if sec.get("red_usuario"):
+        r["red"] = {"usuario": sec["red_usuario"], "clave": sec.get("red_clave", "")}
+    return r
 
 
 def para_kit(db_file, equipos: list) -> str:

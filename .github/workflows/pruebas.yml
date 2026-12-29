@@ -47,6 +47,8 @@ jobs:
         run: python tests/ci/prueba_candado.py
       - name: Reinstalar o cambiar de sistema - paso 0 (¿está listo el equipo?)
         run: python tests/ci/prueba_reinstalar.py
+      - name: Red de casa (el servidor cambia de IP, carpetas de red con usuario, permisos, restaurar sin borrar)
+        run: python tests/ci/prueba_red_casa.py
       - name: Copias cortadas o fallidas (se repiten solas)
         run: python tests/ci/prueba_reintentos.py
       - name: Avisos por Telegram (largos, sin token, aviso si fallan)

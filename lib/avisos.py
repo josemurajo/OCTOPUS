@@ -586,6 +586,11 @@ _TU_CASO = [
     (r"error 401.*unauthorized|error 404.*not found|^unauthorized",
      "el token del bot no es válido (se cambió o se revocó)",
      "Pide el token en @BotFather, pégalo en Ajustes → Telegram y pulsa «Solucionar»."),
+    (r"no se puede entrar en la carpeta de red|system error 1326|error de sistema 1326|error 86|error de sistema 53|system error 53",
+     "Windows no deja entrar en la carpeta de red (usuario o contraseña que no valen, o el otro ordenador apagado)",
+     "Si la carpeta está en el servidor OCTOPUS: ficha del equipo → Imagen de disco → «Guardarla en el servidor "
+     "OCTOPUS» (lo vuelve a preparar solo). Si es de un NAS u otro PC, comprueba que está encendido y escribe bien "
+     "su usuario y contraseña."),
     (r"no space|espacio insuficiente|not enough space|disk full|disco lleno|enospc|quota exceeded|sin sitio",
      "no hay sitio libre en el disco",
      "Libera espacio (vacía la papelera, borra descargas o temporales) o amplía el disco, y pulsa «Solucionar»."),

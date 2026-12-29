@@ -1,8 +1,8 @@
 {# Barra de «Copiando…» de un equipo: se mueve sola (pregunta al panel cada 3 s) y, al acabar, recarga la página #}
 {% macro barra(p, sid, pequena=False) %}
-<div class="progreso{{ ' pequena' if pequena }}" data-progreso-sid="{{ sid }}" role="progressbar" aria-valuemin="0"
+<div class="progreso{{ ' pequena' if pequena }}{{ ' esperando' if p.preparando }}" data-progreso-sid="{{ sid }}" role="progressbar" aria-valuemin="0"
      aria-valuemax="100" aria-valuenow="{{ p.porcentaje }}">
-  <div class="progreso-cab"><strong data-p-titulo>{{ p.titulo }}</strong><span data-p-pct>{{ p.porcentaje | round | int }} %</span></div>
+  <div class="progreso-cab"><strong data-p-titulo>{{ p.titulo }}</strong><span data-p-pct>{{ p.etiqueta or ((p.porcentaje | round | int) ~ ' %') }}</span></div>
   <div class="progreso-fondo"><div class="progreso-lleno" data-p-lleno style="width:{{ p.porcentaje }}%"></div></div>
   {% if not pequena %}<p class="small muted" data-p-texto style="margin-top:4px">{{ p.texto }}</p>{% endif %}
 </div>

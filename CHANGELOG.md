@@ -3,6 +3,26 @@
 Cada versión publicada va firmada por José Murillo Rajo. Los servidores se actualizan solos (o desde el panel) y solo
 instalan versiones con esa firma. Lo más nuevo, arriba.
 
+## Próxima versión (sin publicar todavía) - fallos «de red de casa» y de seguridad
+
+- **Seguridad: las carpetas del servidor en Windows, solo para el sistema y los administradores.** Instalado en otro
+  disco (D:\OCTOPUS), heredaba los permisos del disco y cualquier cuenta del PC podía cambiar OCTOPUS (que funciona
+  como SYSTEM), leer sus contraseñas o **borrar las copias**. El servidor lo arregla solo al arrancar.
+- **El servidor cambia de IP y todo sigue funcionando.** En casa el router da las IP solas: tras un apagón el PC del
+  servidor puede tener otra y los equipos se quedaban sin servidor. Ahora el servidor renueva su certificado con la IP
+  nueva y cada equipo lo busca solo en la red (solo acepta al que tiene SU certificado).
+- **Imagen de disco en el servidor con un botón**: «Guardarla en el servidor OCTOPUS» prepara la carpeta compartida,
+  un usuario propio y su contraseña. Antes, guardarla en una carpeta de red fallaba siempre en casa (el agente es
+  SYSTEM y Windows no le dejaba entrar sin usuario y contraseña). También se pueden poner a mano para un NAS.
+- **Copiar a una carpeta de red** (destinos): ahora con usuario y contraseña, por el mismo motivo.
+- **«Restaurar limpio» ya no borra lo que no se copia**: antes vaciaba la carpeta entera y se perdían, por ejemplo,
+  los perfiles del navegador y los programas de AppData\Local. Ahora lo que no estaba en la copia se aparta a una
+  cuarentena (se puede recuperar) y lo que nunca se copia no se toca.
+- **Lo recuperado vuelve a ser de su dueño** (antes quedaba a nombre de SYSTEM). Visto en el portátil de pruebas.
+- **Barra de copia en copias rápidas**: antes se quedaba en «0 %»; ahora se mueve y dice cuánto lleva mientras mira
+  qué ha cambiado.
+- **Firmar sin frase de paso** (opcional): `herramientas/QUITAR_FRASE_FIRMA.bat`, una sola vez.
+
 ## 3.1.8 - 2026-12-29 (los equipos se actualizan solos y arreglos de la prueba con el portátil)
 
 - **Recuperar en Windows aunque las mayúsculas no coincidan**: Windows no distingue «PRUEBA» de «prueba», pero al

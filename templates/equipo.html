@@ -26,7 +26,7 @@
   <div class="actions">
     {% set cop = copiando(s) %}
     {% if puede_actuar() and cop %}
-    <button class="btn btn-primary" type="button" disabled title="Ya está copiando: cuando acabe, aparecerá la copia">Copiando… {{ cop.porcentaje | round | int }} %</button>
+    <button class="btn btn-primary" type="button" disabled title="Ya está copiando: cuando acabe, aparecerá la copia">Copiando… {{ cop.etiqueta if not cop.preparando else "" }}</button>
     {% elif puede_actuar() %}
     <form method="post" action="{{ url_for('equipo_copia', system_id=s.id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

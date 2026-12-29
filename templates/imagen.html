@@ -14,6 +14,17 @@
 <p class="hint">{{ s.hostname }} está apagado o sin conexión: puedes guardar los ajustes igualmente.</p>
 {% endif %}
 
+{% if en_servidor and puede_actuar() %}
+<form method="post" class="card" data-confirm="OCTOPUS creará en este servidor una carpeta compartida solo para las imágenes, con un usuario propio (octopus_imagen) y una contraseña que no hace falta que sepas. Ocupará más o menos lo que ocupe el disco de Windows del equipo." data-si="Sí, prepararla">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="accion" value="servidor">
+  <h2>Lo más fácil: guardarla en este servidor</h2>
+  <p>OCTOPUS lo prepara todo solo (la carpeta, el usuario y la contraseña). No tienes que escribir nada.
+    {% if carpeta_servidor.libre_gb %}Espacio libre aquí: <strong>{{ carpeta_servidor.libre_gb | round | int }} GB</strong>.{% endif %}</p>
+  <button class="btn btn-primary btn-big" type="submit">{{ 'Volver a prepararla' if carpeta_servidor.lista and im.destino and 'OCTOPUS_imagenes' in im.destino else 'Guardarla en el servidor OCTOPUS' }}</button>
+  <p class="hint">En una carpeta de red, Windows guarda solo la última imagen (cada vez sustituye a la anterior).</p>
+</form>
+{% endif %}
+
 <form method="post" class="card">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <div class="field"><label><input type="checkbox" name="activa" {{ 'checked' if im.activa }} style="width:20px;height:20px">
@@ -22,6 +33,14 @@
     <input id="destino" name="destino" value="{{ im.destino or '' }}" placeholder="E:   o   \\NAS\copias" style="max-width:320px">
     <p class="hint">Un disco USB (su letra, por ejemplo <code>E:</code>) o una carpeta de red (<code>\\NAS\copias</code>).
       Nunca el mismo disco de Windows.</p></div>
+  <details{{ ' open' if (im.destino or '').startswith('\\\\') }}><summary>Carpeta de red: usuario y contraseña</summary>
+    <p class="hint">Hacen falta para entrar en una carpeta de otro ordenador o de un NAS (sin ellos, Windows no deja
+      escribir la imagen). Si eliges «Guardarla en el servidor OCTOPUS», se ponen solos.</p>
+    <div class="field"><label for="usuario">Usuario</label>
+      <input id="usuario" name="usuario" value="{{ im.usuario or '' }}" placeholder="NAS\usuario" style="max-width:320px" autocomplete="off"></div>
+    <div class="field"><label for="clave">Contraseña</label>
+      <input id="clave" name="clave" type="password" value="" placeholder="{{ '(guardada; escribe otra solo para cambiarla)' if im.clave_cifrada else '' }}" style="max-width:320px" autocomplete="new-password"></div>
+  </details>
   <div class="field"><label for="dias">Cada cuántos días</label>
     <input id="dias" name="dias" type="number" min="1" max="60" value="{{ im.dias or 7 }}" style="max-width:100px"></div>
   {% if puede_actuar() %}<button class="btn btn-primary" type="submit">Guardar</button>{% endif %}
@@ -48,5 +67,12 @@
   <h2>Cómo recuperar el ordenador entero</h2>
   <p>No hace falta OCTOPUS (por eso sirve cuando todo ha fallado):</p>
   <ol>{% for paso in como %}<li>{{ paso }}</li>{% endfor %}</ol>
+  {% if clave_red and (im.destino or '').startswith('\\\\') %}
+  <details><summary>Datos de la carpeta de red (te los pedirá Windows al recuperar)</summary>
+    <p>Carpeta: <code>{{ im.destino }}</code><br>Usuario: <code>{{ im.usuario }}</code><br>
+      Contraseña: <code>{{ clave_red }}</code></p>
+    <p class="hint">Apúntalos en papel junto al USB de Windows: el día que haga falta, el panel puede no estar a mano.</p>
+  </details>
+  {% endif %}
 </div>
 {% endblock %}

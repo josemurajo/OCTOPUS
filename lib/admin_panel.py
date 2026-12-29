@@ -2639,7 +2639,18 @@ def _ajustes_agente(row):
 def _imagen_ajustes(row):
     im = agentes.notas_equipo(row).get('imagen') or {}
     return {'activa': bool(im.get('activa')) and _fun.activa('imagen_disco') and (row['os_family'] or '') == 'windows',
-            'destino': im.get('destino') or '', 'dias': im.get('dias') or 7}
+            'destino': im.get('destino') or '', 'dias': im.get('dias') or 7,
+            # carpeta de red: el agente es SYSTEM y en casa necesita usuario y contraseña para entrar (29/12/2026)
+            'usuario': im.get('usuario') or '', 'clave': _imagen_clave(im)}
+
+
+def _imagen_clave(im):
+    if not im.get('clave_cifrada'):
+        return ''
+    try:
+        return _dosfa.descifrar(DB_FILE, im['clave_cifrada'])
+    except Exception:
+        return ''
 
 
 def _bd_credenciales(bd):
@@ -2781,8 +2792,15 @@ def copiando(equipo):
         minutos = int((time.time() - p['inicio']) // 60)
         partes.append('empezó hace ' + (f'{minutos} min' if minutos < 120 else f'{minutos // 60} h'))
     nombre = {'completa': 'Copia completa', 'copia': 'Copiando'}.get(p.get('tipo'), 'Copiando')
-    return {'porcentaje': round(p.get('porcentaje') or 0, 1), 'titulo': nombre + '…',
-            'texto': ' · '.join(partes) if p.get('fase') == 'copiando' else 'Preparando la copia (mirando qué ha cambiado)…'}
+    pct = round(p.get('porcentaje') or 0, 1)
+    # restic no dice el porcentaje hasta que ha mirado un rato qué ha cambiado (y en una copia rápida, nunca): en vez
+    # de una barra parada en 0 %, una que se mueve y cuánto lleva (visto en el portátil de pruebas, 29/12/2026)
+    preparando = p.get('fase') != 'copiando' or pct <= 0
+    lleva = int(time.time() - p['inicio']) if p.get('inicio') else 0
+    etiqueta = (f'lleva {lleva} s' if lleva < 120 else f'lleva {lleva // 60} min') if preparando else f'{round(pct)} %'
+    texto = ('Mirando qué ha cambiado desde la última copia… Si ha cambiado poco, acaba enseguida.' if preparando
+             else ' · '.join(partes))
+    return {'porcentaje': pct, 'titulo': nombre + '…', 'preparando': preparando, 'etiqueta': etiqueta, 'texto': texto}
 
 
 app.jinja_env.globals['copiando'] = copiando
@@ -4502,6 +4520,35 @@ def equipo_imagen(system_id):
             _lanzar_imagen(row)
             flash('Haciendo la imagen de disco. Puedes cerrar esta página: el progreso sale en la ficha del equipo.', 'info')
             return redirect(url_for('equipo', system_id=system_id))
+        if request.form.get('accion') == 'servidor':
+            # «Guardarla en el servidor OCTOPUS»: el servidor prepara su carpeta compartida (lib/carpeta_imagenes.py)
+            import carpeta_imagenes as _ci
+            import configuracion as _conf
+            ip = _conf.leer_env().get('OCTOPUS_IP') or request.host.split(':')[0]
+            r = _ci.preparar(Path(BASE_DIR), ip)
+            if not r.get('ok'):
+                flash('No se ha podido preparar la carpeta del servidor: ' + r.get('mensaje', ''), 'error')
+                return redirect(url_for('equipo_imagen', system_id=system_id))
+            # la contraseña es nueva: se guarda en TODOS los equipos que ya usaban esta carpeta
+            with get_db_connection() as c:
+                for otro in c.execute('SELECT id, hostname, notes FROM systems').fetchall():
+                    n = agentes.notas_equipo(otro)
+                    i = n.get('imagen') or {}
+                    if otro['id'] != system_id and i.get('destino') != r['destino']:
+                        continue
+                    i.update({'destino': r['destino'], 'usuario': r['usuario'],
+                              'clave_cifrada': _dosfa.cifrar(DB_FILE, r['clave'])})
+                    if otro['id'] == system_id:
+                        i['activa'] = True
+                        i.setdefault('dias', 7)
+                    n['imagen'] = i
+                    c.execute('UPDATE systems SET notes = ? WHERE id = ?', (json.dumps(n), otro['id']))
+                    agentes.invalidar(otro['id'])
+            log_audit(session['user_id'], 'SYSTEM_SETTINGS',
+                      f'{row["hostname"]}: imagen en la carpeta del servidor {r["destino"]}', request.remote_addr)
+            flash(f'Listo: las imágenes de {row["hostname"]} se guardarán en este servidor ({r["carpeta"]}). '
+                  'Ya puedes pulsar «Hacer una imagen ahora».', 'success')
+            return redirect(url_for('equipo_imagen', system_id=system_id))
         destino = _imi.destino_valido(request.form.get('destino', ''))
         if request.form.get('activa') == 'on' and not destino:
             flash('Escribe dónde guardarla: otra unidad (E:) o una carpeta de red (\\\\NAS\\copias).', 'error')
@@ -4510,12 +4557,23 @@ def equipo_imagen(system_id):
             dias = max(1, min(60, int(request.form.get('dias') or 7)))
         except ValueError:
             dias = 7
-        notas['imagen'] = {'activa': request.form.get('activa') == 'on', 'destino': destino or im.get('destino') or '',
-                           'dias': dias}
+        nuevo = {'activa': request.form.get('activa') == 'on', 'destino': destino or im.get('destino') or '',
+                 'dias': dias}
+        if nuevo['destino'].startswith('\\\\'):
+            usuario = request.form.get('usuario', '').strip()[:120]
+            clave = request.form.get('clave', '')
+            nuevo['usuario'] = usuario
+            if usuario and clave:
+                nuevo['clave_cifrada'] = _dosfa.cifrar(DB_FILE, clave[:200])
+            elif usuario and im.get('usuario') == usuario and im.get('clave_cifrada'):
+                nuevo['clave_cifrada'] = im['clave_cifrada']     # sin escribirla otra vez: se queda la de antes
+        notas['imagen'] = nuevo
         with get_db_connection() as c:
             c.execute('UPDATE systems SET notes = ? WHERE id = ?', (json.dumps(notas), system_id))
         agentes.invalidar(system_id)
-        log_audit(session['user_id'], 'SYSTEM_SETTINGS', f'{row["hostname"]}: imagen={notas["imagen"]}', request.remote_addr)
+        log_audit(session['user_id'], 'SYSTEM_SETTINGS',
+                  f'{row["hostname"]}: imagen activa={nuevo["activa"]} destino={nuevo["destino"]} '
+                  f'usuario={nuevo.get("usuario", "")} cada {dias} días', request.remote_addr)
         flash('Guardado.', 'success')
         return redirect(url_for('equipo_imagen', system_id=system_id))
     info = {}
@@ -4525,8 +4583,12 @@ def equipo_imagen(system_id):
             info = _ord.pedir(row['hostname'], 'GET', '/imagen', None, 60)
         except Exception:
             info = {}
+    import carpeta_imagenes as _ci
+    en_servidor = _ci.disponible()[0]
     return render_template('imagen.html', s=row, im=im, info=info, como=_imi.COMO_RECUPERAR,
-                           trabajos=agentes.trabajos_de(row['id'], 5))
+                           trabajos=agentes.trabajos_de(row['id'], 5), en_servidor=en_servidor,
+                           carpeta_servidor=_ci.estado(Path(BASE_DIR)) if en_servidor else {},
+                           clave_red=_imagen_clave(im) if puede_actuar() else '')
 
 
 @app.route('/equipos/<int:system_id>/reinstalar')

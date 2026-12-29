@@ -60,6 +60,26 @@ def _run(cmd, timeout):
         return subprocess.CompletedProcess(cmd, 1, "", str(exc))
 
 
+def conectar(dest: str, usuario: str | None, clave: str | None) -> str:
+    """Carpeta de red con usuario y contraseña: el agente es SYSTEM y, en una red de casa (sin dominio), Windows no le
+    deja entrar en la carpeta de otro PC sin ellos (visto el 29/12/2026: sin esto la imagen a red fallaba siempre).
+    Devuelve '' si todo bien o el motivo del fallo (sin la contraseña)."""
+    if not dest.startswith("\\\\") or not usuario or SYSTEM != "windows":
+        return ""
+    _run(["net", "use", dest, "/delete", "/y"], timeout=60)
+    r = _run(["net", "use", dest, clave or "", f"/user:{usuario}", "/persistent:no"], timeout=120)
+    if r.returncode != 0:
+        texto = ((r.stdout or "") + " " + (r.stderr or "")).replace(clave or "\0", "***").strip()
+        return ("No se puede entrar en la carpeta de red " + dest + " con su usuario: " + texto[-300:] +
+                " (¿está encendido el servidor? Si cambiaste algo, pulsa otra vez «Guardarla en el servidor OCTOPUS»)")
+    return ""
+
+
+def desconectar(dest: str, usuario: str | None) -> None:
+    if dest.startswith("\\\\") and usuario and SYSTEM == "windows":
+        _run(["net", "use", dest, "/delete", "/y"], timeout=60)
+
+
 def ocupado() -> str:
     """Motivo si la persona está usando el ordenador a fondo (entonces la imagen se deja para luego)."""
     try:
@@ -76,7 +96,8 @@ def ocupado() -> str:
         return ""
 
 
-def hacer(destino: str, incluir: str | None = None, mirar_si_ocupado: bool = True) -> dict:
+def hacer(destino: str, incluir: str | None = None, mirar_si_ocupado: bool = True,
+          usuario: str | None = None, clave: str | None = None) -> dict:
     """Hace la imagen. incluir=None: todo lo necesario para arrancar Windows (-allCritical)."""
     ok, motivo = disponible()
     if not ok:
@@ -93,28 +114,44 @@ def hacer(destino: str, incluir: str | None = None, mirar_si_ocupado: bool = Tru
         m = ocupado()
         if m:
             return {"status": "pospuesta", "message": f"Se deja para luego para no molestar ({m})."}
+    fallo = conectar(dest, usuario, clave)
+    if fallo:
+        return {"status": "error", "message": fallo}
     cmd = [_wbadmin(), "start", "backup", f"-backupTarget:{dest}", "-quiet"]
     cmd += [f"-include:{incluir}"] if incluir else ["-allCritical"]
-    r = _run(cmd, timeout=12 * 3600)
+    try:
+        r = _run(cmd, timeout=12 * 3600)
+        lista = versiones(dest) if r.returncode == 0 else []
+    finally:
+        desconectar(dest, usuario)
     if r.returncode != 0:
         texto = (r.stdout + "\n" + r.stderr).strip()
         return {"status": "error", "message": texto[-800:] or "wbadmin falló"}
-    return {"status": "success", "destino": dest, "versiones": versiones(dest)[:5]}
+    return {"status": "success", "destino": dest, "versiones": lista[:5]}
 
 
-def versiones(destino: str) -> list[str]:
+def versiones(destino: str, usuario: str | None = None, clave: str | None = None) -> list[str]:
     """Las imágenes que hay en ese destino (la más nueva primero), tal como las enseña Windows (MM/DD/AAAA-HH:MM)."""
     dest = destino_valido(destino)
     if not dest or not _wbadmin():
         return []
-    r = _run([_wbadmin(), "get", "versions", f"-backupTarget:{dest}"], timeout=300)
+    if usuario:
+        if conectar(dest, usuario, clave):
+            return []
+        try:
+            r = _run([_wbadmin(), "get", "versions", f"-backupTarget:{dest}"], timeout=300)
+        finally:
+            desconectar(dest, usuario)
+    else:
+        r = _run([_wbadmin(), "get", "versions", f"-backupTarget:{dest}"], timeout=300)
     vistas = list(dict.fromkeys(_RE_VERSION.findall(r.stdout or "")))
     return list(reversed(vistas))
 
 
 COMO_RECUPERAR = [
     "Consigue un USB de instalación de Windows (gratis: en otro PC, busca «Media Creation Tool» de Microsoft).",
-    "Conecta el disco donde está la imagen (o asegúrate de que el PC llega a la carpeta de red).",
+    "Conecta el disco donde está la imagen. Si está en el servidor OCTOPUS (carpeta de red), conecta el PC por cable "
+    "a la red de casa: Windows te pedirá la carpeta, el usuario y la contraseña que salen en esta página.",
     "Arranca el ordenador desde el USB (al encender, F12, F8 o Esc según la marca) → Siguiente → «Reparar el equipo».",
     "Solucionar problemas → «Recuperación de imagen del sistema» → elige la imagen más reciente → Siguiente.",
     "Al terminar, el ordenador queda como estaba el día de la imagen. Lo posterior, recupéralo con OCTOPUS.",

@@ -205,6 +205,9 @@ html[data-tema="oscuro"] img:not([src$=".svg"]) { filter: brightness(.9); }
   background-size: 22px 22px; animation: progreso-mueve 1.2s linear infinite; }
 .progreso.pequena .progreso-fondo { height: 8px; }
 @keyframes progreso-mueve { from { background-position: 0 0; } to { background-position: 22px 0; } }
+/* aún sin porcentaje (mirando qué ha cambiado): un trozo que va y viene, para que se vea que no está parada */
+.progreso.esperando .progreso-lleno { width: 30% !important; animation: progreso-mueve 1.2s linear infinite, progreso-vaiven 1.8s ease-in-out infinite alternate; }
+@keyframes progreso-vaiven { from { margin-left: 0; } to { margin-left: 70%; } }
 @media (prefers-reduced-motion: reduce) { .progreso-lleno { animation: none; } }
 .tema-btn { background: none; border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 4px 9px;
             font-size: 16px; line-height: 1; cursor: pointer; margin-left: 12px; vertical-align: middle; }
@@ -259,7 +262,8 @@ html[data-tema="oscuro"] img:not([src$=".svg"]) { filter: brightness(.9); }
           var p = d.copiando;
           if (!p) { if (!b.dataset.acabada) { b.dataset.acabada = '1'; setTimeout(function () { location.reload(); }, 1500); } return; }
           b.querySelector('[data-p-lleno]').style.width = p.porcentaje + '%';
-          b.querySelector('[data-p-pct]').textContent = Math.round(p.porcentaje) + ' %';
+          b.querySelector('[data-p-pct]').textContent = p.etiqueta || (Math.round(p.porcentaje) + ' %');
+          b.classList.toggle('esperando', !!p.preparando);
           b.setAttribute('aria-valuenow', p.porcentaje);
           var t = b.querySelector('[data-p-texto]'); if (t) t.textContent = p.texto;
         }).catch(function () {});

@@ -12,6 +12,7 @@ Pensado para empaquetarse con PyInstaller: el usuario final no instala Python.
 from __future__ import annotations
 
 import base64
+import fnmatch
 import hashlib
 import hmac
 import http.server
@@ -193,8 +194,33 @@ def destino() -> dict:
     return d if isinstance(d, dict) and d.get("repo") and d.get("password") else {}
 
 
+_red_conectada: dict = {}
+
+
+def conectar_red(ruta: str, red: dict | None) -> None:
+    """Carpeta de red con usuario y contraseña (Windows): el agente es SYSTEM y, en una red de casa, Windows no le deja
+    entrar en la carpeta de otro ordenador sin ellos. Se conecta una vez (hasta que se reinicie el equipo)."""
+    if SYSTEM != "windows" or not str(ruta).startswith("\\\\") or not isinstance(red, dict) or not red.get("usuario"):
+        return
+    partes = str(ruta).lstrip("\\").split("\\")
+    if len(partes) < 2:
+        return
+    recurso = "\\\\" + partes[0] + "\\" + partes[1]
+    if _red_conectada.get(recurso) == red["usuario"] and os.path.isdir(recurso):
+        return
+    run_cmd(["net", "use", recurso, "/delete", "/y"], timeout=60)
+    r = run_cmd(["net", "use", recurso, str(red.get("clave") or ""), "/user:" + str(red["usuario"]),
+                 "/persistent:no"], timeout=120)
+    if r.returncode == 0:
+        _red_conectada[recurso] = red["usuario"]
+    else:
+        texto = ((r.stdout or "") + " " + (r.stderr or "")).replace(str(red.get("clave") or "\0"), "***").strip()
+        log(f"No se puede entrar en la carpeta de red {recurso} con su usuario: {texto[-200:]}")
+
+
 def env_destino(d: dict) -> dict:
     """Entorno de restic para copiar DIRECTAMENTE al otro destino (carpeta, S3, otro almacén)."""
+    conectar_red(str(d.get("repo") or ""), d.get("red"))
     env = os.environ.copy()
     for k in ("RESTIC_CACERT", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"):
         env.pop(k, None)
@@ -839,37 +865,124 @@ def copia_forense(cfg: dict, incidente: str) -> dict:
     return {"status": "success", "snapshot_id": snap, "paths": targets}
 
 
+def _patrones_excluidos(cfg: dict) -> list[str]:
+    o = opciones_backup(cfg)
+    return [o[k + 1] for k in range(len(o) - 1) if o[k] == "--exclude"]
+
+
+def _excluida(ruta: str, patrones: list[str]) -> bool:
+    """¿Esta ruta (o una carpeta que la contiene) está fuera de las copias? Como restic: un patrón con barra mira la
+    ruta entera; uno sin barra («*.tmp»), cada nombre."""
+    import ntpath
+    norma = (lambda x: x.lower().replace("\\", "/")) if SYSTEM == "windows" else (lambda x: x)
+    r = norma(ntpath.normpath(ruta) if SYSTEM == "windows" else os.path.abspath(ruta)).rstrip("/")
+    partes = r.split("/")
+    for pat in patrones:
+        pn = norma(pat).rstrip("/")
+        if "/" in pn:
+            for k in range(1, len(partes) + 1):
+                if fnmatch.fnmatchcase("/".join(partes[:k]), pn):
+                    return True
+        elif any(fnmatch.fnmatchcase(parte, pn) for parte in partes):
+            return True
+    return False
+
+
 def restaurar_limpio(cfg: dict, snapshot: str) -> dict:
-    """Sustituye por completo las carpetas protegidas por su estado en una copia sana
-    (borra lo que haya dejado el ataque: archivos cifrados, notas de rescate...)."""
+    """Deja las carpetas protegidas como estaban en una copia sana (tras un ataque: archivos cifrados, notas de
+    rescate...). Lo que no estaba en esa copia NO se borra: se aparta a la cuarentena (se puede recuperar), y lo que
+    nunca se copia (AppData\\Local, cachés...) no se toca. Antes se borraba TODO lo de la carpeta y se perdían, por
+    ejemplo, los perfiles de Chrome y los programas instalados en AppData\\Local (revisión del 29/12/2026)."""
     suspender_detector(600)
     env = restic_env(cfg)
+    patrones = _patrones_excluidos(cfg)
+    cuarentena = STATE_DIR / "cuarentena" / datetime.now().strftime("%Y%m%d-%H%M%S")
     resultados = []
     for base in backup_paths(cfg):
         in_snap = snapshot_path(base)
         with tempfile.TemporaryDirectory(prefix="octopus_limpio_") as tmp:
-            r = run_cmd([restic_bin(), "restore", snapshot, "--target", tmp, "--include", in_snap], env=env)
+            incluir = "--iinclude" if SYSTEM == "windows" else "--include"
+            r = run_cmd([restic_bin(), "restore", snapshot, "--target", tmp, incluir, in_snap], env=env)
             restored = Path(tmp) / in_snap.lstrip("/")
+            if not restored.exists() and SYSTEM == "windows":
+                restored = _buscar_sin_mayusculas(Path(tmp), in_snap.lstrip("/")) or restored
             if r.returncode != 0 or not restored.exists():
                 resultados.append({"ruta": base, "ok": False, "error": (r.stderr or "no esta en la copia")[:300]})
                 continue
+            apartados = 0
             if os.path.isdir(base):
-                for entry in os.listdir(base):
-                    p = os.path.join(base, entry)
-                    try:
-                        shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
-                    except OSError as exc:
-                        log(f"No se pudo borrar {p}: {exc}")
+                for raiz, dirs, archivos in os.walk(base):
+                    dirs[:] = [d for d in dirs if not _excluida(os.path.join(raiz, d), patrones)
+                               and not os.path.islink(os.path.join(raiz, d))
+                               and not getattr(os.path, "isjunction", lambda _r: False)(os.path.join(raiz, d))]
+                    for nombre in archivos:
+                        actual = os.path.join(raiz, nombre)
+                        if _excluida(actual, patrones):
+                            continue
+                        rel = os.path.relpath(actual, base)
+                        if (restored / rel).exists() or (SYSTEM == "windows" and _buscar_sin_mayusculas(restored, rel)):
+                            continue                  # se sustituye por el de la copia
+                        destino = cuarentena / Path(base).name / rel
+                        try:
+                            destino.parent.mkdir(parents=True, exist_ok=True)
+                            shutil.move(actual, destino)
+                            apartados += 1
+                        except OSError as exc:
+                            log(f"No se pudo apartar {actual}: {exc}")
                 shutil.copytree(restored, base, dirs_exist_ok=True)
+                devolver_dueno(base)
             else:
                 shutil.copy2(restored, base)
-            resultados.append({"ruta": base, "ok": True})
+            resultados.append({"ruta": base, "ok": True, "apartados": apartados})
+            if apartados:
+                log(f"Restauración limpia de {base}: {apartados} archivos que no estaban en la copia, apartados en {cuarentena}")
     aceptar_senuelos_actuales()
     suspender_detector(120)
     _detector_state["mtimes"] = {}
     ok = all(r["ok"] for r in resultados) and resultados
-    return {"status": "success" if ok else "error", "resultados": resultados,
+    return {"status": "success" if ok else "error", "resultados": resultados, "cuarentena": str(cuarentena),
             "message": "" if ok else "Alguna ruta no se pudo restaurar"}
+
+
+def _sid_perfil(ruta: str) -> str | None:
+    """En Windows, la cuenta dueña del perfil (C:\\Users\\X) donde está esta ruta, o None."""
+    if SYSTEM != "windows":
+        return None
+    try:
+        import winreg
+        n = os.path.normcase(os.path.abspath(ruta))
+        clave = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList"
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, clave) as k:
+            for i in range(winreg.QueryInfoKey(k)[0]):
+                sid = winreg.EnumKey(k, i)
+                if not sid.startswith("S-1-5-21-"):
+                    continue                       # solo personas (no SYSTEM ni servicios)
+                with winreg.OpenKey(k, sid) as ks:
+                    perfil = os.path.normcase(os.path.expandvars(winreg.QueryValueEx(ks, "ProfileImagePath")[0]))
+                if n == perfil or n.startswith(perfil.rstrip("\\") + "\\"):
+                    return sid
+    except OSError:
+        pass
+    return None
+
+
+def devolver_dueno(ruta: str) -> None:
+    """Lo recuperado lo escribe el agente (SYSTEM) y quedaba a su nombre: se devuelve a la persona del perfil, para
+    que sea suyo como antes (visto en el portátil de pruebas, 29/12/2026). Fuera de C:\\Users no se toca."""
+    if SYSTEM != "windows" or not os.path.exists(ruta):
+        return
+    sid = _sid_perfil(ruta)
+    if not sid:
+        # C:\\Users entero (restauración limpia): cada perfil, a su persona
+        if os.path.isdir(ruta):
+            for nombre in os.listdir(ruta):
+                hijo = os.path.join(ruta, nombre)
+                if os.path.isdir(hijo) and not os.path.islink(hijo) and _sid_perfil(hijo):
+                    devolver_dueno(hijo)
+        return
+    r = run_cmd(["icacls", ruta, "/setowner", "*" + sid, "/T", "/C", "/Q"], timeout=1800)
+    if r.returncode != 0:
+        log(f"No se pudo devolver el dueño de {ruta}: {(r.stderr or r.stdout or '').strip()[:200]}")
 
 
 def mostrar_aviso(titulo: str, mensaje: str) -> dict:
@@ -1006,7 +1119,9 @@ def backup_paths(cfg: dict, extra=None) -> list[str]:
     paths = _lista_rutas(cfg.get("backup_paths"))
     paths += _lista_rutas(extra)
     if not paths:
-        paths = [str(Path.home())]
+        # el agente es SYSTEM en Windows: su «carpeta personal» es la del sistema, no la de la persona
+        paths = [os.path.join(os.environ.get("SystemDrive", "C:") + "\\", "Users")] if SYSTEM == "windows" \
+            else [str(Path.home())]
     # quitar duplicados, rutas inexistentes y rutas de sistema
     seen, result = set(), []
     for p in paths:
@@ -1156,6 +1271,14 @@ def toca_imagen(ahora: datetime | None = None) -> bool:
     return ((ahora or datetime.now()) - ultima).total_seconds() >= dias * 86400
 
 
+def _versiones_imagen(mod, dest: str) -> list:
+    aj = ajustes_imagen()
+    try:
+        return mod.versiones(dest, aj.get("usuario") or None, aj.get("clave") or None)
+    except TypeError:
+        return mod.versiones(dest)
+
+
 def imagen_disco(cfg: dict, programada: bool = False) -> dict:
     mod = _imagen_mod()
     if mod is None:
@@ -1164,7 +1287,12 @@ def imagen_disco(cfg: dict, programada: bool = False) -> dict:
     if not destino:
         return {"status": "error", "message": "Elige primero dónde guardar la imagen (ficha del equipo)"}
     suspender_detector(12 * 3600)
-    r = mod.hacer(destino, mirar_si_ocupado=programada)
+    aj = ajustes_imagen()
+    try:
+        r = mod.hacer(destino, mirar_si_ocupado=programada, usuario=aj.get("usuario") or None,
+                      clave=aj.get("clave") or None)
+    except TypeError:                      # octopus_imagen.py antiguo (sin carpeta de red con usuario)
+        r = mod.hacer(destino, mirar_si_ocupado=programada)
     aceptar_senuelos_actuales()
     if r.get("status") == "success":
         try:
@@ -1900,6 +2028,7 @@ def restaurar_archivo(cfg: dict, path_archivo: str, snapshot: str = "latest", de
         else:
             os.makedirs(os.path.dirname(original), exist_ok=True)
             shutil.copy2(restored, original)
+    devolver_dueno(original)
     aceptar_senuelos_actuales()
     log(f"Restaurado: {original}")
     return {"status": "success", "file": original}
@@ -1975,6 +2104,7 @@ def traer_de_otro(cfg: dict, snapshot: str, pares: list) -> dict:
                     al_lado += 1
                 shutil.copy2(a, final)
                 traidos += 1
+        devolver_dueno(destino)          # que sea de la persona de este ordenador, no de SYSTEM
     aceptar_senuelos_actuales()
     log(f"Traídos {traidos} archivos de la copia {snapshot} ({al_lado} al lado, {len(fallos)} fallos)")
     if fallos and not traidos:
@@ -2017,7 +2147,7 @@ def despachar(cfg: dict, metodo: str, ruta: str, datos: dict | None = None) -> d
             ok, motivo = mod.disponible()
             dest = str(ajustes_imagen().get("destino") or "")
             return {"status": "success", "disponible": ok, "motivo": motivo,
-                    "versiones": mod.versiones(dest) if ok and dest else []}
+                    "versiones": _versiones_imagen(mod, dest) if ok and dest else []}
         if ruta == "/vms":
             mod = _vms_mod()
             if mod is None:
@@ -2159,6 +2289,94 @@ def _ejecutar_orden(orden: dict) -> None:
     log(f"No se pudo entregar el resultado de la orden {orden.get('ruta')}")
 
 
+CLAVES_DIRECCION = ("ip_cerebro", "servidor", "panel_url", "restic_repository", "cerebro_endpoint")
+
+
+def _es_nuestro_servidor(ip: str, puerto: int, ca: str) -> bool:
+    """¿En esa IP contesta el servidor OCTOPUS de ESTE equipo? Solo si su certificado lo firma nuestra autoridad
+    (la clave de esa autoridad solo la tiene nuestro servidor): nadie más de la red puede hacerse pasar por él."""
+    import ssl
+    try:
+        ctx = ssl.create_default_context(cafile=ca)
+        ctx.check_hostname = False          # el certificado aún lleva la IP vieja; lo que cuenta es quién lo firma
+        with socket.create_connection((ip, puerto), timeout=2) as sock:
+            with ctx.wrap_socket(sock, server_hostname=ip):
+                return True
+    except (OSError, ssl.SSLError, ValueError):
+        return False
+
+
+def buscar_servidor_movido(cfg: dict) -> str | None:
+    """En casa el router da las IP solas y, tras un apagón o un reinicio del router, el PC del servidor puede acabar
+    con otra. Antes los equipos se quedaban sin servidor para siempre (revisión del 29/12/2026). Si no contesta, se
+    busca en la misma red un servidor con NUESTRO certificado y se apunta su IP nueva. Devuelve la IP nueva o None."""
+    vieja = str(cfg.get("ip_cerebro") or "")
+    ca = ca_servidor(cfg)
+    try:
+        ip_vieja = ipaddress.ip_address(vieja)
+    except ValueError:
+        return None                              # con un nombre (no una IP) ya lo resuelve el DNS
+    if not ca or not ip_vieja.is_private or ip_vieja.version != 4:
+        return None
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as u:
+            u.connect((vieja, 9))                # no envía nada: solo pregunta por qué tarjeta se sale a esa red
+            mia = u.getsockname()[0]
+    except OSError:
+        return None
+    red = ipaddress.ip_network(mia + "/24", strict=False)
+    if ip_vieja not in red:
+        return None
+    from urllib.parse import urlsplit
+    puerto = urlsplit(str(cfg.get("panel_url") or "https://x:8080")).port or 8080
+    candidatas = []
+    lock = threading.Lock()
+
+    def probar(ip):
+        try:
+            with socket.create_connection((ip, puerto), timeout=0.6):
+                pass
+        except OSError:
+            return
+        with lock:
+            candidatas.append(ip)
+
+    hilos = []
+    for h in red.hosts():
+        ip = str(h)
+        if ip in (vieja, mia):
+            continue
+        t = threading.Thread(target=probar, args=(ip,), daemon=True)
+        t.start()
+        hilos.append(t)
+        if len(hilos) % 64 == 0:
+            for t in hilos[-64:]:
+                t.join(2)
+    for t in hilos:
+        t.join(2)
+    nueva = next((ip for ip in sorted(candidatas) if _es_nuestro_servidor(ip, puerto, ca)), None)
+    if not nueva:
+        return None
+    ruta = cfg.get("_config_path")
+    if not ruta:
+        return None
+    try:
+        with open(ruta, encoding="utf-8-sig") as fh:
+            datos = json.load(fh)
+        for clave in CLAVES_DIRECCION:
+            if isinstance(datos.get(clave), str) and vieja in datos[clave]:
+                datos[clave] = re.sub(r"(?<![\d.])" + re.escape(vieja) + r"(?![\d.])", nueva, datos[clave])
+        tmp = ruta + ".nuevo"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(datos, fh, indent=2, ensure_ascii=False)
+        os.replace(tmp, ruta)
+    except (OSError, ValueError) as exc:
+        log(f"El servidor está ahora en {nueva}, pero no se pudo apuntar ({exc})")
+        return None
+    log(f"El servidor OCTOPUS ha cambiado de dirección ({vieja} → {nueva}): apuntada, todo sigue igual")
+    return nueva
+
+
 def bucle_ordenes() -> None:
     """Pregunta al servidor cada pocos segundos si hay ordenes. Asi el equipo no necesita puertos abiertos."""
     log("Conexion con el servidor: el agente recoge sus ordenes por HTTPS")
@@ -2208,6 +2426,12 @@ def bucle_ordenes() -> None:
             if fallos in (1, 5) or fallos % 60 == 0:
                 log(f"No se puede contactar con el servidor ({exc.__class__.__name__}: {exc}); se reintenta")
             espera = min(5 * fallos, 60)
+            if fallos == 8 or fallos % 30 == 0:      # unos 4 min sin servidor; luego cada media hora
+                try:
+                    if buscar_servidor_movido(cfg):
+                        fallos, espera = 0, 1
+                except Exception as exc2:            # buscarlo nunca debe tumbar el agente
+                    log(f"No se pudo buscar el servidor en la red: {exc2}")
         time.sleep(max(espera, 0.5))
 
 

@@ -2,7 +2,7 @@
 
 ✅ = hecho · ⬜ = falta · 🟡 = hecho pero «en pruebas» (falta probarlo en algo real)
 
-Actualizado: 28/12/2026 07:00 (3.1.6 publicada; 3.1.7 en pruebas de GitHub; prueba con el portátil en pausa).
+Actualizado: 29/12/2026 09:20 (3.1.8 publicada e instalada; arreglos «de red de casa» en `main`, sin versión aún).
 El detalle antiguo, con la historia de cada cosa, está en [historial.md](historial.md).
 
 ## Índice
@@ -30,7 +30,15 @@ Cada paso se comprueba con datos, sin dar nada por hecho.
   Salió un fallo de mayúsculas en Windows (arreglado en 3.1.8).
 - ✅ «¿Está listo para reinstalar?» en el portátil real: listo; vio Secure Boot, UEFI, sin TPM 2.0 y la tarjeta por
   cable en error (dos detalles arreglados en 3.1.8).
-- ⬜ Imagen de disco de Windows (en el pen de 84 GB o en el PC) y recuperarla.
+- ✅ 3.1.8 instalada en el servidor (firma comprobada) y en el portátil.
+- ✅ Autoactualización del agente de verdad: un archivo «viejo» a propósito → se dio cuenta en 2 s, se bajó el bueno
+  y volvió a arrancar a los 9 s.
+- ✅ Copia con el agente 3.1.8 (23 s).
+- ✅ Borrar y recuperar una carpeta real del escritorio («diabetes a la carta»): 13 de 13 archivos idénticos, con sus
+  fechas. Salió que quedaban a nombre de SYSTEM (arreglado en main). Copia aparte en
+  `C:\Users\octoprueba\PRUEBA_diabetes_apartada` (borrar al acabar, preguntando).
+- ⬜ Imagen de disco del portátil en el servidor («Guardarla en el servidor OCTOPUS», D: tiene 1,5 TB libres) y
+  recuperarla. Hace falta la versión nueva.
 - ⬜ USB de rescate en el pen de 84 GB (se borra el pen).
 - ⬜ Cambiar de sistema: Windows → Ubuntu y luego Ubuntu → Windows, y que vuelvan los archivos (ver 3).
 - ⬜ Al terminar: cerrar el SSH del portátil (deshacer usuario `octoprueba`, OpenSSH y cortafuegos) y borrar la
@@ -67,6 +75,16 @@ Se hacen al acabar la prueba de copia y recuperación, cada uno con su prueba en
 - ⬜ Avisar en la ficha si un equipo tiene discos de máquinas virtuales en la copia normal (y proponer su copia).
 - ✅ Pruebas más reales en GitHub: 3.000 archivos con tildes y registro del agente sin errores (3.1.8).
 - ⬜ PowerShell 5.1 (Windows 10) no conecta con el panel («Error inesperado de envío»); curl y Python sí.
+
+## 2b. Revisión «lo que en casa falla» (29/12/2026, arreglado en main, falta versión)
+
+- ✅ Carpeta del servidor en Windows con permisos de «cualquier usuario» (podían borrar las copias): se cierra sola.
+- ✅ El PC del servidor cambia de IP (DHCP del router): el servidor renueva el certificado y los equipos lo buscan.
+- ✅ Imagen de disco y destinos a carpeta de red: sin usuario y contraseña, el agente (SYSTEM) no podía entrar.
+- ✅ «Restaurar limpio» borraba AppData\Local entero (perfiles del navegador, programas): ahora aparta, no borra.
+- ✅ Lo recuperado quedaba a nombre de SYSTEM.
+- ✅ Barra en 0 % en copias rápidas.
+- ⬜ Probar todo esto en el PC y el portátil reales con la versión nueva.
 
 ## 3. Reinstalar o cambiar de sistema a distancia
 

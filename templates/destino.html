@@ -28,7 +28,12 @@
       <div class="campos">
         <div class="field" style="margin:0"><label for="ruta">Carpeta (vista desde el propio equipo)</label>
           <input id="ruta" name="ruta" value="{{ d.donde if d.tipo == 'carpeta' }}" placeholder="D:\Copias   o   \\NAS\copias   o   /mnt/nas/copias">
-          <p class="hint">Si es una carpeta de red, el equipo tiene que poder entrar en ella sin pedir contraseña.</p></div>
+          <p class="hint">Si es una carpeta de red de Windows o de un NAS (<code>\\NAS\copias</code>), escribe
+            también su usuario y contraseña: sin ellos Windows no deja escribir en ella.</p></div>
+        <div class="field" style="margin:0"><label for="red_usuario">Usuario de la carpeta de red</label>
+          <input id="red_usuario" name="red_usuario" autocomplete="off" value="{{ d.red_usuario or '' }}" placeholder="NAS\usuario"></div>
+        <div class="field" style="margin:0"><label for="red_clave">Contraseña de la carpeta de red</label>
+          <input id="red_clave" name="red_clave" type="password" autocomplete="new-password" placeholder="{{ '(guardada; escribe otra solo para cambiarla)' if d.red_usuario }}"></div>
       </div>
       {% elif k == 's3' %}
       <div class="campos">

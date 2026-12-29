@@ -63,10 +63,52 @@ def preparar_carpetas() -> None:
     BOVEDA.mkdir(parents=True, exist_ok=True)
 
 
+def ips_de_este_equipo() -> tuple[set[str], str]:
+    """(todas las IPv4 de este equipo, la de la tarjeta por la que sale a la red)."""
+    import socket
+    todas = set()
+    try:
+        todas = {ai[4][0] for ai in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)}
+    except OSError:
+        pass
+    principal = ""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as u:
+            u.connect(("8.8.8.8", 53))       # no envía nada: solo pregunta por qué tarjeta se sale
+            principal = u.getsockname()[0]
+            todas.add(principal)
+    except OSError:
+        pass
+    return todas, principal
+
+
+def ip_cambiada() -> str | None:
+    """En casa el router da las IP solas: tras un apagón el PC del servidor puede tener otra. Antes el certificado se
+    quedaba con la vieja y ningún equipo podía volver a conectar (revisión del 29/12/2026). Devuelve la IP nueva."""
+    if os.environ.get("OCTOPUS_NATIVO") != "1" or os.environ.get("OCTOPUS_PUBLIC_HOST"):
+        return None
+    import ipaddress
+    ip = os.environ.get("OCTOPUS_IP", "").strip()
+    try:
+        if not ipaddress.ip_address(ip).is_private or ipaddress.ip_address(ip).is_loopback:
+            return None
+    except ValueError:
+        return None
+    todas, principal = ips_de_este_equipo()
+    if not principal or ip in todas or not ipaddress.ip_address(principal).is_private:
+        return None
+    return principal
+
+
 def actualizar_ip() -> None:
     """La IP la decide el instalador del equipo anfitrion (OCTOPUS_IP); si cambia, se actualiza
     (y se emite un certificado nuevo con la misma autoridad: los equipos siguen confiando)."""
     import configuracion
+    nueva = ip_cambiada()
+    if nueva:
+        log(f"La IP de este servidor ha cambiado ({os.environ.get('OCTOPUS_IP')} → {nueva}): se actualiza el "
+            f"certificado; los equipos lo encuentran solos")
+        os.environ["OCTOPUS_IP"] = nueva
     ip = os.environ.get("OCTOPUS_IP", "").strip()
     cambios = False
     for clave in ("OCTOPUS_IP", "OCTOPUS_PUBLIC_HOST"):
@@ -224,6 +266,10 @@ def main() -> int:
     signal.signal(signal.SIGTERM, terminar)
     signal.signal(signal.SIGINT, terminar)
     preparar_carpetas()
+    if os.name == "nt":   # que otras cuentas del PC no puedan cambiar OCTOPUS ni borrar las copias (lib/permisos.py)
+        import permisos
+        threading.Thread(target=permisos.proteger, args=([BASE_DIR, DATA, BOVEDA, boveda_actual()], log),
+                         daemon=True).start()
     import configuracion
     configuracion.preparar(HTPASSWD)
     actualizar_ip()
@@ -242,7 +288,16 @@ def main() -> int:
         mostrar_acceso_en_registro(cred)
     espera: dict[str, float] = {}
     flag = DATA / "reiniciar_servicios"   # lo pone el panel tras renovar el certificado (boton Solucionar)
+    mirar_ip = time.time()
     while not _parar.wait(2):
+        if time.time() - mirar_ip > 300:      # cada 5 min: ¿le ha dado el router otra IP a este PC?
+            mirar_ip = time.time()
+            try:
+                if ip_cambiada():
+                    actualizar_ip()
+                    flag.write_text("0", encoding="utf-8")   # panel y almacén, con el certificado nuevo
+            except Exception as exc:
+                log(f"No se pudo comprobar la IP: {exc}")
         try:
             if flag.exists() and time.time() >= float(flag.read_text(encoding="utf-8").strip() or 0):
                 flag.unlink(missing_ok=True)

@@ -23,6 +23,8 @@ que haya (copias, etc.) y responde. El servidor **nunca entra** en los equipos: 
 - `PROBAR_OCTOPUS.wsb` + `herramientas/sandbox/` — prueba completa en el Espacio aislado de Windows (no deja rastro en el PC)
 - `lib/casa.py` + `templates/bienvenida.html`, `casa.html` — «¿casa o empresa?», modo casa: proteger este ordenador, elegir el disco de las copias y pasarlas
 - `agentes/octopus_discreto.py` — modo discreto: la copia va despacio o en «no molestar» si el usuario juega o usa el equipo a fondo
+- `lib/permisos.py` — Windows: deja las carpetas del servidor (programa, datos, copias) solo para SYSTEM y Administradores (lo llama `servidor.py` al arrancar)
+- `lib/carpeta_imagenes.py` — Windows: la carpeta compartida del servidor para las imágenes de disco (usuario propio y contraseña; botón en la página «Imagen de disco»)
 - `lib/destinos.py` + `templates/destino.html` — destinos de copia: un equipo copia directo a otra carpeta, NAS o S3 (OCTOPUS manda y vigila)
 - `lib/ubicacion.py` — dónde están las copias (país/UE), lo que cobra cada nube por sacar datos y cuánto tarda recuperar un equipo (función `donde_y_coste`)
 - `lib/tunel.py` + `herramientas/tunel_servidor.sh` — equipos en la nube: túnel WireGuard (claves, configuraciones; el script del servidor lo activa) (función `tunel_nube`)
