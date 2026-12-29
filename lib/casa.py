@@ -120,15 +120,16 @@ def discos() -> list[dict]:
     """[{ruta, nombre, libre_gb, total_gb, externo, sistema, actual}] - el del sistema marcado (no sirve para copias)."""
     lista: list[dict] = []
     if SISTEMA == "windows":
-        ps = ("$s=$env:SystemDrive[0]; $sd=(Get-Partition -DriveLetter $s -ErrorAction SilentlyContinue).DiskNumber;"
+        # salida en UTF-8 (un disco llamado «Copias José» o «Imágenes» rompía la lectura en un Windows en español)
+        ps = ("[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); $s=$env:SystemDrive[0]; $sd=(Get-Partition -DriveLetter $s -ErrorAction SilentlyContinue).DiskNumber;"
               "Get-Partition | Where-Object DriveLetter | ForEach-Object { $d=Get-Disk -Number $_.DiskNumber;"
               "$v=Get-Volume -DriveLetter $_.DriveLetter -ErrorAction SilentlyContinue;"
               "if ($v) { [pscustomobject]@{letra=[string]$_.DriveLetter; disco=$_.DiskNumber; sd=$sd;"
               "bus=[string]$d.BusType; nombre=$v.FileSystemLabel; libre=$v.SizeRemaining; total=$v.Size } } }"
               "| ConvertTo-Json -Compress")
         try:
-            r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, errors="replace",
-                               timeout=60, creationflags=0x08000000)
+            r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", timeout=60, creationflags=0x08000000)
             datos = json.loads(r.stdout or "[]")
             datos = datos if isinstance(datos, list) else [datos]
         except Exception:
@@ -145,7 +146,10 @@ def discos() -> list[dict]:
             for letra in string.ascii_uppercase:
                 raiz = f"{letra}:\\"
                 if os.path.exists(raiz):
-                    u = shutil.disk_usage(raiz)
+                    try:
+                        u = shutil.disk_usage(raiz)
+                    except OSError:        # lector de tarjetas o DVD vacío
+                        continue
                     lista.append({"ruta": raiz, "nombre": f"Disco {letra}:", "libre_gb": _gb(u.free),
                                   "total_gb": _gb(u.total), "externo": False,
                                   "sistema": raiz[0].upper() == os.environ.get("SystemDrive", "C:")[0].upper()})

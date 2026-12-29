@@ -1145,7 +1145,11 @@ def ruta_permitida(p: str) -> bool:
         n = os.path.normcase(os.path.abspath(p)).rstrip("\\/")
         prohibidas = {os.path.normcase(x).rstrip("\\") for x in
                       ("C:\\", "C:\\Windows", "C:\\Program Files", "C:\\Program Files (x86)", "C:\\ProgramData")}
-        return len(n) > 3 and n not in prohibidas and not n.startswith(os.path.normcase("C:\\Windows\\"))
+        sistema = os.path.normcase(os.environ.get("SystemDrive", "C:")).rstrip("\\/")
+        # otro disco entero (D:\\, E:\\) sí se puede copiar; el del sistema no (revisión de Antigravity)
+        if len(n) <= 2:
+            return n != sistema and len(n) == 2 and n[1] == ":"
+        return n not in prohibidas and not n.startswith(os.path.normcase("C:\\Windows\\"))
     n = os.path.normpath(os.path.abspath(p))
     if SYSTEM == "darwin":
         if n in {"/", "/System", "/Library", "/Applications", "/private", "/usr", "/bin", "/sbin", "/var", "/etc",
@@ -1824,7 +1828,8 @@ def copia_atrasada_loop() -> None:
             if motivo and not esta_aislado():
                 # la copia va en modo discreto: si la persona está jugando o usando el equipo a fondo, se frena sola
                 log(f"Copia otra vez: {motivo}")
-                _marcar_copia_en_marcha(False)
+                if copia_cortada():           # solo si la de antes se cortó de verdad (no si otra sigue copiando)
+                    _marcar_copia_en_marcha(False)
                 copia_programada()
                 time.sleep(600)
                 continue

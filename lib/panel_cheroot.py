@@ -19,7 +19,7 @@ sys.path.insert(0, str(BASE_DIR / "lib"))
 os.chdir(BASE_DIR / "lib")
 
 
-LEER_ANTES_MAX = 32 * 1024 * 1024   # 32 MB: lo que mandan los agentes (ajustes, avisos, monitorización) cabe de sobra
+LEER_ANTES_MAX = 3 * 1024 * 1024    # 3 MB: el panel no acepta más de 2 MB (MAX_CONTENT_LENGTH); antes 32 MB por petición sin entrar
 
 
 def leer_cuerpo_antes(app):

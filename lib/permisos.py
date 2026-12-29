@@ -31,7 +31,7 @@ PERMITIDOS = {SID_SYSTEM, SID_ADMINS}
 _ESCRIBIR = 0x2 | 0x4 | 0x10 | 0x40 | 0x100 | 0x10000 | 0x40000 | 0x80000 | 0x10000000 | 0x40000000
 
 _PS_LEER = (
-    "$a = Get-Acl -LiteralPath $env:OCTOPUS_RUTA_ACL; "
+    "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); $a = Get-Acl -LiteralPath $env:OCTOPUS_RUTA_ACL; "
     "$r = @($a.Access | ForEach-Object { $s = try { $_.IdentityReference.Translate("
     "[Security.Principal.SecurityIdentifier]).Value } catch { $_.IdentityReference.Value }; "
     "@{ sid = $s; derechos = [int64]$_.FileSystemRights; tipo = [string]$_.AccessControlType } }); "
@@ -47,7 +47,8 @@ def leer(ruta: Path) -> dict | None:
     """{'protegida': bool, 'reglas': [{'sid', 'derechos', 'tipo'}]} o None si no se puede leer (FAT32, no existe...)."""
     try:
         r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", _PS_LEER],
-                           capture_output=True, text=True, errors="replace", timeout=60, creationflags=_sin_ventana(),
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
+                           creationflags=_sin_ventana(),
                            env={**os.environ, "OCTOPUS_RUTA_ACL": str(ruta)})
         if r.returncode != 0 or not r.stdout.strip():
             return None

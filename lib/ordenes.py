@@ -49,10 +49,17 @@ def init(db_file: str) -> None:
     conn.close()
 
 
+_wal_puesto: list = []
+
+
 def _db() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_FILE, timeout=30)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
+    # el modo WAL se queda guardado en la base: basta con ponerlo una vez. Ponerlo en cada conexión (varias veces por
+    # segundo con muchos equipos) pedía un bloqueo y en Windows daba «database is locked» (revisión de Antigravity)
+    if not _wal_puesto:
+        conn.execute("PRAGMA journal_mode=WAL")
+        _wal_puesto.append(True)
     return conn
 
 

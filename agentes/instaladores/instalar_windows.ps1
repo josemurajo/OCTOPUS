@@ -88,10 +88,13 @@ if ($Desinstalar) {
             Unregister-ScheduledTask -TaskName $t -Confirm:$false
         }
     }
+    # solo las reglas del AGENTE: las del servidor («OCTOPUS 8080», «OCTOPUS 8000»...) se quedan, que en casa el
+    # servidor puede estar en este mismo PC (antes se borraban y los demas equipos dejaban de llegar)
+    $aislado = [bool](Get-NetFirewallRule -DisplayName 'Octopus-Isolation' -ErrorAction SilentlyContinue)
     Get-NetFirewallRule -DisplayName "$ReglaFw*" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
-    Get-NetFirewallRule -DisplayName 'OCTOPUS*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
-    # por si el equipo estaba aislado por un incidente: volver a la politica normal del cortafuegos
-    Set-NetFirewallProfile -Profile Domain,Private,Public -DefaultOutboundAction Allow -ErrorAction SilentlyContinue
+    Get-NetFirewallRule -DisplayName 'Octopus-*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+    # si el equipo estaba aislado por un incidente: volver a la politica normal del cortafuegos (solo entonces)
+    if ($aislado) { Set-NetFirewallProfile -Profile Domain,Private,Public -DefaultOutboundAction Allow -ErrorAction SilentlyContinue }
     if (Test-Path $WgExe) { Nativo { & $WgExe /uninstalltunnelservice octopus } }
     Get-CimInstance Win32_Process -Filter "Name='python.exe'" -ErrorAction SilentlyContinue |
         Where-Object { $_.CommandLine -like '*zerotouch_agent.py*' } |

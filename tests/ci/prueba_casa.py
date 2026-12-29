@@ -249,6 +249,12 @@ def unidad():
         audit = " ".join(r[0] or "" for r in cx.execute("SELECT details FROM audit_logs").fetchall())
     chk("Secreta-123" not in audit, "la contraseña no sale en el registro de auditoría")
     cm.set_config("imagen_disco", False)
+    # recuperar: la copia tiene que ser de este equipo (todas están en el mismo almacén)
+    import agentes as _ag2
+    antes = len(_ag2.trabajos_de(sid, 50))
+    t = post(f"/equipos/{sid}/restaurar", {"ruta": "C:/x", "copia": "x;rm -rf /"}, f"/equipos/{sid}")
+    t2 = post(f"/equipos/{sid}/restaurar", {"ruta": "C:/x", "copia": "deadbeef"}, f"/equipos/{sid}")
+    chk(len(_ag2.trabajos_de(sid, 50)) == antes, "recuperar: una copia rara o de otro equipo no se lanza")
 
     # «Este ordenador solo es para trabajar en la máquina virtual» y la máquina con OCTOPUS dentro
     cm.set_config("copias_vm", True)

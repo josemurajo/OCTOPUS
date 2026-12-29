@@ -113,7 +113,7 @@ class ConfigManager:
     
     def get_db_connection(self):
         """Obtiene conexión a la base de datos"""
-        conn = sqlite3.connect(self.db_path)
+        conn = sqlite3.connect(self.db_path, timeout=30)
         conn.row_factory = sqlite3.Row
         return conn
     

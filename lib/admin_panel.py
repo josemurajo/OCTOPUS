@@ -456,7 +456,7 @@ def init_db():
 
 def get_db_connection():
     """Obtiene conexión a la base de datos"""
-    conn = sqlite3.connect(DB_FILE)
+    conn = sqlite3.connect(DB_FILE, timeout=30)       # espera a que otro termine en vez de fallar a los 5 s
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -2916,7 +2916,9 @@ def _migas(path, paths):
             break
     if not base:
         return []
-    migas = [(base, base)]
+    # «C:» no es lo mismo que «C:\\» (sin la barra, Windows lo toma como «la carpeta actual de C:»)
+    raiz = base + '\\' if re.fullmatch(r'[A-Za-z]:', base) else base
+    migas = [(raiz, raiz)]
     acum = base
     for parte in [p for p in path[len(base):].replace('\\', '/').split('/') if p]:
         acum = acum + sep + parte
@@ -2966,28 +2968,47 @@ def restaurar_ruta(system_id):
     if not puede_recuperar():
         flash('Tu usuario no tiene permiso para restaurar.', 'error')
         return redirect(volver)
-    _ban.marcar('recuperacion', f'Recuperar «{ruta}» de la copia {copia} ({destino}), pedido por '
-                f'{session.get("username", "?")}', equipo=row['hostname'])
-    r = agentes.Agente(agentes.ip_de(row)).restore(ruta, copia, destino)
-    _ban.marcar('recuperacion', f'Recuperado en {r.get("file")}' if r.get('status') == 'success'
-                else f'La recuperación falló: {str(r.get("message", ""))[:300]}', equipo=row['hostname'],
-                nivel='ok' if r.get('status') == 'success' else 'error')
-    if r.get('status') == 'success':
-        log_audit(session['user_id'], 'RESTORE_OK', f'{row["hostname"]}:{ruta} copia={copia} destino={destino}', request.remote_addr)
-        _notificar_incidente('restauracion', f'Recuperación terminada en {row["hostname"]}: «{ruta}» '
-                             f'(copia {copia}, {"en su sitio original" if str(r.get("file")) == ruta else "guardada aparte en " + str(r.get("file"))}). '
-                             f'La pidió el usuario {session.get("username", "?")}.')
-        if destino == 'aparte' or (r.get('file') and str(r.get('file')).rstrip('/\\') != ruta.rstrip('/\\')):
-            # (desde una copia completa, lo que es del sistema se deja siempre al lado, sin sobrescribir)
-            flash(f'Listo. La versión recuperada está en: {r.get("file")}', 'success')
-        else:
-            flash(f'Listo. «{ruta}» ha vuelto a como estaba en esa copia.', 'success')
-    else:
-        log_audit(session['user_id'], 'RESTORE_ERROR', f'{row["hostname"]}:{ruta} {str(r.get("message", ""))[:200]}', request.remote_addr)
-        _notificar_incidente('restauracion', f'La recuperación de «{ruta}» en {row["hostname"]} ha fallado: '
-                             f'{str(r.get("message", ""))[:300]}\nQué hacer: comprueba que el equipo está encendido y '
-                             f'conectado, y vuelve a intentarlo desde el panel.')
-        flash(f'No se pudo restaurar: {r.get("message")}', 'error')
+    # la copia tiene que ser de ESTE equipo (todas comparten almacén: si no, se podía recuperar aquí lo de otro
+    # equipo o pasarle a restic cosas raras; revisión de Antigravity, 29/12/2026)
+    if copia != 'latest':
+        if not re.fullmatch(r'[0-9a-fA-F]{6,64}', copia or ''):
+            flash('Esa copia no vale.', 'error')
+            return redirect(volver)
+        if not _destinos.activo(agentes.notas_equipo(row)):
+            suyas = agentes.copias_por_equipo()[0].get((row['hostname'] or '').lower(), [])
+            if not any(str(c.get('id', '')).startswith(copia[:8]) or copia.startswith(str(c.get('id', ''))) for c in suyas):
+                flash('Esa copia no es de este equipo.', 'error')
+                return redirect(volver)
+    quien, uid, ip = session.get('username', '?'), session['user_id'], request.remote_addr
+    _ban.marcar('recuperacion', f'Recuperar «{ruta}» de la copia {copia} ({destino}), pedido por {quien}',
+                equipo=row['hostname'])
+
+    def al_terminar(r):
+        ok = r.get('status') == 'success'
+        _ban.marcar('recuperacion', f'Recuperado en {r.get("file")}' if ok
+                    else f'La recuperación falló: {str(r.get("message", ""))[:300]}', equipo=row['hostname'],
+                    nivel='ok' if ok else 'error')
+        if ok:
+            log_audit(uid, 'RESTORE_OK', f'{row["hostname"]}:{ruta} copia={copia} destino={destino}', ip)
+            _notificar_incidente('restauracion', f'Recuperación terminada en {row["hostname"]}: «{ruta}» '
+                                 f'(copia {copia}, {"en su sitio original" if str(r.get("file")) == ruta else "guardada aparte en " + str(r.get("file"))}). '
+                                 f'La pidió el usuario {quien}.')
+            return (f'Listo. La versión recuperada está en: {r.get("file")}'
+                    if str(r.get('file') or '').rstrip('/\\') != ruta.rstrip('/\\')
+                    else f'Listo. «{ruta}» ha vuelto a como estaba en esa copia.')
+        return ''
+
+    def al_acabar(sid, ok, r):
+        if not ok:
+            log_audit(uid, 'RESTORE_ERROR', f'{row["hostname"]}:{ruta} {str(r.get("message", ""))[:200]}', ip)
+            _notificar_incidente('restauracion', f'La recuperación de «{ruta}» en {row["hostname"]} ha fallado: '
+                                 f'{str(r.get("message", ""))[:300]}\nQué hacer: comprueba que el equipo está '
+                                 f'encendido y conectado, y vuelve a intentarlo desde el panel.')
+    # en segundo plano (una carpeta grande por Wi-Fi tarda mucho: antes la página se quedaba colgada y, al cortarse
+    # a los 5 min, la gente lo volvía a pedir y se hacían dos a la vez)
+    agentes._lanzar(row, 'recuperacion', f'Recuperando «{ruta}»…',
+                    lambda: agentes.Agente(agentes.ip_de(row)).restore(ruta, copia, destino), al_terminar, al_acabar)
+    flash(f'Recuperando «{ruta}». Puedes cerrar esta página: cuando acabe, sale en la ficha del equipo.', 'info')
     return redirect(volver)
 
 
@@ -3602,8 +3623,18 @@ def _agente_autenticado():
     token = request.headers.get('X-Octopus-Token', '')
     row = _ordenes.autenticar(equipo, token)
     if not row:
-        log_audit(None, 'AGENT_REJECTED', f'equipo={equipo}', request.remote_addr)
+        # una vez cada 10 min por dirección: si no, alguien de la red podía llenar el registro (y el disco) mandando
+        # claves malas sin parar (revisión de Antigravity, 29/12/2026)
+        ahora, ip = time.time(), request.remote_addr or ''
+        if ahora - _rechazos_apuntados.get(ip, 0) > 600:
+            _rechazos_apuntados[ip] = ahora
+            if len(_rechazos_apuntados) > 5000:
+                _rechazos_apuntados.clear()
+            log_audit(None, 'AGENT_REJECTED', f'equipo={equipo}', ip)
     return row
+
+
+_rechazos_apuntados: dict = {}
 
 
 @app.route('/api/agente/ordenes', methods=['POST'])
