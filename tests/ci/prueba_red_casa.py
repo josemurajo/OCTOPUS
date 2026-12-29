@@ -184,6 +184,7 @@ def restauracion_limpia_no_borra():
     z.opciones_backup = lambda cfg: ["--exclude", str(base / "*" / "cache")]
     z.restic_env = lambda cfg, central=False: {}
     z.aceptar_senuelos_actuales = lambda: None
+    z.devolver_dueno = lambda ruta: None      # (en un PC de verdad la carpeta temporal está en C:\Users: icacls)
 
     def restore_falso(cmd, env=None, timeout=3600):
         destino = Path(cmd[cmd.index("--target") + 1])

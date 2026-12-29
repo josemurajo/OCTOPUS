@@ -86,6 +86,50 @@ Se hacen al acabar la prueba de copia y recuperación, cada uno con su prueba en
 - ✅ Barra en 0 % en copias rápidas.
 - ⬜ Probar todo esto en el PC y el portátil reales con la versión nueva.
 
+## 2c. Revisión de Antigravity (29/12/2026) — informe completo en el escritorio de José (`REVISION_ANTIGRAVITY.md`)
+
+Cada fallo se comprobó en el código antes de arreglarlo. Arreglado en `main` (falta versión):
+- ✅ C-01 `.env` y claves legibles por cualquier usuario (lo metí yo esa mañana) · C-02 estado del icono escribible
+  por usuarios · C-03 XSS en monitorización · C-04 rol «recuperar» sacaba la clave del almacén / despliegue robaba
+  equipos · C-05 2FA y doble aprobación saltables con «modo casa» · C-06 Windows en español: UTF-8 (copias colgadas
+  con Á/Í) · C-07 recuperar el servidor nativo y `dosfa.key` en la copia · C-08 disco USB desenchufado u otro pendrive
+  en la misma letra · C-09 Python nuevo antes de parar + imágenes fuera de `version_anterior` · C-10 limpieza que
+  borraba copias de BD · C-11 avisos que no se repetían · C-12 incidentes sin forense / restaurar limpio a medias ·
+  C-13 nube (correos que se machacaban, fallos como «bien») · C-14 BD/VM a medias, tubería atascada, virsh en
+  español · C-15 túnel (inyección y 10.8.0.1) · C-16 instalación remota (`eval`, huella SSH) · C-17 USB de rescate
+  comprueba la copia antes de borrar.
+- ✅ A-01, A-02 (contador en BD + límite), A-06 (OOM y «(recuperado 2)»), A-08 (casi todo), A-11, A-12, A-14 (gráfica
+  en español, no guardarse en sí mismo), A-15 (antivirus de terceros, JSON cortado), A-16 (ajustes guardados), A-19,
+  M-01, M-04 (cartel), M-05, M-07 (aprobar/cancelar, Telegram), bajo: detector >200.000 archivos.
+
+Falta (comprobado que son de verdad o muy probables; por orden):
+- ⬜ C-16 `docker.sock` en docker-compose y SHA-256 en el Dockerfile (cambia cómo va la «sala de análisis»: decidir).
+- ⬜ C-17 Secure Boot (shim firmado), Fedora/RHEL, LUKS y SELinux en el USB de rescate.
+- ⬜ C-06 resto: `casa.discos()` con etiquetas con tilde (Get-Volume en UTF-8), `permisos.leer` en UTF-8.
+- ⬜ A-03 doble aprobación: crear admins, quitar 2FA a otros, apagar SMTP/Telegram, opciones de funciones.
+- ⬜ A-04 SQLite «database is locked» en Windows, `AGENT_REJECTED` sin límite, 32 MB por petición.
+- ⬜ A-05 Wazuh (casillas que nunca se guardan, XSS, SSRF, clave en el HTML).
+- ⬜ A-06 `/restaurar` sin comprobar que la copia es de ese equipo; pasar a ordenador nuevo entre sistemas distintos;
+  las carpetas traídas no se añaden a lo que copia el agente.
+- ⬜ A-07 recuperar una carpeta grande bloquea la web (pasar a segundo plano con barra).
+- ⬜ A-08 resto: `panel_solo_redes` con /24, adaptador elegido por el instalador (VPN/virtuales), `octopus.ps1 ajustes`.
+- ⬜ A-09 mover copias de disco: con el almacén parado, sin mezclar almacenes, con candado.
+- ⬜ A-10 PowerShell 5.1 (TLS): cadena completa y `OP_NO_TICKET` en cheroot.
+- ⬜ A-13 instaladores: `.bat` dentro del zip, firewall del servidor al desinstalar el agente, SHA-256, 32 bits, ARM64.
+- ⬜ A-14 resto: un usuario/carpeta por equipo para las imágenes, contraseña fuera de `net use`, error 1219.
+- ⬜ A-15 resto: `Get-LocalGroupMember`, PowerShell cada 3 s en vivo, memoria en Mac.
+- ⬜ A-16 resto: no borrar la marca de copia en curso; PID reutilizado.
+- ⬜ A-17 SQL Server (`;` en la contraseña, comillas), MySQL en Windows.
+- ⬜ A-18 actualizador.sh (comillas, `date -Iseconds` en Mac 11/12, enlaces simbólicos en el paquete firmado).
+- ⬜ A-20 nube: renovar token, descargar por trozos, `pageToken`.  ⬜ A-21 instalación remota Windows/Linux.
+- ⬜ A-22 `OCT-SRV-02` en Linux.  ⬜ M-02 secretos en claro en la base de datos, kit con 7z.  ⬜ M-03 rutas Windows
+  (D:\ entero, `C:\` en las migas, mayúsculas, `EQUIPO\usuario`).  ⬜ M-04 DHCP con el equipo aislado, autoactualizar
+  durante una recuperación.  ⬜ M-06 Descargas y OneDrive «solo en la nube».  ⬜ M-07 resto de textos.  ⬜ M-08.
+  ⬜ Bajos.
+- ⬜ Ideas «para tontos» de Antigravity (sección 6 del informe): Windows y doble clic por defecto en modo casa, aviso
+  «descomprime el zip», elegir carpetas con casillas, disco USB aunque cambie de letra, prueba de tranquilidad con un
+  archivo real, hora de copia desde el panel, QR para entrar desde el móvil, icono sin parpadeo azul…
+
 ## 3. Reinstalar o cambiar de sistema a distancia
 
 Idea (dos investigaciones, 28/12/2026): con el sistema viejo funcionando, el agente deja en el disco un rescate
