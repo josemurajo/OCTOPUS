@@ -234,6 +234,23 @@ CATALOGO: dict[str, dict] = {
                   "Si el equipo de la nube usa la forma «la oficina abre la puerta»: en el router de la oficina, la "
                   "puerta UDP 51820 tiene que ir al servidor OCTOPUS.",
                   "Detalle: {detalle}"]},
+    "OCT-SALA-01": {
+        "nivel": "atencion", "titulo": "No se pudo preparar la sala de análisis de un incidente",
+        "por_que": "Sin la sala no puedes ver qué archivos trajo el ataque ni preparar el paquete para la policía. "
+                   "Las pruebas siguen guardadas en la cuarentena: no se ha perdido nada.",
+        "pasos": ["Abre el incidente y pulsa otra vez «Preparar sala de análisis».",
+                  "Si vuelve a fallar con «no encuentra la copia» o «wrong password»: el almacén de cuarentena no está "
+                  "disponible (mira que el disco de las copias está conectado y en marcha).",
+                  "Detalle: {detalle}"]},
+    "OCT-SALA-02": {
+        "nivel": "problema", "titulo": "La cadena de custodia de un incidente está alterada",
+        "por_que": "Alguien ha cambiado o borrado a mano un paso del registro de un incidente. Si lo vas a denunciar, "
+                   "el acta lo dirá y las pruebas pueden valer menos.",
+        "pasos": ["No borres nada: haz una copia de la carpeta de datos del servidor tal como está.",
+                  "Mira en Ajustes → Registro de actividad quién entró al servidor y cuándo.",
+                  "Cuéntaselo a la policía o al perito al entregar el paquete: la copia forense de la cuarentena "
+                  "sigue teniendo sus huellas originales.",
+                  "Detalle: {detalle}"]},
     "OCT-UE-01": {
         "nivel": "atencion", "titulo": "Hay copias guardadas fuera de la Unión Europea",
         "por_que": "Si en esas copias hay datos personales (de clientes, empleados o pacientes), el RGPD pide "
@@ -516,6 +533,11 @@ CAUSAS = {
     "OCT-TUN-01": ["El temporizador del servidor no está en marcha (servidor instalado a mano, o en Windows o Mac).",
                    "El servidor no ha podido instalar WireGuard (sin Internet o sin paquetes del sistema).",
                    "El sistema del servidor es muy antiguo y no trae WireGuard."],
+    "OCT-SALA-01": ["El almacén de cuarentena no estaba disponible (disco desconectado o servidor parándose).",
+                    "La copia forense del incidente ya se destruyó.",
+                    "El servidor se reinició mientras se preparaba."],
+    "OCT-SALA-02": ["Alguien con acceso al servidor cambió la base de datos a mano.",
+                    "La base de datos se restauró de una copia antigua o se dañó."],
     "OCT-UE-01": ["El almacén externo o el destino de algún equipo se creó en una región de fuera de la UE "
                   "(muchos proveedores proponen Estados Unidos por defecto)."],
     "OCT-TG-01": ["Nunca le has escrito al bot: Telegram no le deja escribirte hasta que pulsas «Iniciar».",
@@ -676,7 +698,7 @@ def guia_markdown() -> str:
               ("OCT-VM", "Máquinas virtuales"), ("OCT-IMG", "Imagen de disco de Windows"),
               ("OCT-REC", "Recuperar archivos"), ("OCT-PASAR", "Pasar a un ordenador nuevo"),
               ("OCT-NUBE", "Copia de Microsoft 365 y Google"), ("OCT-MON", "Monitorización"),
-              ("OCT-SEN", "Ataques"), ("OCT-ALM", "Almacén de copias"), ("OCT-DISCO", "Almacén de copias"),
+              ("OCT-SEN", "Ataques"), ("OCT-SALA", "Ataques: sala de análisis y denuncia"), ("OCT-ALM", "Almacén de copias"), ("OCT-DISCO", "Almacén de copias"),
               ("OCT-SRV", "Servidor"), ("OCT-CERT", "Servidor"), ("OCT-KIT", "Servidor"), ("OCT-ACT", "Servidor"),
               ("OCT-SUG", "Servidor"), ("OCT-TG", "Avisos por Telegram"), ("OCT-UE", "Dónde están las copias"), ("OCT-TUN", "Equipos en la nube"), ("OCT-RED", "Arranque por red"), ("OCT-RES", "USB de rescate"),
               ("OCT-DESP", "Desplegar en varios equipos"), ("OCT-LOGIN", "Entrar en el panel"),
@@ -688,6 +710,8 @@ def guia_markdown() -> str:
            "> Este archivo se genera solo desde `lib/avisos.py` (`python3 herramientas/generar_soluciones.py`): no lo",
            "> edites a mano.", ""]
     hecho = set()
+    sueltos = sorted({c.rsplit("-", 1)[0] for c in CATALOGO} - {p for p, _ in grupos})
+    grupos += [(p, "Otros") for p in sueltos]   # un código nuevo sin grupo también sale (antes se perdía)
     for pref, nombre in grupos:
         codigos = [c for c in CATALOGO if c.rsplit("-", 1)[0] == pref and c not in hecho]
         if not codigos:

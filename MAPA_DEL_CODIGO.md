@@ -42,6 +42,9 @@ que haya (copias, etc.) y responde. El servidor **nunca entra** en los equipos: 
 - `alta_equipos.py` — Empaqueta el instalador del agente (con el monitor dentro). *Tócalo para* qué archivos se le meten al agente.
 - `mantenimiento.py` — Tareas de cada noche: borrar copias viejas, verificar, copia del servidor, buscar versión nueva. *Tócalo para* el mantenimiento automático.
 - `incidentes.py` — Respuesta a ataques (aislar, copia forense, restaurar). *Tócalo para* cómo se actúa ante un ransomware.
+- `custodia.py` — Cadena de custodia de cada incidente (cada paso con hora UTC y la huella del anterior; no se puede cambiar ni borrar), firma del servidor y sello de tiempo. *Tócalo para* lo que va en el acta.
+- `analisis_basico.py` + `sandbox_cliente.py` — La sala de análisis: examina un archivo del ataque en memoria (tipo real, pistas, IPs, carteras…) sin ejecutarlo ni sacarlo al disco.
+- `paquete_policia.py` — El «Preparar paquete para la policía»: .zip con acta, huellas, pistas y las muestras cifradas aparte.
 - `seguridad.py` — Bloqueo de atacantes, avisos de acceso nuevo, doble aprobación. *Tócalo para* las capas de seguridad del panel.
 - `dosfa.py` — Doble autenticación con el móvil (TOTP). *Tócalo para* la 2FA (códigos, recuperación, quitar).
 - `identidad.py` — Entrar con los usuarios de la empresa (LDAP/AD, RADIUS, OIDC). *Tócalo para* la conexión con Active Directory, Microsoft 365, etc.

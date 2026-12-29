@@ -40,18 +40,19 @@
         <button class="btn btn-primary" type="submit">Responder ahora (aislar, copiar y restaurar)</button></form>
       {% endif %}
       <p style="margin-bottom:6px"><strong>1. Analiza el ataque</strong></p>
-      {% if sala %}
-        <div class="actions" style="margin-bottom:14px">
+      {% if preparando %}
+        <div class="notice atencion" style="margin-bottom:14px"><strong>Preparando la sala…</strong>
+          Examinados {{ preparando.hechos }} de {{ preparando.total or '…' }} archivos. Esta página se actualiza sola.</div>
+      {% elif sala %}
+        <div class="actions" style="margin-bottom:6px">
           <a class="btn btn-primary" href="{{ url_for('sala', inc_id=inc.id) }}">Abrir sala de análisis</a>
-          <form method="post" action="{{ url_for('incidente_descargar', inc_id=inc.id) }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn" type="submit">Descargar paquete forense (.7z)</button></form>
         </div>
-        {% if inc.clave_paquete %}<p class="small">Contraseña del paquete: <code class="mono">{{ inc.clave_paquete }}</code></p>{% endif %}
+        {% if resumen_sala %}<p class="hint" style="margin-bottom:14px">Examinados {{ resumen_sala.examinados }} archivos de {{ resumen_sala.total_en_copia }} (los más sospechosos). Nada se ha sacado al disco.</p>{% endif %}
       {% elif inc.snapshot_forense %}
-        <form method="post" action="{{ url_for('incidente_accion', inc_id=inc.id) }}" style="margin-bottom:14px" data-confirm="Se prepara una sala aislada (sin red) para analizar lo que pasó. Tarda unos minutos." data-si="Sí, prepararla">
+        <form method="post" action="{{ url_for('incidente_accion', inc_id=inc.id) }}" style="margin-bottom:14px" data-confirm="Se examina la copia del equipo infectado archivo por archivo, en memoria y sin red. Tarda unos minutos." data-si="Sí, prepararla">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="accion" value="preparar_sala">
           <button class="btn btn-primary" type="submit">Preparar sala de análisis</button>
-          <p class="hint">Recupera en el servidor la copia del equipo infectado, dentro de un entorno aislado sin red.</p></form>
+          <p class="hint">Los archivos del ataque nunca se sacan al disco del servidor: así el antivirus no borra las pruebas y nadie los abre sin querer.</p></form>
       {% else %}<p class="muted small" style="margin-bottom:14px">Todavía no hay copia forense.</p>{% endif %}
 
       <p style="margin-bottom:6px"><strong>2. Borrar la amenaza</strong></p>
@@ -69,16 +70,49 @@
         <div class="field"><label for="notas">Notas de cierre (opcional)</label><input type="text" id="notas" name="notas" placeholder="Qué se encontró y qué se hizo"></div>
         <button class="btn" type="submit">Liberar equipo y cerrar incidente</button></form>
       {% endif %}
-      {% if inc.estado == 'cerrado' and (inc.snapshot_forense or sala) %}
+      {% if inc.estado == 'cerrado' and (inc.snapshot_forense or sala) and not inc.retencion_legal %}
       <p style="margin:14px 0 6px"><strong>Caso cerrado: destruir las pruebas</strong></p>
       <form method="post" action="{{ url_for('incidente_accion', inc_id=inc.id) }}"
-            data-confirm="Se borrará DEFINITIVAMENTE la copia forense y la sala de análisis. No se podrá recuperar. ¿Continuar?">
+            data-confirm="Se borrará DEFINITIVAMENTE la copia forense y la sala de análisis. No se podrá recuperar. Si vas a denunciar, no lo hagas. ¿Continuar?">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="accion" value="destruir_forense">
         <button class="btn btn-danger" type="submit">Destruir copia forense y sala</button></form>
       {% endif %}
     {% else %}<p class="muted">Solo los administradores pueden actuar sobre incidentes.</p>{% endif %}
   </div>
 </div>
+
+{% if inc.snapshot_forense %}
+<div class="card" id="policia">
+  <h2>Pruebas para denunciar</h2>
+  <p class="{{ '' if cadena_ok else 'problema' }}" style="margin-bottom:10px">
+    {% if cadena_ok %}<span class="pill ok">Cadena de custodia íntegra</span>{% else %}<span class="pill problema">Cadena de custodia ALTERADA</span>{% endif %}
+    <span class="small muted">{{ cadena_txt }}</span></p>
+  <p class="hint" style="margin-bottom:12px">Cada paso de este incidente queda anotado con su hora exacta (UTC) y la huella del anterior: si alguien cambia o borra algo, se nota.</p>
+  {% if puede_actuar() %}
+    <form method="post" action="{{ url_for('incidente_accion', inc_id=inc.id) }}" style="margin-bottom:14px">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="accion" value="retencion_legal">
+      <input type="hidden" name="poner" value="{{ '0' if inc.retencion_legal else '1' }}">
+      {% if inc.retencion_legal %}
+        <p style="margin-bottom:6px"><span class="pill ok">Conservando para denuncia</span> Las pruebas no se pueden destruir.</p>
+        <button class="btn btn-small" type="submit">Quitar la marca</button>
+      {% else %}
+        <button class="btn" type="submit">Conservar las pruebas para denuncia o perito</button>
+        <p class="hint">Mientras esté marcado, nadie puede destruir la copia forense (ni sin querer).</p>
+      {% endif %}
+    </form>
+    <form method="post" action="{{ url_for('incidente_policia', inc_id=inc.id) }}" data-confirm="Se prepara un archivo .zip con el acta, las huellas, los indicios del ataque y las muestras cifradas aparte. Tarda unos minutos." data-si="Sí, prepararlo">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-primary" type="submit">Preparar paquete para la policía</button></form>
+    {% if paquete and paquete.listo %}
+      <div class="notice ok" style="margin-top:12px"><strong>Paquete listo</strong>
+        Contraseña de las muestras (apúntala aparte, no la guardes junto al archivo): <code class="mono">{{ paquete.clave }}</code><br>
+        <a class="btn btn-small" style="margin-top:8px" href="{{ url_for('incidente_policia_descargar', inc_id=inc.id) }}">Descargar el paquete (.zip)</a></div>
+      <p class="hint">Cópialo a un pendrive <strong>sin descomprimirlo</strong> y lleva la contraseña aparte. Dentro hay un LEEME con dónde denunciar (017 de INCIBE, Policía Nacional, Guardia Civil).
+        Si es un delito grave, no borres ni formatees el disco del equipo atacado hasta hablar con ellos.</p>
+    {% endif %}
+  {% endif %}
+</div>
+{% endif %}
 
 {% if inc.evidencias %}
 <div class="card">
@@ -87,4 +121,4 @@
 </div>
 {% endif %}
 {% endblock %}
-{% block scripts %}{% if inc.estado in ['respondiendo','nuevo'] %}<script>setTimeout(function(){ location.href = location.pathname + '?auto=1'; }, 4000);</script>{% endif %}{% endblock %}
+{% block scripts %}{% if inc.estado in ['respondiendo','nuevo'] or preparando %}<script>setTimeout(function(){ location.href = location.pathname + '?auto=1'; }, 4000);</script>{% endif %}{% endblock %}

@@ -10,26 +10,25 @@ Flujo ante un ataque critico en un equipo:
   4. Avisar al usuario del equipo
   5. El equipo sigue aislado hasta que seguridad lo libere (configurable)
 
-Sala de analisis: la copia forense se recupera en el servidor y se examina dentro de un
-contenedor Docker SIN RED, de solo lectura, sin privilegios y con limites de CPU/memoria.
+Sala de analisis: cada archivo de la copia forense se lee a la memoria y se examina en un proceso aparte, sin
+sacarlo nunca al disco (el antivirus lo borraria y se perderia la prueba). Todo queda en la cadena de custodia.
 """
-import hashlib
 import json
 import os
-import secrets
-import shlex
 import shutil
 import sqlite3
 import subprocess
 import threading
 import time
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import agentes
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SANDBOX_ROOT = os.environ.get("OCTOPUS_SANDBOX_DIR", "/var/lib/octopus/sandbox")
-SANDBOX_IMAGE = os.environ.get("OCTOPUS_SANDBOX_IMAGE", "octopus-sandbox:1")
+SANDBOX_ROOT = os.environ.get("OCTOPUS_SANDBOX_DIR") or (
+    os.path.join(os.environ["OCTOPUS_DATA"], "sala") if os.environ.get("OCTOPUS_DATA")
+    else ("/var/lib/octopus/sandbox" if os.name != "nt" else os.path.join(BASE_DIR, "data", "sala")))
 DB_FILE = None  # lo fija init()
 _notify = None  # funcion de aviso (correo/Telegram) que pasa el panel
 
@@ -51,6 +50,13 @@ def init(db_file, notify=None):
             snapshot_forense TEXT, snapshot_restaurado TEXT,
             pasos TEXT DEFAULT '[]', clave_paquete TEXT, notas TEXT, cerrado TIMESTAMP
         )""")
+    conn.commit()
+    conn.close()
+    import custodia        # cadena de custodia propia (no se borra con la auditoría y no se puede cambiar)
+    custodia.init(db_file)
+    # las contraseñas de paquetes antiguos estaban en claro: fuera (los paquetes nuevos la guardan cifrada)
+    conn = _db()
+    conn.execute("UPDATE incidents SET clave_paquete = NULL WHERE clave_paquete IS NOT NULL AND clave_paquete NOT LIKE 'enc:%'")
     conn.commit()
     conn.close()
 
@@ -99,15 +105,22 @@ def abiertos():
     return n
 
 
-def _paso(inc_id, texto, ok=True, detalle=""):
+def _paso(inc_id, texto, ok=True, detalle="", actor="sistema", objeto=""):
     conn = _db()
     row = conn.execute("SELECT pasos FROM incidents WHERE id = ?", (inc_id,)).fetchone()
     pasos = json.loads(row["pasos"] or "[]") if row else []
-    pasos.append({"hora": datetime.now().strftime("%d/%m/%Y %H:%M:%S"), "texto": texto, "ok": ok,
-                  "detalle": str(detalle)[:500]})
+    pasos.append({"hora": datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
+                  "utc": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
+                  "texto": texto, "ok": ok, "detalle": str(detalle)[:500]})
     conn.execute("UPDATE incidents SET pasos = ? WHERE id = ?", (json.dumps(pasos), inc_id))
     conn.commit()
     conn.close()
+    # y en la cadena de custodia (con hora UTC exacta y la huella del paso anterior): es lo que va en el acta
+    try:
+        import custodia
+        custodia.registrar(DB_FILE, inc_id, actor, ("OK: " if ok else "FALLO: ") + texto, objeto, str(detalle)[:1000])
+    except Exception:
+        pass
 
 
 def ventanas_sospechosas(system_id) -> list:
@@ -223,14 +236,22 @@ def responder(inc_id, mantener_aislado=True, contacto="el departamento de seguri
           ok, "" if ok else r.get("message"))
 
     # 2. Copia forense
-    r = ag._req("POST", "/webhook/forense", {"incidente": str(inc_id)}, timeout=3600)
+    # (con los archivos que señaló el detector: aunque estén fuera de las carpetas protegidas, van en la copia)
+    r = ag._req("POST", "/webhook/forense", {"incidente": str(inc_id), "evidencias": inc.get("evidencias") or []},
+                timeout=3600)
     ok = r.get("status") == "success"
     forense_ok = ok
     errores += 0 if ok else 1
+    adq = r.get("adquisicion") or {}
     if ok:
         _set(inc_id, snapshot_forense=r.get("snapshot_id"))
+        if adq.get("sha256_manifiesto"):
+            _set(inc_id, sha256_manifiesto=str(adq["sha256_manifiesto"])[:64])
     _paso(inc_id, "Copia forense del estado infectado guardada en cuarentena" if ok else "Fallo la copia forense",
-          ok, r.get("snapshot_id") if ok else r.get("message"))
+          ok, (f"copia {r.get('snapshot_id')}; manifiesto calculado en el equipo: {adq.get('total_archivos', 0)} "
+               f"archivos con su huella SHA-256" + ("; algún archivo abierto no se pudo leer" if r.get("parcial") else ""))
+          if ok else r.get("message"),
+          objeto=(adq.get("sha256_manifiesto") or r.get("snapshot_id") or "") if ok else "")
 
     # 3. Elegir la ultima copia sana anterior al ataque
     detectado = agentes.parse_time(inc["detectado"]) or datetime.now(timezone.utc)
@@ -316,8 +337,26 @@ def sala_dir(inc_id):
     return os.path.join(SANDBOX_ROOT, str(int(inc_id)))
 
 
+# La sala ya no saca los archivos del ataque al disco del servidor: el antivirus (Defender) los borraba en segundos y
+# se perdía la prueba, y un clic sin querer podía abrirlos. Ahora cada archivo se lee de la cuarentena directamente a
+# la memoria (restic dump), se examina en un proceso aparte sin red ni permisos y se olvida. En el disco solo queda el
+# índice con lo que se ha visto (texto). (Diseño revisado con Antigravity: DISENO_SALA_ANALISIS.md, partes 4 y 5.)
+SALA_MAX_ARCHIVOS = 300            # archivos que se examinan uno a uno (los más sospechosos primero)
+SALA_MAX_BYTES = 50 * 1024 * 1024  # los más grandes no se leen enteros
+SALA_MAX_SEG = 20 * 60             # y como mucho 20 minutos preparando
+EXT_INTERES = (".exe", ".dll", ".scr", ".com", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".jse", ".hta", ".lnk", ".wsf",
+               ".jar", ".msi", ".sys", ".sh", ".py", ".zip", ".7z", ".rar", ".iso", ".img", ".pdf", ".doc", ".docm",
+               ".xls", ".xlsm", ".pptm", ".one", ".url", ".txt", ".html")
+_preparando = {}                   # inc_id -> {"hechos": n, "total": n}
+
+
 def sala_preparada(inc_id):
-    return os.path.isdir(os.path.join(sala_dir(inc_id), "muestras"))
+    return os.path.isfile(os.path.join(sala_dir(inc_id), "indice.json"))
+
+
+def sala_estado(inc_id):
+    """None, o cuántos archivos lleva examinados mientras se prepara."""
+    return _preparando.get(int(inc_id))
 
 
 def _restic_cuarentena_env():
@@ -329,125 +368,176 @@ def _restic_cuarentena_env():
     return env
 
 
+def _cuarentena():
+    """(programa restic, entorno) para leer el almacén de cuarentena: directo del disco si está en este equipo."""
+    import mantenimiento as _m
+    try:
+        repo, pwd = _m.repo_local(dict(os.environ), cuarentena=True)
+    except Exception:
+        repo, pwd = "", ""
+    if repo and os.path.isfile(os.path.join(repo, "config")):
+        return _m.restic_bin(), _m.restic_env(repo, pwd or _env("RESTIC_PASSWORD"))
+    return _m.restic_bin(), _restic_cuarentena_env()
+
+
+def _listar_copia(restic, env, snap):
+    """Archivos de la copia forense: [{ruta, tamano, mtime}] (sin sacar nada)."""
+    r = subprocess.run([restic, "ls", "--json", "--no-lock", snap], env=env, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", timeout=1800)
+    if r.returncode != 0:
+        raise RuntimeError((r.stderr or r.stdout or "no se pudo leer la copia forense")[-400:])
+    salida = []
+    for linea in r.stdout.splitlines():
+        try:
+            d = json.loads(linea)
+        except ValueError:
+            continue
+        if d.get("type") == "file" and d.get("path"):
+            salida.append({"ruta": d["path"].lstrip("/"), "tamano": int(d.get("size") or 0),
+                           "mtime": str(d.get("mtime") or "")})
+    return salida
+
+
+def _prioridad(f, evidencias, desde):
+    """Cuanto más bajo, antes se examina: lo que señaló el detector, lo cambiado durante el ataque, lo ejecutable."""
+    ruta = f["ruta"].replace("\\", "/")
+    nombre = ruta.rsplit("/", 1)[-1].lower()
+    if ruta in evidencias or nombre in {e.rsplit("/", 1)[-1].lower() for e in evidencias}:
+        return 0
+    reciente = bool(desde and f["mtime"][:19] >= desde)
+    if "/octopus_forense/" in ("/" + ruta.lower()) or "/forense/" in ruta.lower():
+        return 1                                            # lo que recogió el agente en el momento del ataque
+    interes = nombre.endswith(EXT_INTERES) or any(w in nombre for w in ("decrypt", "ransom", "readme", "rescate"))
+    if reciente and interes:
+        return 2
+    if reciente:
+        return 3
+    if interes:
+        return 4
+    return 9
+
+
+def leer_muestra(inc_id, ruta, limite=SALA_MAX_BYTES):
+    """Bytes de un archivo de la copia forense, a la memoria (nunca al disco)."""
+    import sandbox_cliente as sbx
+    inc = obtener(inc_id)
+    if not inc or not inc.get("snapshot_forense"):
+        raise ValueError("Este incidente no tiene copia forense")
+    restic, env = _cuarentena()
+    return sbx.leer_de_cuarentena(restic, env, inc["snapshot_forense"], "/" + ruta.lstrip("/"), limite=limite)
+
+
 def preparar_sala(inc_id):
-    """Recupera la copia forense en el servidor, sin permisos de ejecucion, y genera el indice."""
+    """Examina la copia forense archivo a archivo, en memoria, y guarda el índice (solo texto)."""
+    import sandbox_cliente as sbx
+    inc_id = int(inc_id)
     inc = obtener(inc_id)
     if not inc or not inc.get("snapshot_forense"):
         return False, "Este incidente no tiene copia forense"
-    base = sala_dir(inc_id)
-    destino = os.path.join(base, "muestras")
-    shutil.rmtree(base, ignore_errors=True)
-    os.makedirs(destino, mode=0o750)
-    import mantenimiento as _m
-    restic = _m.restic_bin()
-    r = subprocess.run([restic, "restore", inc["snapshot_forense"], "--target", destino],
-                       env=_restic_cuarentena_env(), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=3600)
-    if r.returncode != 0:
-        return False, (r.stderr or r.stdout)[-500:]
-    # Nada ejecutable y solo lectura
-    for root, dirs, files in os.walk(destino):
-        for d in dirs:
-            os.chmod(os.path.join(root, d), 0o755)
-        for f in files:
-            p = os.path.join(root, f)
-            if not os.path.islink(p):
-                os.chmod(p, 0o444)
-    _poblar_volumen(inc_id)
-    indice = escanear(inc_id)
-    _paso(inc_id, "Sala de análisis preparada", True, f"{len(indice)} archivos")
-    return True, f"{len(indice)} archivos listos para analizar"
-
-
-def _docker_ok():
+    if inc_id in _preparando:
+        return False, "Ya se está preparando"
+    _preparando[inc_id] = {"hechos": 0, "total": 0}
     try:
-        return subprocess.run(["docker", "image", "inspect", SANDBOX_IMAGE], capture_output=True, timeout=20).returncode == 0
-    except Exception:
-        return False
-
-
-EN_CONTENEDOR = os.environ.get("OCTOPUS_EN_CONTENEDOR") == "1"
-
-
-def _volumen_sala(inc_id):
-    return f"octopus-sala-{int(inc_id)}"
-
-
-def _poblar_volumen(inc_id):
-    """Servidor en contenedor: las muestras se copian a un volumen propio del incidente, porque el Docker del
-    anfitrion no ve las carpetas de este contenedor. Cada analisis lo monta despues en solo lectura."""
-    if not EN_CONTENEDOR or not _docker_ok():
-        return
-    vol = _volumen_sala(inc_id)
-    tmp = f"octopus-carga-{int(inc_id)}-{secrets.token_hex(3)}"
-    subprocess.run(["docker", "volume", "rm", "-f", vol], capture_output=True, timeout=60)
-    subprocess.run(["docker", "volume", "create", vol], capture_output=True, timeout=60)
-    subprocess.run(["docker", "create", "--name", tmp, "--network", "none", "-v", f"{vol}:/muestras",
-                    SANDBOX_IMAGE, "true"], capture_output=True, timeout=60)
-    subprocess.run(["docker", "cp", os.path.join(sala_dir(inc_id), "muestras") + "/.", f"{tmp}:/muestras"],
-                   capture_output=True, timeout=3600)
-    subprocess.run(["docker", "rm", "-f", tmp], capture_output=True, timeout=60)
-
-
-def _docker_cmd(inc_id, comando, timeout=30):
-    """Ejecuta un comando dentro del contenedor aislado: sin red, solo lectura, sin privilegios."""
-    name = f"octopus-sala-{int(inc_id)}-{secrets.token_hex(3)}"
-    cmd = ["docker", "run", "--rm", "--name", name,
-           "--network", "none", "--read-only", "--tmpfs", "/tmp:rw,noexec,size=64m",
-           "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-           "--pids-limit", "64", "--memory", "256m", "--cpus", "0.5", "--user", "65534:65534",
-           "-v", (f"{_volumen_sala(inc_id)}:/muestras:ro" if EN_CONTENEDOR
-                  else f"{os.path.join(sala_dir(inc_id), 'muestras')}:/muestras:ro"),
-           "-w", "/muestras", SANDBOX_IMAGE, "sh", "-c", comando]
-    try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, errors="replace")
-        out = (r.stdout or "") + (r.stderr or "")
-        return r.returncode, out[:100000]
-    except subprocess.TimeoutExpired:
-        subprocess.run(["docker", "rm", "-f", name], capture_output=True)
-        return 124, f"Tiempo agotado ({timeout} s). El contenedor se ha eliminado."
-
-
-def escanear(inc_id):
-    """Indice de archivos: hash, tamano, tipo real, entropia y si parece sospechoso."""
-    base = os.path.join(sala_dir(inc_id), "muestras")
-    indice = []
-    if _docker_ok():
-        code, out = _docker_cmd(inc_id, "python3 /opt/octopus/escanear.py /muestras", timeout=300)
+        restic, env = _cuarentena()
         try:
-            indice = json.loads(out[out.index("["):])
-        except ValueError:
-            indice = []
-    if not indice:  # sin Docker: analisis estatico en Python puro (solo lectura de bytes)
-        import math
-        for root, _, files in os.walk(base):
-            for f in files:
-                p = os.path.join(root, f)
-                try:
-                    data = open(p, "rb").read()
-                except OSError:
-                    continue
-                counts = [0] * 256
-                for b in data[:65536]:
-                    counts[b] += 1
-                n = min(len(data), 65536) or 1
-                ent = -sum(c / n * math.log2(c / n) for c in counts if c)
-                indice.append({"ruta": os.path.relpath(p, base), "tamano": len(data),
-                               "sha256": hashlib.sha256(data).hexdigest(), "tipo": "",
-                               "entropia": round(ent, 2), "motivos": []})
-    from_agent = set()
+            archivos = _listar_copia(restic, env, inc["snapshot_forense"])
+        except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
+            return False, str(exc)
+        evidencias = {str(e).replace("\\", "/").lstrip("/").replace(":", "") for e in inc.get("evidencias") or []}
+        ini = agentes.parse_time(inc.get("detectado"))
+        desde = (ini - timedelta(hours=48)).strftime("%Y-%m-%dT%H:%M:%S") if ini else ""
+        orden = sorted(archivos, key=lambda f: (_prioridad(f, evidencias, desde), f["ruta"]))
+        elegidos = [f for f in orden if _prioridad(f, evidencias, desde) < 9][:SALA_MAX_ARCHIVOS]
+        _preparando[inc_id]["total"] = len(elegidos)
+        indice_ = []
+        tope = time.time() + SALA_MAX_SEG
+        for f in elegidos:
+            if time.time() > tope:
+                break
+            item = {"ruta": f["ruta"], "tamano": f["tamano"], "mtime": f["mtime"], "motivos": []}
+            try:
+                datos = sbx.leer_de_cuarentena(restic, env, inc["snapshot_forense"], "/" + f["ruta"],
+                                               limite=SALA_MAX_BYTES)
+                res = sbx.analizar_muestra(datos, f["ruta"])
+                del datos
+                for k in ("sha256", "sha1", "md5", "tipo", "entropia", "motivos", "nivel_riesgo", "iocs", "aislamiento"):
+                    item[k] = res.get(k)
+            except ValueError:
+                item["motivos"] = ["demasiado grande para examinarlo aquí (más de 50 MB)"]
+                item["tipo"] = ""
+            except Exception as exc:
+                item["motivos"] = [f"no se pudo leer: {str(exc)[:120]}"]
+                item["tipo"] = ""
+            if f["ruta"].replace("\\", "/") in evidencias:
+                item["motivos"] = ["señalado por el detector"] + list(item.get("motivos") or [])
+            item["sospechoso"] = bool(item.get("motivos"))
+            indice_.append(item)
+            _preparando[inc_id]["hechos"] += 1
+        indice_.sort(key=lambda x: ({"alto": 0, "medio": 1}.get(x.get("nivel_riesgo"), 2), not x["sospechoso"], x["ruta"]))
+        base = sala_dir(inc_id)
+        os.makedirs(base, exist_ok=True)
+        tmp = os.path.join(base, "indice.json.tmp")
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(indice_, fh, indent=1, ensure_ascii=False)
+        os.replace(tmp, os.path.join(base, "indice.json"))
+        with open(os.path.join(base, "sala.json"), "w", encoding="utf-8") as fh:
+            json.dump({"total_en_copia": len(archivos), "examinados": len(indice_),
+                       "fecha_utc": datetime.now(timezone.utc).isoformat(timespec="seconds")}, fh)
+        _paso(inc_id, "Sala de análisis preparada (examinado en memoria; nada se ha sacado al disco)", True,
+              f"{len(indice_)} archivos examinados de {len(archivos)} que tiene la copia",
+              objeto=inc["snapshot_forense"])
+        return True, f"{len(indice_)} archivos examinados de {len(archivos)}"
+    finally:
+        _preparando.pop(inc_id, None)
+
+
+def _apuntar_error_sala(inc_id, error):
+    base = sala_dir(inc_id)
     try:
-        inc = obtener(inc_id)
-        from_agent = {e.lstrip("/").replace("\\", "/") for e in inc.get("evidencias", [])}
-    except Exception:
+        if error:
+            os.makedirs(base, exist_ok=True)
+            with open(os.path.join(base, "error.json"), "w", encoding="utf-8") as fh:
+                json.dump({"error": str(error)[:500], "fecha": datetime.now(timezone.utc).isoformat(timespec="seconds")}, fh)
+        elif os.path.isfile(os.path.join(base, "error.json")):
+            os.remove(os.path.join(base, "error.json"))
+    except OSError:
         pass
-    for it in indice:
-        if it["ruta"].replace("\\", "/") in from_agent:
-            it.setdefault("motivos", []).append("señalado por el detector")
-        it["sospechoso"] = bool(it.get("motivos"))
-    indice.sort(key=lambda x: (not x["sospechoso"], x["ruta"]))
-    with open(os.path.join(sala_dir(inc_id), "indice.json"), "w", encoding="utf-8") as fh:
-        json.dump(indice, fh, indent=1)
-    return indice
+
+
+def error_sala(inc_id):
+    """Último fallo al preparar la sala (aviso OCT-SALA-01), o ''."""
+    try:
+        with open(os.path.join(sala_dir(inc_id), "error.json"), encoding="utf-8") as fh:
+            return json.load(fh).get("error", "")
+    except (OSError, ValueError):
+        return ""
+
+
+def _preparar_y_apuntar(inc_id):
+    try:
+        ok, msg = preparar_sala(inc_id)
+    except Exception as exc:
+        ok, msg = False, f"{exc.__class__.__name__}: {exc}"
+    if msg != "Ya se está preparando":
+        _apuntar_error_sala(inc_id, "" if ok else msg)
+        if not ok:
+            _paso(inc_id, "No se pudo preparar la sala de análisis", False, msg)
+
+
+def preparar_sala_fondo(inc_id):
+    """Lo mismo, sin hacer esperar al panel (tarda unos minutos)."""
+    if int(inc_id) in _preparando:
+        return False
+    threading.Thread(target=_preparar_y_apuntar, args=(int(inc_id),), daemon=True).start()
+    return True
+
+
+def resumen_sala(inc_id):
+    try:
+        with open(os.path.join(sala_dir(inc_id), "sala.json"), encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return {}
 
 
 def indice(inc_id):
@@ -458,77 +548,68 @@ def indice(inc_id):
         return []
 
 
-def _ruta_segura(inc_id, ruta):
-    base = os.path.realpath(os.path.join(sala_dir(inc_id), "muestras"))
-    p = os.path.realpath(os.path.join(base, ruta))
-    if not (p == base or p.startswith(base + os.sep)):
-        raise ValueError("Ruta fuera de la sala")
-    return os.path.relpath(p, base)
-
-
 def ver_archivo(inc_id, ruta):
-    rel = _ruta_segura(inc_id, ruta)
-    q = shlex.quote(rel)
-    if _docker_ok():
-        _, tipo = _docker_cmd(inc_id, f"file -b {q}")
-        _, hexd = _docker_cmd(inc_id, f"xxd -l 768 {q}")
-        _, txt = _docker_cmd(inc_id, f"strings -n 5 {q} | head -n 300")
-        _, yara = _docker_cmd(inc_id, f"yara -s /opt/octopus/reglas.yar {q} 2>&1 | head -n 50")
-    else:
-        data = open(os.path.join(sala_dir(inc_id), "muestras", rel), "rb").read()
-        tipo = "(sin Docker: tipo no disponible)"
-        hexd = "\n".join(f"{i:08x}: {data[i:i+16].hex(' ')}" for i in range(0, min(len(data), 768), 16))
-        txt, yara = "", ""
-    return {"ruta": rel, "tipo": tipo.strip(), "hex": hexd, "strings": txt, "yara": yara.strip()}
+    """Examen completo de un archivo de la sala (en memoria): tipo real, contenido, texto, indicadores."""
+    import sandbox_cliente as sbx
+    if not any(a.get("ruta") == ruta for a in indice(inc_id)):
+        raise ValueError("Ese archivo no está en la sala")
+    res = sbx.analizar_muestra(leer_muestra(inc_id, ruta), ruta)
+    res["ruta"] = ruta
+    res["strings"] = "\n".join(res.get("strings") or [])
+    res["yara"] = "\n".join(res.get("yara") or []) if isinstance(res.get("yara"), list) else (res.get("yara") or "")
+    try:
+        import custodia
+        custodia.registrar(DB_FILE, int(inc_id), "panel", "ARCHIVO_EXAMINADO", res.get("sha256") or "", ruta[:300])
+    except Exception:
+        pass
+    return res
 
 
-def ejecutar(inc_id, comando):
-    if not sala_preparada(inc_id):
-        return 1, "Primero prepara la sala de análisis."
-    if not _docker_ok():
-        return 1, "La imagen del sandbox no está instalada en el servidor (octopus-sandbox)."
-    _paso(inc_id, "Comando ejecutado en la sala", True, comando[:200])
-    return _docker_cmd(inc_id, comando, timeout=60)
-
-
-def paquete(inc_id):
-    """Paquete forense descargable: .7z cifrado (AES-256, nombres de archivo tambien cifrados)."""
+def paquete_policia(inc_id, actor="panel"):
+    """Paquete para denunciar: (ruta del .zip, contraseña de las muestras) o (None, motivo)."""
+    import paquete_policia as _pp
     inc = obtener(inc_id)
-    base = sala_dir(inc_id)
+    if not inc or not inc.get("snapshot_forense"):
+        return None, "Este incidente no tiene copia forense"
+    import importlib.util
+    if importlib.util.find_spec("pyzipper") is None:
+        return None, "Falta el componente pyzipper en el servidor (se instala al actualizar OCTOPUS)"
     if not sala_preparada(inc_id):
-        return None, "Primero prepara la sala de análisis."
-    seven = shutil.which("7z") or shutil.which("7za")
-    if not seven:
-        return None, "Falta 7-Zip en el servidor (paquete p7zip-full)."
-    clave = inc.get("clave_paquete") or secrets.token_urlsafe(12)
-    _set(inc_id, clave_paquete=clave)
-    informe = {k: inc[k] for k in ("id", "hostname", "detectado", "origen", "severidad", "motivo",
-                                   "snapshot_forense", "snapshot_restaurado", "estado")}
-    informe["pasos"] = inc["pasos"]
-    informe["archivos"] = indice(inc_id)
-    with open(os.path.join(base, "INFORME_INCIDENTE.json"), "w", encoding="utf-8") as fh:
-        json.dump(informe, fh, indent=2, ensure_ascii=False)
-    with open(os.path.join(base, "LEEME.txt"), "w", encoding="utf-8") as fh:
-        fh.write("PAQUETE FORENSE OCTOPUS - CONTIENE POSIBLE MALWARE\n"
-                 "No lo abras en un equipo de trabajo. Analizalo en una maquina virtual aislada.\n"
-                 f"Incidente #{inc_id} - equipo {inc['hostname']} - detectado {inc['detectado']}\n")
-    out = os.path.join(base, f"incidente_{inc_id}_forense.7z")
-    if os.path.exists(out):
-        os.remove(out)
-    r = subprocess.run([seven, "a", "-t7z", "-mhe=on", f"-p{clave}", out,
-                        os.path.join(base, "muestras"), os.path.join(base, "INFORME_INCIDENTE.json"),
-                        os.path.join(base, "LEEME.txt")], capture_output=True, text=True, errors="replace", timeout=1800)
-    if r.returncode != 0:
-        return None, (r.stderr or r.stdout)[-400:]
-    _paso(inc_id, "Paquete forense generado para descarga", True, os.path.basename(out))
-    return out, clave
+        ok, msg = preparar_sala(inc_id)
+        if not ok:
+            return None, msg
+    analisis = indice(inc_id)
+    restic, env = _cuarentena()
+    muestras = [a["ruta"] for a in analisis if a.get("sospechoso") and (a.get("tamano") or 0) <= SALA_MAX_BYTES][:200]
+    volatiles = [a["ruta"] for a in analisis if "/forense/" in ("/" + a["ruta"]).lower()
+                 and a["ruta"].lower().endswith((".txt", ".json"))][:20]
+    manifiesto = None
+    for ruta in volatiles:
+        if ruta.endswith("MANIFIESTO_ADQUISICION.json"):
+            try:
+                manifiesto = leer_muestra(inc_id, ruta, limite=20 * 1024 * 1024)
+            except Exception:
+                pass
+    try:
+        ruta_zip, clave, resumen = _pp.generar_paquete_policia(
+            DB_FILE, inc, analisis, restic, env, muestras, volatiles, manifiesto, actor, Path(sala_dir(inc_id)))
+    except Exception as exc:
+        return None, f"No se pudo preparar el paquete ({exc.__class__.__name__}: {str(exc)[:200]})"
+    return str(ruta_zip), clave
 
 
 def borrar_sala(inc_id):
     shutil.rmtree(sala_dir(inc_id), ignore_errors=True)
-    if EN_CONTENEDOR:
+    if EN_CONTENEDOR:   # salas antiguas (antes las muestras se copiaban a un volumen de Docker)
         subprocess.run(["docker", "volume", "rm", "-f", _volumen_sala(inc_id)], capture_output=True, timeout=60)
     _paso(inc_id, "Sala de análisis eliminada del servidor", True)
+
+
+EN_CONTENEDOR = os.environ.get("OCTOPUS_EN_CONTENEDOR") == "1"
+
+
+def _volumen_sala(inc_id):
+    return f"octopus-sala-{int(inc_id)}"
 
 
 # ---------------------------------------------------------------------------
@@ -578,12 +659,23 @@ def _volumen_boveda():
         return ""
 
 
+def retencion_legal(inc_id, poner, actor="panel"):
+    """«Conservar para denuncia o perito»: mientras esté puesta, las pruebas no se pueden destruir."""
+    _set(inc_id, retencion_legal=1 if poner else 0)
+    _paso(inc_id, "Pruebas marcadas para conservar (denuncia o perito)" if poner
+          else "Quitada la marca de conservar las pruebas", True, actor=actor)
+
+
 def destruir_forense(inc_id):
     """Borra la sala y la copia forense de la cuarentena (cuando el caso esta cerrado).
     El almacen es de solo-anadir para los equipos; el borrado se hace desde el propio servidor."""
     inc = obtener(inc_id)
     if not inc:
         return False, "No existe el incidente"
+    if inc.get("retencion_legal"):
+        # pruebas guardadas para una denuncia o un perito: no se pueden destruir (primero hay que quitar la marca)
+        return False, ("Este incidente está marcado como «Conservar para denuncia o perito». Quita antes esa marca "
+                       "si de verdad quieres destruir las pruebas.")
     shutil.rmtree(sala_dir(inc_id), ignore_errors=True)
     if EN_CONTENEDOR:
         subprocess.run(["docker", "volume", "rm", "-f", _volumen_sala(inc_id)], capture_output=True, timeout=60)

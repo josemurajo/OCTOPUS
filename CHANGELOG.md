@@ -5,6 +5,23 @@ instalan versiones con esa firma. Lo más nuevo, arriba.
 
 ## Próxima versión (sin publicar todavía) - fallos «de red de casa» y de seguridad
 
+- **Sala de análisis nueva, pensada para denunciar.** Diseñada y revisada con Antigravity.
+  - **El antivirus ya no borra las pruebas.** Antes la sala sacaba los archivos del ataque al disco del servidor y
+    Windows Defender los borraba en segundos. Ahora cada archivo se lee a la memoria, se examina sin ejecutarlo y no
+    toca el disco.
+  - **Ya no hay consola para ejecutar comandos** en la sala. Lo que hacía falta ya lo enseña sola: el tipo real, las
+    IPs, webs, correos y carteras de criptomoneda que lleva dentro, y a qué apunta un acceso directo trampa.
+  - **Cadena de custodia**: cada paso del incidente queda anotado con su hora exacta (UTC) y la huella del paso
+    anterior. No se puede cambiar ni borrar, y si alguien lo toca a mano se nota (aviso OCT-SALA-02).
+  - **Huellas tomadas en el equipo atacado.** Las huellas SHA-256 se calculan en el propio equipo, junto con procesos,
+    conexiones, lo que arranca solo, los registros de Windows y el reloj.
+  - **La copia forense ya no falla en Windows.** Con el sistema encendido, algunos archivos están siempre abiertos y la
+    copia daba error. Ahora usa una instantánea del disco, y si aun así queda algún archivo bloqueado, la copia vale
+    igual. Antes, en ese caso, tampoco se recuperaba el equipo.
+  - **«Conservar para denuncia o perito»**: mientras está marcado, nadie puede destruir las pruebas, ni sin querer.
+  - **«Preparar paquete para la policía»**: un .zip que se abre en cualquier ordenador. Lleva el acta, las huellas,
+    las pistas, la firma del servidor y un sello de tiempo gratuito, para el que solo se envía la huella. Las muestras
+    del virus van cifradas aparte. Ya no hace falta 7-Zip, y la contraseña se guarda cifrada.
 - **Seguridad: las carpetas del servidor en Windows, solo para el sistema y los administradores.** Instalado en otro
   disco (D:\OCTOPUS), heredaba los permisos del disco y cualquier cuenta del PC podía cambiar OCTOPUS (que funciona
   como SYSTEM), leer sus contraseñas o **borrar las copias**. El servidor lo arregla solo al arrancar.

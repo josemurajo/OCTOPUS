@@ -26,11 +26,12 @@ import shutil
 import signal
 import socket
 import socketserver
+import stat
 import subprocess
 import sys
 import tempfile
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 PORT = int(os.environ.get("OCTOPUS_AGENT_PORT", "9999"))
@@ -858,6 +859,221 @@ def detector_loop() -> None:
 # ---------------------------------------------------------------------------
 # RESPUESTA A INCIDENTES
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Adquisición forense (lo que se guarda para una denuncia): procesos, conexiones, arranque automático, registros de
+# Windows, estado del reloj, de dónde se descargó cada archivo (Zone.Identifier) y la huella SHA-256 de cada archivo
+# calculada AQUÍ, en el equipo atacado, antes de subir nada. Así se puede demostrar después que no ha cambiado.
+# (Diseño revisado con Antigravity: DISENO_SALA_ANALISIS.md, parte 1.)
+# ---------------------------------------------------------------------------
+F_MAX_HASH = 100 * 1024 * 1024      # 100 MB por archivo al calcular manifiesto en caliente
+F_MAX_ARCH = 2000          # tope para no tardar horas antes de subir a cuarentena
+F_VENTANA = 48 * 3600       # archivos modificados en las últimas 48 h
+F_MAX_TOTAL = 4 * 1024 ** 3  # como mucho 4 GB de huellas en caliente (si no, la copia tardaría horas)
+F_MAX_SEG = 600             # y como mucho 10 minutos buscando archivos recientes
+
+
+def _f_utc(ts: float | None = None) -> str:
+    dt = datetime.now(timezone.utc) if ts is None else datetime.fromtimestamp(ts, tz=timezone.utc)
+    return dt.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def _f_run(cmd: list[str], timeout: int = 60) -> str:
+    kw = {"capture_output": True, "text": True, "errors": "replace", "timeout": timeout}
+    if SYSTEM == "windows":
+        kw["creationflags"] = 0x08000000
+    try:
+        r = subprocess.run(cmd, **kw)  # noqa: PLW1510
+        return ((r.stdout or "") + ("\n" + r.stderr if r.stderr else "")).strip()
+    except (OSError, subprocess.SubprocessError) as exc:
+        return f"[error ejecutando {cmd[0]}: {exc}]"
+
+
+def _f_ps(script: str, timeout: int = 90) -> str:
+    pref = "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); $ErrorActionPreference='SilentlyContinue'; "
+    try:
+        r = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", pref + script],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=timeout, creationflags=0x08000000,
+        )
+        return ((r.stdout or "") + ("\n" + r.stderr if r.stderr else "")).strip()
+    except (OSError, subprocess.SubprocessError) as exc:
+        return f"[error PowerShell: {exc}]"
+
+
+def _f_hashes(ruta: Path, sin_huella: bool = False) -> dict | None:
+    try:
+        st = os.lstat(ruta)
+    except OSError:
+        return None
+    if not stat.S_ISREG(st.st_mode):
+        return None
+    info = {
+        "ruta": str(ruta),
+        "tamano": st.st_size,
+        "mtime_utc": _f_utc(st.st_mtime),
+        "atime_utc": _f_utc(st.st_atime),
+        "ctime_utc": _f_utc(st.st_ctime),
+        "modo": oct(stat.S_IMODE(st.st_mode)),
+        "uid": getattr(st, "st_uid", None),
+        "gid": getattr(st, "st_gid", None),
+        "sha256": None,
+        "sha1": None,
+        "zone_identifier": None,
+    }
+    if hasattr(st, "st_birthtime"):
+        info["btime_utc"] = _f_utc(st.st_birthtime)
+    if st.st_size <= F_MAX_HASH and not sin_huella:
+        h256, h1 = hashlib.sha256(), hashlib.sha1()
+        try:
+            with open(ruta, "rb") as fh:
+                while bloque := fh.read(1 << 20):
+                    h256.update(bloque)
+                    h1.update(bloque)
+            info["sha256"] = h256.hexdigest()
+            info["sha1"] = h1.hexdigest()
+        except OSError as exc:
+            info["error_lectura"] = str(exc)[:120]
+    else:
+        info["omitido_por_tamano"] = True
+    # Windows NTFS: Alternate Data Stream Zone.Identifier (guarda HostUrl / ReferrerUrl de descargas)
+    if SYSTEM == "windows":
+        try:
+            zi = Path(str(ruta) + ":Zone.Identifier").read_text(encoding="utf-8", errors="replace").strip()
+            if zi:
+                info["zone_identifier"] = zi[:1000]
+        except OSError:
+            pass
+    return info
+
+
+def _f_recoger(destino: Path, host: str, incidente: str, rutas_copia: list[str],
+                       evidencias: list[str] | None = None, excluir_fn=None) -> dict:
+    """Recoge evidencias volátiles, persistencia, logs, estado NTP y manifiesto SHA-256 en el equipo."""
+    destino.mkdir(parents=True, exist_ok=True)
+    inicio_utc = _f_utc()
+    artefactos: dict[str, str] = {}
+
+    if SYSTEM == "windows":
+        artefactos["01_procesos_cmdline.txt"] = _f_ps(
+            "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CreationDate,ExecutablePath,CommandLine | Format-List | Out-String -Width 400"
+        )
+        artefactos["02_conexiones_red.txt"] =  _f_run(["netstat", "-ano"])
+        artefactos["03_cache_dns_arp.txt"] =  _f_run(["ipconfig", "/displaydns"]) + "\n\n=== ARP ===\n" +  _f_run(["arp", "-a"])
+        artefactos["04_usuarios_sesiones.txt"] =  _f_run(["query", "user"]) + "\n\n=== ADMINS ===\n" + _f_ps(
+            "Get-LocalGroupMember -SID 'S-1-5-32-544' | Select-Object Name,ObjectClass,PrincipalSource | Format-Table -Auto | Out-String -Width 200"
+        )
+        artefactos["05_persistencia.txt"] = _f_ps(
+            "'=== RUN HKLM/HKCU ==='; "
+            "foreach($k in @('HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run','HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\RunOnce','HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run')){"
+            "  Write-Output $k; Get-ItemProperty $k | Out-String -Width 300 }; "
+            "'=== TAREAS NO MICROSOFT ==='; "
+            "Get-ScheduledTask | Where-Object {$_.TaskPath -notlike '\\Microsoft\\*'} | Select-Object TaskPath,TaskName,State,@{n='Exe';e={$_.Actions.Execute -join ';'}},@{n='Args';e={$_.Actions.Arguments -join ';'}} | Format-List | Out-String -Width 400; "
+            "'=== SERVICIOS NO WINDOWS ==='; "
+            "Get-CimInstance Win32_Service | Where-Object {$_.PathName -and $_.PathName -notmatch 'C:\\\\Windows\\\\system32'} | Select-Object Name,State,StartMode,PathName | Format-List | Out-String -Width 400"
+        )
+        artefactos["06_eventos_seguridad.txt"] = _f_ps(
+            "$h=(Get-Date).AddDays(-3); "
+            "foreach($q in @(@{LogName='Security';Id=4624,4625,4688,4720,4732;StartTime=$h},@{LogName='System';Id=7045;StartTime=$h},@{LogName='Microsoft-Windows-Defender/Operational';Id=1116,1117,5001;StartTime=$h},@{LogName='Microsoft-Windows-PowerShell/Operational';Id=4104;StartTime=$h})){"
+            "  Write-Output ('--- ' + $q.LogName + ' ---'); "
+            "  Get-WinEvent -FilterHashtable $q -MaxEvents 150 | Select-Object TimeCreated,Id,Message | Format-List | Out-String -Width 300 }"
+        )
+        artefactos["07_reloj_ntp.txt"] =  _f_run(["w32tm", "/query", "/status"]) + "\n\n" + _f_ps(
+            "Get-TimeZone | Format-List | Out-String"
+        )
+    elif SYSTEM == "linux":
+        artefactos["01_procesos_cmdline.txt"] =  _f_run(["ps", "auxwwf"])
+        artefactos["02_conexiones_red.txt"] =  _f_run(["ss", "-tupan"] if shutil.which("ss") else ["netstat", "-tupan"])
+        artefactos["03_cache_dns_arp.txt"] =  _f_run(["ip", "neigh"])
+        artefactos["04_usuarios_sesiones.txt"] =  _f_run(["who", "-a"]) + "\n\n=== LAST ===\n" +  _f_run(["last", "-n", "40"])
+        artefactos["05_persistencia.txt"] =  _f_run(["sh", "-c", "systemctl list-timers --all 2>/dev/null; echo '=== CRON ==='; ls -la /etc/cron* 2>/dev/null; cat /etc/crontab 2>/dev/null"])
+        artefactos["06_eventos_seguridad.txt"] =  _f_run(["journalctl", "-n", "300", "--no-pager"] if shutil.which("journalctl") else ["tail", "-n", "300", "/var/log/auth.log"])
+        artefactos["07_reloj_ntp.txt"] =  _f_run(["timedatectl", "status"] if shutil.which("timedatectl") else ["date", "-u"])
+    else:  # macOS
+        artefactos["01_procesos_cmdline.txt"] =  _f_run(["ps", "auxww"])
+        artefactos["02_conexiones_red.txt"] =  _f_run(["lsof", "-nP", "-i"])
+        artefactos["03_cache_dns_arp.txt"] =  _f_run(["arp", "-a"])
+        artefactos["04_usuarios_sesiones.txt"] =  _f_run(["who", "-a"]) + "\n\n" +  _f_run(["last", "-20"])
+        artefactos["05_persistencia.txt"] =  _f_run(["sh", "-c", "ls -la /Library/LaunchAgents /Library/LaunchDaemons /Users/*/Library/LaunchAgents 2>/dev/null"])
+        artefactos["07_reloj_ntp.txt"] =  _f_run(["date", "-u"])
+
+    # Escribir los archivos volátiles y calcular su SHA-256
+    volatiles_manifest = []
+    for nombre, contenido in artefactos.items():
+        p = destino / nombre
+        p.write_text((contenido or "")[:500_000], encoding="utf-8", errors="replace")
+        h = _f_hashes(p)
+        if h:
+            volatiles_manifest.append(h)
+
+    # Manifiesto SHA-256 de evidencias señaladas + archivos recientes en rutas_copia (en el momento de adquirir)
+    ahora = datetime.now(timezone.utc).timestamp()
+    candidatos: list[Path] = []
+    vistos: set[str] = set()
+
+    def _anadir(p: Path):
+        k = os.path.normcase(str(p))
+        if k not in vistos and len(candidatos) < F_MAX_ARCH:
+            vistos.add(k)
+            candidatos.append(p)
+
+    for ev in (evidencias or []):
+        p = Path(ev)
+        if p.is_file() and not p.is_symlink():
+            _anadir(p)
+
+    tope = time.time() + F_MAX_SEG
+    for base in rutas_copia:
+        if not os.path.isdir(base) or time.time() > tope:
+            continue
+        for raiz, dirs, archivos in os.walk(base):
+            if time.time() > tope:
+                break
+            dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(raiz, d))
+                       and not (excluir_fn and excluir_fn(os.path.join(raiz, d)))]
+            for a in archivos:
+                if len(candidatos) >= F_MAX_ARCH:
+                    break
+                fp = os.path.join(raiz, a)
+                if excluir_fn and excluir_fn(fp):
+                    continue
+                try:
+                    st = os.lstat(fp)
+                    if stat.S_ISREG(st.st_mode) and (ahora - st.st_mtime <= F_VENTANA or ahora - st.st_ctime <= F_VENTANA):
+                        _anadir(Path(fp))
+                except OSError:
+                    continue
+
+    archivos_manifest = []
+    leidos = 0
+    for p in candidatos:
+        h = _f_hashes(p, sin_huella=leidos > F_MAX_TOTAL)
+        if h:
+            leidos += h.get("tamano") or 0
+            archivos_manifest.append(h)
+
+    manifiesto = {
+        "esquema": "octopus.forense.adquisicion.v1",
+        "incidente": str(incidente),
+        "equipo": host,
+        "sistema": SYSTEM,
+        "version_so": platform.platform(),
+        "adquisicion_inicio_utc": inicio_utc,
+        "adquisicion_fin_utc": _f_utc(),
+        "zona_horaria_local": datetime.now().astimezone().tzname() or "",
+        "rutas_copia": rutas_copia,
+        "evidencias_detector": list(evidencias or []),
+        "volatiles": volatiles_manifest,
+        "archivos_adquiridos": archivos_manifest,
+    }
+    raw = json.dumps(manifiesto, indent=2, ensure_ascii=False).encode("utf-8")
+    (destino / "MANIFIESTO_ADQUISICION.json").write_bytes(raw)
+    sha_manifiesto = hashlib.sha256(raw).hexdigest()
+    (destino / "MANIFIESTO_ADQUISICION.sha256").write_text(f"{sha_manifiesto}  MANIFIESTO_ADQUISICION.json\n", encoding="utf-8")
+    return {"sha256_manifiesto": sha_manifiesto, "total_archivos": len(archivos_manifest),
+            "total_volatiles": len(volatiles_manifest), "inicio_utc": inicio_utc, "fin_utc": manifiesto["adquisicion_fin_utc"]}
+
+
 def recoger_evidencias(cfg: dict, incidente: str) -> Path:
     """Procesos, conexiones y usuarios en el momento del incidente (se guardan con la copia forense)."""
     d = STATE_DIR / "forense" / incidente
@@ -876,8 +1092,8 @@ def recoger_evidencias(cfg: dict, incidente: str) -> Path:
     return d
 
 
-def copia_forense(cfg: dict, incidente: str) -> dict:
-    """Copia del estado INFECTADO al almacen de cuarentena (repositorio separado de las copias buenas)."""
+def copia_forense(cfg: dict, incidente: str, evidencias: list | None = None) -> dict:
+    """Copia del estado INFECTADO al almacén de cuarentena (de solo añadir), con su manifiesto SHA-256 hecho aquí."""
     repo = cfg.get("restic_repository_cuarentena")
     if not repo:
         return {"status": "error", "message": "Falta restic_repository_cuarentena en la configuracion"}
@@ -887,12 +1103,31 @@ def copia_forense(cfg: dict, incidente: str) -> dict:
     binary = restic_bin()
     if run_cmd([binary, "cat", "config"], env=env, timeout=120).returncode != 0:
         run_cmd([binary, "init"], env=env, timeout=300)
-    evid = recoger_evidencias(cfg, incidente)
-    targets = backup_paths(cfg) + [str(evid)]
-    r = run_cmd([binary, "backup", *targets, "--tag", "forense", "--tag", f"incidente-{incidente}",
-                 "--host", agent_host(cfg), "--json"], env=env)
-    if r.returncode != 0:
-        return {"status": "error", "message": r.stderr or r.stdout}
+    incidente = re.sub(r"[^A-Za-z0-9_-]", "_", str(incidente))[:40] or "sin_numero"
+    # los archivos que señaló el detector (solo archivos que existen; nunca una carpeta entera ni el disco)
+    extras = [str(e) for e in (evidencias or [])[:200]
+              if isinstance(e, str) and os.path.isfile(e) and not os.path.islink(e)]
+    evid_dir = STATE_DIR / "forense" / incidente
+    patrones = _patrones_excluidos(cfg)
+    adquisicion = {}
+    try:
+        adquisicion = _f_recoger(evid_dir, agent_host(cfg), incidente, backup_paths(cfg), evidencias=extras,
+                                 excluir_fn=lambda ruta: _excluida(ruta, patrones))
+    except Exception as exc:  # nunca dejar sin copia forense por esto: se recoge lo básico
+        log(f"Aviso: la recogida forense ampliada falló ({exc}); se recoge lo básico")
+        evid_dir = recoger_evidencias(cfg, incidente)
+    targets = list(dict.fromkeys(backup_paths(cfg) + extras + [str(evid_dir)]))
+    cmd = [binary, "backup", *targets, "--tag", "forense", "--tag", f"incidente-{incidente}",
+           "--host", agent_host(cfg), "--json"]
+    for pat in ("*/INetCache", "*/Cache/Cache_Data", "*/Code Cache", "*/GPUCache"):   # cachés del navegador: solo peso
+        cmd += ["--exclude", pat]
+    # en Windows, foto del disco (instantánea VSS): así se copian también los archivos que están abiertos
+    intentos = [cmd + ["--use-fs-snapshot"], cmd] if SYSTEM == "windows" else [cmd]
+    r = None
+    for c in intentos:
+        r = run_cmd(c, env=env, timeout=3600)
+        if r.returncode in (0, 3) and '"summary"' in (r.stdout or ""):
+            break
     snap = ""
     for line in (r.stdout or "").splitlines():
         try:
@@ -901,8 +1136,12 @@ def copia_forense(cfg: dict, incidente: str) -> dict:
             continue
         if d.get("message_type") == "summary":
             snap = d.get("snapshot_id", "")
-    log(f"Copia forense del incidente {incidente}: {snap}")
-    return {"status": "success", "snapshot_id": snap, "paths": targets}
+    # código 3 = la copia está hecha, pero algún archivo bloqueado no se pudo leer (normal con Windows encendido)
+    if r.returncode not in (0, 3) or not snap:
+        return {"status": "error", "message": (r.stderr or r.stdout or "fallo restic forense")[-400:]}
+    log(f"Copia forense del incidente {incidente}: {snap} (rc={r.returncode})")
+    return {"status": "success", "snapshot_id": snap, "paths": targets, "parcial": r.returncode == 3,
+            "adquisicion": adquisicion}
 
 
 def _patrones_excluidos(cfg: dict) -> list[str]:
@@ -2362,7 +2601,9 @@ def despachar(cfg: dict, metodo: str, ruta: str, datos: dict | None = None) -> d
     if ruta in ("/webhook/backup-forense", "/webhook/backup"):
         return backup_forense(cfg, datos.get("paths") or datos.get("path"), esperar=ESPERA_ORDEN)
     if ruta == "/webhook/forense":
-        return copia_forense(cfg, str(datos.get("incidente") or datetime.now().strftime("%Y%m%d%H%M%S")))
+        ev = datos.get("evidencias")
+        return copia_forense(cfg, str(datos.get("incidente") or datetime.now().strftime("%Y%m%d%H%M%S")),
+                             ev if isinstance(ev, list) else None)
     if ruta == "/webhook/restaurar-limpio":
         if not datos.get("snapshot"):
             return {"status": "error", "message": "Falta la copia (snapshot)"}

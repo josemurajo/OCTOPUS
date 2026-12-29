@@ -139,9 +139,6 @@ FUNCIONES: list[dict] = [
     {"clave": "incident_keep_isolated", "grupo": "ataques", "nivel": "experto", "defecto": True,
      "nombre": "Mantener aislado hasta que se revise",
      "explica": "El equipo atacado sigue aislado de la red hasta que alguien lo libere desde el panel."},
-    {"clave": "sandbox_terminal", "grupo": "ataques", "nivel": "experto", "defecto": True,
-     "nombre": "Consola en la sala de análisis",
-     "explica": "Permite a los administradores ejecutar comandos en la sala de análisis de un incidente."},
 
     # ------------------------------------------------------------------------------------------- acceso
     {"clave": "dosfa", "grupo": "acceso", "nivel": "basico", "defecto": True,

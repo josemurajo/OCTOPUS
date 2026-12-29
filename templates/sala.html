@@ -3,7 +3,8 @@
 {% block content %}
 <p class="small"><a href="{{ url_for('incidente', inc_id=inc.id) }}">← Incidente #{{ inc.id }}</a></p>
 <h1>Sala de análisis · {{ inc.hostname }}</h1>
-<p class="lead">Copia del equipo en el momento del ataque. Está en un entorno <strong>sin red, de solo lectura y sin permisos</strong>: aquí no puede hacer daño.</p>
+<p class="lead">Copia del equipo en el momento del ataque. Cada archivo se lee <strong>a la memoria</strong> y se examina sin ejecutarlo: nunca se saca al disco, así que no puede hacer daño y el antivirus no borra la prueba.</p>
+{% if resumen_sala %}<p class="hint">Examinados {{ resumen_sala.examinados }} de {{ resumen_sala.total_en_copia }} archivos de la copia (primero lo que señaló el detector y lo que cambió durante el ataque).</p>{% endif %}
 
 <div class="card">
   <h2>Archivos ({{ archivos|length }}) <span class="muted small">— primero los sospechosos</span></h2>
@@ -11,8 +12,8 @@
     <thead><tr><th>Archivo</th><th>Por qué es sospechoso</th><th>Tamaño</th><th></th></tr></thead>
     {% for a in archivos[:400] %}
     <tr>
-      <td class="mono">{{ a.ruta }}<br><span class="muted">{{ a.tipo[:70] }}</span></td>
-      <td class="small">{% if a.sospechoso %}<span class="pill problema">Sospechoso</span> {{ a.motivos | join(', ') }}{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td class="mono">{{ a.ruta }}<br><span class="muted">{{ (a.tipo or '')[:70] }}</span></td>
+      <td class="small">{% if a.sospechoso %}<span class="pill {{ 'problema' if a.nivel_riesgo == 'alto' else 'atencion' }}">{{ 'Peligroso' if a.nivel_riesgo == 'alto' else 'Sospechoso' }}</span> {{ (a.motivos or []) | join(', ') }}{% else %}<span class="muted">—</span>{% endif %}</td>
       <td class="small">{{ a.tamano | tamano }}</td>
       <td style="text-align:right"><a class="btn btn-small" href="{{ url_for('sala', inc_id=inc.id, archivo=a.ruta) }}#detalle">Examinar</a></td>
     </tr>
@@ -25,8 +26,20 @@
 <div class="card" id="detalle">
   <h2>{{ detalle.ruta }}</h2>
   <dl class="kv"><dt>Tipo real</dt><dd>{{ detalle.tipo }}</dd>
-    {% for a in archivos if a.ruta == detalle.ruta %}<dt>SHA-256</dt><dd class="mono">{{ a.sha256 }}</dd><dt>Entropía</dt><dd>{{ a.entropia }} (8 = totalmente aleatorio/cifrado)</dd>{% endfor %}
+    <dt>SHA-256</dt><dd class="mono">{{ detalle.sha256 }}</dd>
+    <dt>Entropía</dt><dd>{{ detalle.entropia }} (8 = totalmente aleatorio o cifrado)</dd>
+    <dt>Riesgo</dt><dd>{{ {'alto': 'Alto', 'medio': 'Medio', 'bajo': 'Bajo'}.get(detalle.nivel_riesgo, '—') }}{% if detalle.motivos %}: {{ detalle.motivos | join('; ') }}{% endif %}</dd>
+    {% if detalle.lnk %}<dt>El acceso directo lanza</dt><dd class="mono">{{ detalle.lnk }}</dd>{% endif %}
+    {% if detalle.pe %}<dt>Programa compilado</dt><dd>{{ detalle.pe.compilado_utc or '—' }} · {{ 'firmado' if detalle.pe.firmado else 'sin firma digital' }}</dd>{% endif %}
   </dl>
+  {% set i = detalle.iocs or {} %}
+  {% if i.ips or i.urls or i.onions or i.correos or i.carteras %}
+  <h3 style="margin-top:14px">Pistas del atacante (para la denuncia)</h3>
+  <ul class="mono small" style="margin-left:18px">
+    {% for x in (i.ips or []) %}<li>IP: {{ x }}</li>{% endfor %}{% for x in (i.urls or []) %}<li>Web: {{ x }}</li>{% endfor %}
+    {% for x in (i.onions or []) %}<li>Web oculta (Tor): {{ x }}</li>{% endfor %}{% for x in (i.correos or []) %}<li>Correo: {{ x }}</li>{% endfor %}
+    {% for x in (i.carteras or []) %}<li>Cartera de criptomoneda: {{ x }}</li>{% endfor %}
+  </ul>{% endif %}
   <p class="hint">Puedes buscar la huella SHA-256 en VirusTotal u otros servicios para saber si es un malware conocido.</p>
   <form method="post" action="{{ url_for('incidente_accion', inc_id=inc.id) }}" style="margin-top:10px"
         data-confirm="Se borrará este archivo del equipo {{ inc.hostname }} (si sigue allí). La copia de la sala no se toca. ¿Continuar?">
@@ -39,27 +52,11 @@
 </div>
 {% endif %}
 
-<div class="card" id="terminal">
-  <h2>Terminal de pruebas</h2>
-  {% if terminal %}
-  <p class="muted small" style="margin-bottom:10px">Los comandos se ejecutan en un contenedor desechable sin red, sin permisos y con límite de 60 s.
-    Las muestras están en <code>/muestras</code> (solo lectura). Herramientas: <code>file</code>, <code>strings</code>, <code>xxd</code>, <code>yara</code>, <code>sha256sum</code>, <code>unzip -l</code>, <code>python3</code>.</p>
-  <form method="post" action="{{ url_for('sala_ejecutar', inc_id=inc.id) }}" style="display:flex; gap:10px; flex-wrap:wrap">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <input type="text" name="comando" class="mono" placeholder="yara -r /opt/octopus/reglas.yar ." style="flex:1; min-width:260px" value="{{ salida.comando if salida else '' }}">
-    <button class="btn btn-primary" type="submit">Ejecutar</button>
-  </form>
-  {% if salida %}<pre class="box mono" style="margin-top:12px">$ {{ salida.comando }}
-{{ salida.salida }}
-[código de salida: {{ salida.codigo }}]</pre>{% endif %}
-  {% else %}<p class="muted">El terminal está desactivado en Ajustes → Respuesta a ataques.</p>{% endif %}
-</div>
 <div class="card">
-  <h2>¿Necesitas analizarlo fuera?</h2>
-  <p class="muted">Descarga el paquete forense cifrado y ábrelo solo en una máquina virtual de análisis, nunca en un equipo de trabajo.</p>
-  <form method="post" action="{{ url_for('incidente_descargar', inc_id=inc.id) }}" style="margin-top:10px">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn" type="submit">Descargar paquete forense (.7z cifrado)</button></form>
-  <form method="post" action="{{ url_for('incidente_accion', inc_id=inc.id) }}" style="margin-top:10px" data-confirm="¿Borrar la sala de análisis del servidor? La copia forense sigue en la cuarentena.">
+  <h2>¿Vas a denunciar o a dárselo a un perito?</h2>
+  <p class="muted">Prepara el paquete para la policía desde la página del incidente: lleva el acta, las huellas, las pistas y las muestras cifradas aparte.</p>
+  <p style="margin-top:10px"><a class="btn" href="{{ url_for('incidente', inc_id=inc.id) }}#policia">Ir a «Pruebas para denunciar»</a></p>
+  <form method="post" action="{{ url_for('incidente_accion', inc_id=inc.id) }}" style="margin-top:10px" data-confirm="¿Borrar el índice de la sala? La copia forense sigue en la cuarentena y se puede volver a preparar.">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="accion" value="borrar_sala">
     <button class="btn btn-danger btn-small" type="submit">Borrar la sala del servidor</button></form>
 </div>

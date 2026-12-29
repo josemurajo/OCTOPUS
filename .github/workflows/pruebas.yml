@@ -75,6 +75,8 @@ jobs:
         run: python tests/ci/prueba_monitor_panel.py
       - name: Imagen de disco (destinos y avisos; la de verdad va en el trabajo de Windows)
         run: python tests/ci/prueba_imagen.py
+      - name: Sala de análisis y pruebas para denunciar (cadena de custodia, en memoria, paquete para la policía)
+        run: python tests/ci/prueba_sala_analisis.py
 
       - name: Copia de la nube (Microsoft 365 y Google simulados, copia y recuperación de verdad con restic)
         if: matrix.so == 'linux'

@@ -577,6 +577,38 @@ En el panel, este aviso tiene el botón **«Solucionar»**.
 1. Abre el incidente en «Incidentes» y sigue los pasos (aislar el equipo, recuperar la última copia limpia).
 2. No apagues el equipo a la fuerza: OCTOPUS ya ha guardado evidencias.
 
+## Ataques: sala de análisis y denuncia
+
+### OCT-SALA-01 · No se pudo preparar la sala de análisis de un incidente
+
+**Qué pasa / por qué importa:** Sin la sala no puedes ver qué archivos trajo el ataque ni preparar el paquete para la policía. Las pruebas siguen guardadas en la cuarentena: no se ha perdido nada.
+
+**Por qué suele pasar:**
+
+- El almacén de cuarentena no estaba disponible (disco desconectado o servidor parándose).
+- La copia forense del incidente ya se destruyó.
+- El servidor se reinició mientras se preparaba.
+
+**Cómo se arregla:**
+
+1. Abre el incidente y pulsa otra vez «Preparar sala de análisis».
+2. Si vuelve a fallar con «no encuentra la copia» o «wrong password»: el almacén de cuarentena no está disponible (mira que el disco de las copias está conectado y en marcha).
+
+### OCT-SALA-02 · La cadena de custodia de un incidente está alterada
+
+**Qué pasa / por qué importa:** Alguien ha cambiado o borrado a mano un paso del registro de un incidente. Si lo vas a denunciar, el acta lo dirá y las pruebas pueden valer menos.
+
+**Por qué suele pasar:**
+
+- Alguien con acceso al servidor cambió la base de datos a mano.
+- La base de datos se restauró de una copia antigua o se dañó.
+
+**Cómo se arregla:**
+
+1. No borres nada: haz una copia de la carpeta de datos del servidor tal como está.
+2. Mira en Ajustes → Registro de actividad quién entró al servidor y cuándo.
+3. Cuéntaselo a la policía o al perito al entregar el paquete: la copia forense de la cuarentena sigue teniendo sus huellas originales.
+
 ## Almacén de copias
 
 ### OCT-ALM-01 · El almacén de copias se ha quedado bloqueado

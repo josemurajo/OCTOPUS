@@ -1703,6 +1703,19 @@ def _avisos(lista):
                                          detalle=te['error'] or 'el servidor todavía no lo ha activado'))
         except Exception:
             pass
+        try:   # incidentes: la sala no se pudo preparar, o alguien ha tocado su cadena de custodia
+            import custodia as _cus
+            for inc_ in _inc.listar(50):
+                if not inc_.get('snapshot_forense'):
+                    continue
+                err = _inc.error_sala(inc_['id'])
+                if err:
+                    avisos.append(_aviso('OCT-SALA-01', None, None, sol, detalle=f"incidente #{inc_['id']}: {err}"))
+                bien, txt = _cus.verificar_cadena(DB_FILE, inc_['id'])
+                if not bien:
+                    avisos.append(_aviso('OCT-SALA-02', None, None, sol, detalle=f"incidente #{inc_['id']}: {txt}"))
+        except Exception:
+            pass
         try:   # copias fuera de la UE (función «donde_y_coste»); se calla de los sitios que ya aceptaste
             fuera = _fuera_de_ue(lista)
             aceptados = set(config_manager.get_config('fuera_ue_aceptado') or [])
@@ -4043,8 +4056,29 @@ def incidente(inc_id):
     if not inc:
         flash('Ese incidente no existe.', 'error')
         return redirect(url_for('incidentes'))
+    import custodia as _cus
+    try:
+        cadena_ok, cadena_txt = _cus.verificar_cadena(DB_FILE, inc_id)
+    except Exception as e:
+        cadena_ok, cadena_txt = False, f'No se pudo comprobar ({e.__class__.__name__})'
+    paquete = None
+    if puede_actuar() and str(inc.get('clave_paquete') or '').startswith('enc:'):
+        try:
+            paquete = {'clave': _dosfa.descifrar(DB_FILE, inc['clave_paquete'][4:]),
+                       'listo': bool(_paquete_policia_ruta(inc_id))}
+        except Exception:
+            paquete = None
     return render_template('incidente.html', inc=inc, sala=_inc.sala_preparada(inc_id),
+                           preparando=_inc.sala_estado(inc_id), resumen_sala=_inc.resumen_sala(inc_id),
+                           cadena_ok=cadena_ok, cadena_txt=cadena_txt, paquete=paquete,
                            archivos=_inc.indice(inc_id)[:500] if _inc.sala_preparada(inc_id) else [])
+
+
+def _paquete_policia_ruta(inc_id):
+    import glob as _glob
+    hechos = sorted(_glob.glob(os.path.join(_inc.sala_dir(inc_id), f'incidente_{int(inc_id)}_*_policia.zip')),
+                    key=os.path.getmtime)
+    return hechos[-1] if hechos else None
 
 
 @app.route('/incidentes/<int:inc_id>/accion', methods=['POST'])
@@ -4064,8 +4098,11 @@ def incidente_accion(inc_id):
                    config_manager.get_config('security_contact') or 'el departamento de seguridad'), daemon=True).start()
         flash('Respuesta en marcha.', 'success')
     elif accion == 'preparar_sala':
-        ok, msg = _inc.preparar_sala(inc_id)
-        flash(f'Sala de análisis lista: {msg}' if ok else f'No se pudo preparar la sala: {msg}', 'success' if ok else 'error')
+        if _inc.preparar_sala_fondo(inc_id):
+            flash('Preparando la sala: se examina cada archivo en memoria, sin sacarlo al disco. Tarda unos minutos; '
+                  'esta página se actualiza sola.', 'success')
+        else:
+            flash('La sala ya se está preparando.', 'info')
     elif accion == 'borrar_sala':
         _inc.borrar_sala(inc_id)
         flash('Sala de análisis eliminada del servidor.', 'success')
@@ -4080,6 +4117,14 @@ def incidente_accion(inc_id):
     elif accion == 'destruir_forense':
         ok, msg = _inc.destruir_forense(inc_id)
         flash(msg + '.' if ok else f'No se pudo destruir: {msg}', 'success' if ok else 'error')
+    elif accion == 'retencion_legal':
+        poner = request.form.get('poner') == '1'
+        if not poner and inc.get('retencion_legal') and _pedir_aprobacion(
+                'retencion_legal', {'id': inc_id, 'poner': False}, f'Quitar «Conservar para denuncia» del incidente #{inc_id}'):
+            return redirect(url_for('incidente', inc_id=inc_id))
+        _inc.retencion_legal(inc_id, poner, actor=f"{session.get('username', '?')}@{request.remote_addr}")
+        flash('Pruebas protegidas: no se pueden destruir mientras esté marcado.' if poner
+              else 'Marca quitada: las pruebas ya se pueden destruir.', 'success')
     log_audit(session['user_id'], f'INCIDENT_{str(accion).upper()}', f'#{inc_id}', request.remote_addr)
     return redirect(url_for('incidente', inc_id=inc_id))
 
@@ -4097,38 +4142,48 @@ def sala(inc_id):
     if ruta:
         try:
             detalle = _inc.ver_archivo(inc_id, ruta)
-        except (ValueError, OSError) as e:
-            error = str(e)
+        except Exception as e:
+            error = str(e)[:300]
     return render_template('sala.html', inc=inc, archivos=_inc.indice(inc_id), detalle=detalle, error=error,
-                           terminal=_cfg_bool('sandbox_terminal'), salida=session.pop(f'sala_out_{inc_id}', None))
+                           resumen_sala=_inc.resumen_sala(inc_id))
 
 
-@app.route('/incidentes/<int:inc_id>/sala/ejecutar', methods=['POST'])
+@app.route('/incidentes/<int:inc_id>/policia', methods=['POST'])
 @login_required
 @role_required('admin', 'supremo')
-def sala_ejecutar(inc_id):
-    if not _cfg_bool('sandbox_terminal'):
-        flash('El terminal de la sala está desactivado en Ajustes.', 'error')
-        return redirect(url_for('sala', inc_id=inc_id))
-    comando = (request.form.get('comando') or '').strip()[:1000]
-    if comando:
-        code, out = _inc.ejecutar(inc_id, comando)
-        log_audit(session['user_id'], 'SANDBOX_EXEC', f'#{inc_id}: {comando}'[:300], request.remote_addr)
-        session[f'sala_out_{inc_id}'] = {'comando': comando, 'codigo': code, 'salida': out[-8000:]}
-    return redirect(url_for('sala', inc_id=inc_id) + '#terminal')
-
-
-@app.route('/incidentes/<int:inc_id>/descargar', methods=['POST'])
-@login_required
-@role_required('admin', 'supremo')
-def incidente_descargar(inc_id):
-    from flask import send_file
-    path, clave = _inc.paquete(inc_id)
+def incidente_policia(inc_id):
+    """Prepara el paquete para denunciar (acta, huellas, indicios y muestras cifradas aparte)."""
+    actor = f"{session.get('username', '?')}@{request.remote_addr}"
+    path, clave = _inc.paquete_policia(inc_id, actor=actor)
     if not path:
-        flash(f'No se pudo generar el paquete: {clave}', 'error')
+        flash(f'No se pudo preparar el paquete: {clave}', 'error')
         return redirect(url_for('incidente', inc_id=inc_id))
+    # la contraseña de las muestras se guarda cifrada (nunca en claro en la base de datos)
+    _inc._set(inc_id, clave_paquete='enc:' + _dosfa.cifrar(DB_FILE, clave))
+    log_audit(session['user_id'], 'PAQUETE_POLICIA', f'#{inc_id}', request.remote_addr)
+    flash('Paquete para la policía listo. Apunta la contraseña aparte y descarga el archivo.', 'success')
+    return redirect(url_for('incidente', inc_id=inc_id) + '#policia')
+
+
+@app.route('/incidentes/<int:inc_id>/policia/descargar')
+@login_required
+@role_required('admin', 'supremo')
+def incidente_policia_descargar(inc_id):
+    from flask import send_file
+    path = _paquete_policia_ruta(inc_id)
+    if not path:
+        flash('Primero prepara el paquete para la policía.', 'error')
+        return redirect(url_for('incidente', inc_id=inc_id))
+    try:
+        import custodia as _cus
+        with open(path, 'rb') as fh:
+            huella = hashlib.sha256(fh.read()).hexdigest()
+        _cus.registrar(DB_FILE, inc_id, f"{session.get('username', '?')}@{request.remote_addr}",
+                       'PAQUETE_POLICIA_DESCARGADO', huella, os.path.basename(path))
+    except Exception:
+        pass
     log_audit(session['user_id'], 'FORENSIC_DOWNLOAD', f'#{inc_id}', request.remote_addr)
-    return send_file(path, as_attachment=True, download_name=os.path.basename(path), mimetype='application/x-7z-compressed')
+    return send_file(path, as_attachment=True, download_name=os.path.basename(path), mimetype='application/zip')
 
 
 LIMITES_COPIA = [(0, 'Sin límite'), (256, 'Suave: 256 KB/s (~2 Mbit/s)'), (1024, 'Medio: 1 MB/s (~8 Mbit/s)'),
@@ -4335,7 +4390,6 @@ def ajustes_incidentes():
     uid = session['user_id']
     _guardar_protegido('incident_auto_response', request.form.get('auto') == 'on', uid)
     _guardar_protegido('incident_keep_isolated', request.form.get('aislado') == 'on', uid)
-    config_manager.set_config('sandbox_terminal', request.form.get('terminal') == 'on', uid)
     _guardar_protegido('senuelos', request.form.get('senuelos') == 'on', uid)
     config_manager.set_config('autoarreglo', request.form.get('autoarreglo') == 'on', uid)
     contacto = (request.form.get('contacto') or '').strip()[:200] or 'el departamento de seguridad'
@@ -4853,6 +4907,9 @@ def _ejecutar_aprobada(p, uid):
             return 'no se ha borrado: tiene que quedar al menos un administrador'
         _borrar_usuario(p['datos']['id'])
         return 'usuario borrado'
+    if p['accion'] == 'retencion_legal':
+        _inc.retencion_legal(p['datos']['id'], bool(p['datos'].get('poner')), actor=f'aprobado por usuario {uid}')
+        return 'marca «Conservar para denuncia» quitada'
     if p['accion'] == 'borrar_equipo':
         with get_db_connection() as c:
             c.execute('DELETE FROM systems WHERE id = ?', (p['datos']['id'],))

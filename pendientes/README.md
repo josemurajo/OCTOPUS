@@ -103,7 +103,14 @@ Cada fallo se comprobó en el código antes de arreglarlo. Arreglado en `main` (
   M-01, M-04 (cartel), M-05, M-07 (aprobar/cancelar, Telegram), bajo: detector >200.000 archivos.
 
 Falta (comprobado que son de verdad o muy probables; por orden):
-- ⬜ C-16 `docker.sock` en docker-compose y SHA-256 en el Dockerfile (cambia cómo va la «sala de análisis»: decidir).
+- 🟡 C-16 Sala de análisis para denunciar (José la quiere; diseño de Antigravity en DISENO_SALA_ANALISIS.md):
+  - ✅ Fase 1: huellas y datos del momento tomados en el equipo, copia forense que no falla en Windows, cadena de
+    custodia que no se puede tocar, «Conservar para denuncia».
+  - ✅ Fase 2: análisis en memoria (Defender ya no borra las pruebas), sin consola, paquete para la policía.
+  - ⬜ Fase 3: quitar `docker.sock` del docker-compose y poner un intermediario pequeño (octopus-sandboxd) para el
+    análisis profundo (YARA, ClamAV) en Linux.
+  - ⬜ Fase 4: ClamAV actualizado, gVisor, capa/FLOSS.
+  - ⬜ Probarlo con un ataque simulado de verdad en el portátil: señuelo, copia forense, sala y paquete.
 - ⬜ C-17 Secure Boot (shim firmado), Fedora/RHEL, LUKS y SELinux en el USB de rescate.
 - ✅ C-06 resto: `casa.discos()` y `permisos.leer` en UTF-8, lector de tarjetas vacío.
 - ✅ A-03 doble aprobación al crear o ascender administradores, quitarles la 2FA o cambiarles la contraseña.
