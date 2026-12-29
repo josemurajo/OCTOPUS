@@ -192,7 +192,9 @@ def _escribir_bytes(ruta: Path, datos: bytes, modo: int = 0o644) -> None:
 def nombres_servidor() -> list[str]:
     """Nombres/IPs con los que se llega al servidor: deben ir en el certificado."""
     env = leer_env()
-    nombres = ["DNS:localhost", "IP:127.0.0.1"]
+    # 10.8.0.1: la dirección del servidor dentro del túnel con los equipos de la nube (lib/tunel.py). Sin ella en el
+    # certificado, ningún equipo de la nube podía conectar por el túnel (revisión de Antigravity, 29/12/2026)
+    nombres = ["DNS:localhost", "IP:127.0.0.1", "IP:10.8.0.1"]
     extra = ([env.get("OCTOPUS_IP"), env.get("OCTOPUS_PUBLIC_HOST")] + env.get("OCTOPUS_NOMBRES_EXTRA", "").split(",")
              + os.environ.get("OCTOPUS_NOMBRES_EXTRA", "").split(","))
     for h in extra:

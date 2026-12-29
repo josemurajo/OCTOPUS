@@ -37,7 +37,10 @@ DIR="$1"; USUARIO="$2"; SO="$3"; SOLO_CLAVE="$4"
 cd "$DIR" || exit 10
 if command -v unzip >/dev/null 2>&1; then unzip -oq octopus.zip; else python3 -m zipfile -e octopus.zip .; fi || { echo "ERROR: no se pudo descomprimir"; exit 11; }
 # clave SSH del servidor para el mantenimiento sin contrasena
-CASA=$(eval echo "~$USUARIO")
+# sin «eval» (con un usuario raro se podían colar órdenes como root; revisión de Antigravity, 29/12/2026)
+CASA=$(getent passwd "$USUARIO" 2>/dev/null | cut -d: -f6)
+[ -n "$CASA" ] || CASA=$(dscl . -read "/Users/$USUARIO" NFSHomeDirectory 2>/dev/null | awk '{print $2}')
+[ -n "$CASA" ] && [ -d "$CASA" ] || { echo "ERROR: no encuentro la carpeta del usuario $USUARIO"; exit 12; }
 mkdir -p "$CASA/.ssh" && chmod 700 "$CASA/.ssh"
 touch "$CASA/.ssh/authorized_keys"
 grep -qF "$(cat servidor.pub)" "$CASA/.ssh/authorized_keys" || cat servidor.pub >> "$CASA/.ssh/authorized_keys"
@@ -94,9 +97,20 @@ class _Conexion:
     """Una conexion SSH al equipo (con la clave del servidor o con usuario y contrasena)."""
 
     def __init__(self, ip: str, usuario: str, password: str | None = None, usar_clave: bool = False):
+        import re as _re
+        if not _re.fullmatch(r"[A-Za-z0-9._@\\-]{1,64}", usuario or ""):
+            raise ValueError("El usuario solo puede llevar letras, números, puntos, guiones y @")
         import paramiko
         self.c = paramiko.SSHClient()
-        # igual que antes (StrictHostKeyChecking=no): es la primera vez que se entra en un equipo de la oficina
+        # la primera vez se apunta la huella del equipo y, las siguientes, tiene que ser la misma (si cambia, alguien
+        # puede estar en medio: no se le manda la contraseña). Revisión de Antigravity, 29/12/2026.
+        conocidos = CLAVE.parent / "known_hosts"
+        try:
+            conocidos.parent.mkdir(parents=True, exist_ok=True)
+            conocidos.touch(exist_ok=True)
+            self.c.load_host_keys(str(conocidos))
+        except OSError:
+            pass
         self.c.set_missing_host_key_policy(paramiko.AutoAddPolicy())
         kw = dict(hostname=ip, port=int(os.environ.get("OCTOPUS_SSH_PUERTO", "22")), username=usuario, timeout=15, banner_timeout=20, auth_timeout=25,
                   allow_agent=False, look_for_keys=False)

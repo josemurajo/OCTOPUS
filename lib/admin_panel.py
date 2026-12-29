@@ -639,6 +639,7 @@ import dosfa as _dosfa
 
 
 @app.route('/login/codigo', methods=['GET', 'POST'])
+@limiter.limit("10 per minute", methods=["POST"])
 def login_codigo():
     """Segundo paso al entrar: el código de 6 cifras de la app del móvil (o un código de emergencia)."""
     pre = session.get('pre2fa')
@@ -647,6 +648,15 @@ def login_codigo():
         flash('Han pasado más de 10 minutos: vuelve a escribir tu usuario y contraseña.', 'info')
         return redirect(url_for('login'))
     if request.method == 'POST':
+        with get_db_connection() as c:
+            bloq = c.execute('SELECT locked_until FROM users WHERE id = ?', (pre['uid'],)).fetchone()
+        try:
+            if bloq and bloq[0] and datetime.fromisoformat(str(bloq[0])) > datetime.now():
+                session.pop('pre2fa', None)
+                flash('La cuenta está bloqueada un rato por demasiados intentos. Prueba más tarde.', 'error')
+                return redirect(url_for('login'))
+        except ValueError:
+            pass
         tipo = _dosfa.comprobar(DB_FILE, pre['uid'], request.form.get('codigo', ''))
         with get_db_connection() as c:
             user = c.execute('SELECT * FROM users WHERE id = ?', (pre['uid'],)).fetchone()
@@ -662,14 +672,19 @@ def login_codigo():
                 resp.set_cookie('octopus_2fa', _dosfa.recordar(DB_FILE, user['id']), max_age=_dosfa.DIAS_RECORDAR * 86400,
                                 httponly=True, secure=USE_HTTPS, samesite='Lax')
             return resp
-        pre['fallos'] = pre.get('fallos', 0) + 1
+        # los fallos se cuentan en la base de datos, no en la cookie: si no, bastaba con reenviar la cookie de antes
+        # para probar códigos sin fin (revisión de Antigravity, 29/12/2026)
+        with get_db_connection() as c:
+            c.execute('UPDATE users SET failed_logins = COALESCE(failed_logins, 0) + 1 WHERE id = ?', (pre['uid'],))
+            fila = c.execute('SELECT failed_logins FROM users WHERE id = ?', (pre['uid'],)).fetchone()
+        pre['fallos'] = int(fila[0] or 0) if fila else pre.get('fallos', 0) + 1
         session['pre2fa'] = pre
         log_audit(pre['uid'], 'LOGIN_FAILED', f'Código de doble autenticación incorrecto ({pre["fallos"]})', request.remote_addr)
         _seg_fallo('código de doble autenticación incorrecto')
         if pre['fallos'] >= 5:
             session.pop('pre2fa', None)
             with get_db_connection() as c:
-                c.execute('UPDATE users SET locked_until = ? WHERE id = ?',
+                c.execute('UPDATE users SET locked_until = ?, failed_logins = 0 WHERE id = ?',
                           (datetime.now() + timedelta(minutes=LOCKOUT_MINUTES), pre['uid']))
             flash(f'Demasiados códigos incorrectos: la cuenta queda bloqueada {LOCKOUT_MINUTES} minutos.', 'error')
             return redirect(url_for('login'))
@@ -1323,7 +1338,7 @@ def audit():
     integro, integridad = verificar_registro()
     return render_template('audit.html', logs=logs, integro=integro, integridad=integridad)
 
-@app.route('/audit/clear')
+@app.route('/audit/clear', methods=['POST'])     # borrar: solo con el botón (POST con su CSRF), nunca con un enlace
 @login_required
 @role_required('supremo')
 def clear_audit():
@@ -1892,7 +1907,7 @@ def avisos_solucionar():
     codigo = request.form.get('codigo', '')
     sid = request.form.get('system_id', type=int)
     volver = request.form.get('volver', '')
-    if not volver.startswith('/') or volver.startswith('//'):
+    if not volver.startswith('/') or _url_mala(volver):
         volver = url_for('avisos')
     if not puede_actuar():
         flash('Tu usuario no tiene permiso para hacer cambios.', 'error')
@@ -1933,6 +1948,14 @@ _ciclo_lock = threading.Lock()
 def _despertar_vigilante():
     """Algo acaba de fallar: que el vigilante mire los avisos ya, sin esperar a los 10 minutos."""
     _vigilante_ya.set()
+
+
+def _url_mala(v) -> bool:
+    """¿Una dirección de «volver a» que en realidad lleva FUERA del panel? (//otro, /\\otro, con tabuladores...).
+    Los navegadores toman «/\\otro.com» como otra web (revisión de Antigravity, 29/12/2026)."""
+    from urllib.parse import urlsplit
+    v = str(v or "")
+    return v.startswith("//") or any(c in v for c in "\\\t\r\n") or bool(urlsplit(v).netloc or urlsplit(v).scheme)
 
 
 def _direccion_panel():
@@ -2648,8 +2671,15 @@ def _ajustes_agente(row):
 
 def _imagen_ajustes(row):
     im = agentes.notas_equipo(row).get('imagen') or {}
+    destino = im.get('destino') or ''
+    m = re.match(r'^\\\\[0-9.]+(\\OCTOPUS_imagenes)$', destino)
+    if m:            # la carpeta del servidor: con su IP de AHORA (si el router se la ha cambiado, sigue funcionando)
+        import configuracion as _conf
+        ip = _conf.leer_env().get('OCTOPUS_IP') or ''
+        if ip:
+            destino = '\\\\' + ip + m.group(1)
     return {'activa': bool(im.get('activa')) and _fun.activa('imagen_disco') and (row['os_family'] or '') == 'windows',
-            'destino': im.get('destino') or '', 'dias': im.get('dias') or 7,
+            'destino': destino, 'dias': im.get('dias') or 7,
             # carpeta de red: el agente es SYSTEM y en casa necesita usuario y contraseña para entrar (29/12/2026)
             'usuario': im.get('usuario') or '', 'clave': _imagen_clave(im)}
 
@@ -2840,7 +2870,7 @@ def equipo_copia(system_id):
         log_audit(session['user_id'], 'BACKUP_START', f'equipo={row["hostname"]}', request.remote_addr)
         flash(f'Copia de {row["hostname"]} en marcha. Tarda unos minutos; puedes seguir usando el panel.', 'success')
     volver = request.form.get('volver', '')
-    if not volver.startswith('/') or volver.startswith('//'):
+    if not volver.startswith('/') or _url_mala(volver):
         volver = url_for('equipo', system_id=system_id)
     return redirect(volver)
 
@@ -2923,7 +2953,7 @@ def restaurar_ruta(system_id):
     copia = request.form.get('copia', 'latest')
     destino = 'aparte' if request.form.get('destino') == 'aparte' else 'original'
     volver = url_for('explorar', system_id=system_id, copia=copia, ruta=request.form.get('carpeta', ''))
-    if request.form.get('volver', '').startswith('/') and not request.form.get('volver', '').startswith('//'):
+    if request.form.get('volver', '').startswith('/') and not _url_mala(request.form.get('volver', '')):
         volver = request.form['volver']
     if not row or not ruta:
         return redirect(url_for('restaurar'))
@@ -3805,7 +3835,7 @@ def monitorizacion_activar():
     accion = request.form.get('accion') or {'1': 'activar', '0': 'pausar'}.get(request.form.get('activar', ''), '')
     row = _get_system(sid) if sid else None
     destino_error = request.form.get('volver_error', '') or request.form.get('volver', '')
-    destino_error = destino_error if destino_error.startswith('/') and not destino_error.startswith('//') else url_for('monitorizacion')
+    destino_error = destino_error if destino_error.startswith('/') and not _url_mala(destino_error) else url_for('monitorizacion')
     if not row or accion not in ('activar', 'pausar', 'desinstalar'):
         flash('Elige un equipo.', 'error')
         return redirect(url_for('monitorizacion'))
@@ -3836,7 +3866,7 @@ def monitorizacion_activar():
                   request.remote_addr)
         flash(f'Monitorización desinstalada de {row["hostname"]} y borrado todo su historial.', 'success')
     destino = request.form.get('volver', '')
-    return redirect(destino if destino.startswith('/') and not destino.startswith('//') else
+    return redirect(destino if destino.startswith('/') and not _url_mala(destino) else
                     url_for('monitorizacion_equipo', system_id=sid) if accion == 'activar' else url_for('monitorizacion'))
 
 
@@ -4554,7 +4584,7 @@ def equipo_imagen(system_id):
                 for otro in c.execute('SELECT id, hostname, notes FROM systems').fetchall():
                     n = agentes.notas_equipo(otro)
                     i = n.get('imagen') or {}
-                    if otro['id'] != system_id and i.get('destino') != r['destino']:
+                    if otro['id'] != system_id and not str(i.get('destino') or '').endswith('\\OCTOPUS_imagenes'):
                         continue
                     i.update({'destino': r['destino'], 'usuario': r['usuario'],
                               'clave_cifrada': _dosfa.cifrar(DB_FILE, r['clave'])})
@@ -5042,7 +5072,7 @@ def cambiar_nivel():
         c.execute('UPDATE users SET nivel = ? WHERE id = ?', (nivel, session['user_id']))
     session['nivel'] = nivel
     destino = request.form.get('volver', '')
-    return redirect(destino if destino.startswith('/') and not destino.startswith('//') else url_for('ajustes'))
+    return redirect(destino if destino.startswith('/') and not _url_mala(destino) else url_for('ajustes'))
 
 
 # ------------------------------------------------------------------ diagnóstico para soporte
@@ -5327,7 +5357,9 @@ def verify_password(password, password_hash):
 
 def send_recovery_email(email, token):
     """Envía el enlace de recuperación por correo (usa la configuración SMTP del panel)."""
-    base = os.environ.get('PANEL_PUBLIC_URL') or request.host_url.rstrip('/')
+    # nunca la dirección que trae la petición (la cabecera «Host» la pone quien la manda: un atacante podía hacer que
+    # el correo llevara un enlace a SU página; revisión de Antigravity, 29/12/2026)
+    base = os.environ.get('PANEL_PUBLIC_URL') or _direccion_panel() or 'https://127.0.0.1:8080'
     enlace = f"{base}{url_for('reset_password', token=token)}"
     cuerpo = ("Hola,\n\nHas pedido cambiar la contraseña del panel OCTOPUS. Abre este enlace (caduca en 30 minutos):\n\n"
               f"{enlace}\n\nSi no lo has pedido tú, ignora este correo y avisa al administrador.\n")

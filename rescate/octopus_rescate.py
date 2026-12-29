@@ -271,8 +271,11 @@ def poner_arranque(raiz: str, disco: str, avisar=print) -> list[str]:
         _chroot(raiz, ["update-grub"])
     else:
         mk = _existe_en(raiz, "grub-mkconfig", "grub2-mkconfig")
-        destino = "/boot/grub2/grub.cfg" if mk == "grub2-mkconfig" else "/boot/grub/grub.cfg"
-        _chroot(raiz, [mk, "-o", destino])
+        if mk:
+            destino = "/boot/grub2/grub.cfg" if mk == "grub2-mkconfig" else "/boot/grub/grub.cfg"
+            _chroot(raiz, [mk, "-o", destino])
+        else:
+            avisar("Aviso: el sistema copiado no tiene grub-mkconfig; el menú de arranque puede no actualizarse.")
     return hechos
 
 
@@ -280,16 +283,29 @@ def restaurar_linux(cfg: dict, copia: str, disco: str, avisar=print, nuevo: dict
     """BORRA el disco y pone en él la copia completa de un Linux, lista para arrancar."""
     if not os.path.exists(disco):
         raise RuntimeError(f"No existe el disco {disco}")
-    if disco == disco_de_arranque():
+    import stat as _stat
+    if not _stat.S_ISBLK(os.stat(disco).st_mode):
+        raise RuntimeError(f"{disco} no es un disco.")
+    if os.path.realpath(disco) == os.path.realpath(disco_de_arranque() or "/nada"):
         raise RuntimeError("Ese es el propio pendrive de rescate.")
+    # ANTES de borrar nada: que la copia se pueda leer y sea de un sistema entero (antes se comprobaba después de
+    # borrar el disco; revisión de Antigravity, 29/12/2026)
+    avisar("Comprobando la copia antes de tocar el disco...")
+    r = _run([_restic(), "ls", "--no-lock", copia, "/etc"], env=entorno(cfg), timeout=1800, check=False)
+    if r.returncode != 0 or "/etc" not in (r.stdout or ""):
+        raise RuntimeError("Esa copia no se puede leer o no es de un sistema entero (le falta /etc): "
+                           "elige una «copia completa». No se ha tocado el disco.")
     necesita = tamano_copia(cfg, copia)
     tiene = int(_run(["blockdev", "--getsize64", disco]).stdout.strip() or 0)
     if necesita and tiene and necesita > (tiene - 600 * 1024 ** 2) * 0.95:
         raise RuntimeError(f"[OCT-RES-03] El disco es pequeño: la copia ocupa {necesita // 1024 ** 3 + 1} GB y el disco tiene "
                            f"{tiene // 1024 ** 3} GB.")
     avisar(f"Preparando {disco} (se borra todo lo que tenía)...")
-    for p in sorted(Path("/dev").glob(Path(disco).name + "*"), reverse=True):
-        subprocess.run(["umount", "-q", str(p)], capture_output=True)
+    # solo las particiones de ESE disco (antes «sda*» también desmontaba sdaa, sdab...)
+    partes = _run(["lsblk", "-lnpo", "PATH", disco], check=False).stdout.split()
+    subprocess.run(["swapoff", *partes], capture_output=True)
+    for p in sorted(partes, reverse=True):
+        subprocess.run(["umount", "-q", p], capture_output=True)
     _run(["wipefs", "-a", disco])
     _run(["sgdisk", "-Z", disco])
     _run(["sgdisk", "-n", "1:0:+512M", "-t", "1:ef00", "-c", "1:EFI", "-n", "2:0:+1M", "-t", "2:ef02", "-c", "2:BIOS",

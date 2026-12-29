@@ -58,9 +58,13 @@
     {% for a in aprobaciones %}<tr>
       <td><strong>{{ a.resumen }}</strong><br><span class="muted">pedido por {{ a.pedido_nombre }} · {{ a.creado }} · caduca {{ a.caduca }}</span></td>
       <td style="white-space:nowrap">
+        {% if a.pedido_por != session.get('user_id') %}
         <form method="post" action="{{ url_for('decidir_aprobacion', aid=a.id) }}" style="display:inline" data-confirm="Vas a aprobar lo que ha pedido otra persona. Se hará en cuanto apruebes." data-si="Sí, aprobar">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          {% if a.pedido_por != session.get('user_id') %}<button class="btn btn-primary" name="decision" value="aprobar">Aprobar</button>{% endif %}
+          <button class="btn btn-primary" name="decision" value="aprobar">Aprobar</button>
+        </form>{% endif %}
+        <form method="post" action="{{ url_for('decidir_aprobacion', aid=a.id) }}" style="display:inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button class="btn" name="decision" value="rechazar">{{ 'Cancelar' if a.pedido_por == session.get('user_id') else 'Rechazar' }}</button>
         </form></td></tr>{% endfor %}
   </table>

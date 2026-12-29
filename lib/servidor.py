@@ -116,6 +116,14 @@ def actualizar_ip() -> None:
         log(f"La IP de este servidor ha cambiado ({os.environ.get('OCTOPUS_IP')} -> {nueva}): se actualiza el "
             f"certificado; los equipos lo encuentran solos")
         os.environ["OCTOPUS_IP"] = nueva
+        # también en los ajustes del arranque (install\.env): si no, al reiniciar el PC volvía la IP vieja
+        f = BASE_DIR / "install" / ".env"
+        try:
+            if f.is_file():
+                lineas = [l for l in f.read_text(encoding="utf-8").splitlines() if not l.startswith("OCTOPUS_IP=")]
+                f.write_text("\n".join(lineas + [f"OCTOPUS_IP={nueva}"]) + "\n", encoding="utf-8")
+        except OSError as exc:
+            log(f"No se pudo apuntar la IP nueva en {f}: {exc}")
     ip = os.environ.get("OCTOPUS_IP", "").strip()
     cambios = False
     for clave in ("OCTOPUS_IP", "OCTOPUS_PUBLIC_HOST"):

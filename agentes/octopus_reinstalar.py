@@ -42,8 +42,11 @@ _PS = r"""
 $ErrorActionPreference = 'SilentlyContinue'
 $r = @{}
 try { $r.secure_boot = [bool](Confirm-SecureBootUEFI -ErrorAction Stop); $r.uefi = $true }
-catch { $r.uefi = -not ($_.Exception.Message -match 'not supported|no se admite|platform'); $r.secure_boot = $false }
+catch { $r.uefi = -not ($_.Exception.Message -match 'not supported|no se admite|no es compatible|platform|plataforma'); $r.secure_boot = $false }
 if (-not $r.uefi) { $r.uefi = [bool](Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot\State') }
+# lo que dice el propio Windows (no depende del idioma): 1 = BIOS antigua, 2 = UEFI
+try { Add-Type -Namespace Oct -Name Fw -MemberDefinition '[DllImport("kernel32.dll")] public static extern bool GetFirmwareType(out int t);'
+      $ft = 0; if ([Oct.Fw]::GetFirmwareType([ref]$ft)) { if ($ft -eq 1) { $r.uefi = $false } elseif ($ft -eq 2) { $r.uefi = $true } } } catch { }
 $t = Get-CimInstance -Namespace root\cimv2\security\microsofttpm -ClassName Win32_Tpm
 $r.tpm = [bool]$t; $r.tpm_version = if ($t) { ($t.SpecVersion -split ',')[0].Trim() } else { '' }
 $b = Get-BitLockerVolume -MountPoint $env:SystemDrive

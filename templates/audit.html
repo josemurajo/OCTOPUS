@@ -12,7 +12,12 @@
 <div class="card">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
         <h2>Actividad Reciente</h2>
-        <a href="{{ url_for('clear_audit') }}" class="btn btn-secondary" onclick="return confirm('¿Eliminar logs antiguos (mantener últimos 30 días)?');">Limpiar Logs Antiguos</a>
+        {% if session.get('role') == 'supremo' %}
+        <form method="post" action="{{ url_for('clear_audit') }}" style="display:inline" data-confirm="Se borran los registros de más de 30 días." data-si="Sí, borrarlos">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-secondary" type="submit">Limpiar registros antiguos</button>
+        </form>
+        {% endif %}
     </div>
     
     {% if logs %}

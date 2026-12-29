@@ -62,6 +62,10 @@ fi
 TMP="$(mktemp)"; chmod 600 "$TMP"
 en_c "cat $D/octopus.conf" > "$TMP" 2>/dev/null
 if ! grep -q '^\[Interface\]' "$TMP"; then rm -f "$TMP"; apuntar false "la configuracion del panel esta vacia o rota"; exit 1; fi
+# el panel nunca escribe ordenes del sistema en el tunel: si las hay, alguien ha metido algo (se ejecutarian como root)
+if grep -qiE '^[[:space:]]*(PreUp|PostUp|PreDown|PostDown|SaveConfig|Table)[[:space:]]*=' "$TMP"; then
+    rm -f "$TMP"; apuntar false "la configuracion del tunel trae ordenes que no pone el panel: no se aplica"; exit 1
+fi
 mkdir -p "$WG_DIR"; chmod 700 "$WG_DIR"
 install -m 600 "$TMP" "$CONF"; rm -f "$TMP"
 

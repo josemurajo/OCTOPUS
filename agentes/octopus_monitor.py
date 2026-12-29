@@ -577,8 +577,9 @@ foreach($pd in Get-PhysicalDisk){
 }
 $o.discos_salud=$sal
 $mp=Get-MpComputerStatus
-$av=@(Get-CimInstance -Namespace root/SecurityCenter2 AntiVirusProduct|%{$_.displayName})
-$o.antivirus=@{ nombre=$(if($av.Count){$av -join ', '}elseif($mp){'Microsoft Defender'}else{''}); activo=[bool]($mp.AntivirusEnabled -or $av.Count); tiempo_real=[bool]$mp.RealTimeProtectionEnabled;
+$avp=@(Get-CimInstance -Namespace root/SecurityCenter2 AntiVirusProduct); $av=@($avp|%{$_.displayName})
+$avrt=[bool]$mp.RealTimeProtectionEnabled; foreach($x in $avp){ if(([int]$x.productState -band 0x1000) -ne 0){ $avrt=$true } }
+$o.antivirus=@{ nombre=$(if($av.Count){$av -join ', '}elseif($mp){'Microsoft Defender'}else{''}); activo=[bool]($mp.AntivirusEnabled -or $av.Count); tiempo_real=$avrt;
   firmas=$(if($mp.AntivirusSignatureLastUpdated){$mp.AntivirusSignatureLastUpdated.ToString('s')}else{$null}); aplica=$true }
 $ign='gupdate|edgeupdate|sppsvc|RemoteRegistry|MapsBroker|TrustedInstaller|wuauserv|BITS|tiledatamodelsvc|gpsvc|sedsvc|WbioSrvc|CDPSvc|ShellHWDetection|UsoSvc|DoSvc|clr_optimization|stisvc|Intel|GoogleUpdater|WMPNetworkSvc|edgeupdatem|NetTcpPortSharing|DiagTrack|RtkAudio|uhssvc|wscsvc|SysMain'
 $o.servicios_caidos=@(Get-CimInstance Win32_Service -Filter "StartMode='Auto' AND State<>'Running'"|?{$_.Name -notmatch $ign -and -not $_.DelayedAutoStart}|%{$_.DisplayName}|select -First 30)

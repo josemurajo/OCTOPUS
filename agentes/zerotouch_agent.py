@@ -702,6 +702,9 @@ def _escanear(cfg: dict, recorrer: bool = True) -> dict | None:
                     cambiados.append(p)
                 if contados > 200000:
                     break
+            if contados > 200000:          # (el break de arriba solo salía de una carpeta, no del recorrido)
+                dirs[:] = []
+                break
     primera_vez = not previo
     _detector_state["mtimes"] = actual
     if primera_vez or now < _detector_state["suspended_until"]:
@@ -995,7 +998,15 @@ def devolver_dueno(ruta: str) -> None:
                 if os.path.isdir(hijo) and not os.path.islink(hijo) and _sid_perfil(hijo):
                     devolver_dueno(hijo)
         return
-    r = run_cmd(["icacls", ruta, "/setowner", "*" + sid, "/T", "/C", "/Q"], timeout=1800)
+    # /L: un enlace (junction) se trata como enlace, sin seguirlo. Si no, un usuario podía poner dentro de su carpeta
+    # un enlace a C:\\Windows y, al recuperar, quedarse dueño de carpetas del sistema (revisión de Antigravity).
+    # Y la ruta real tiene que seguir dentro del perfil.
+    real = os.path.normcase(os.path.realpath(ruta))
+    perfil = _sid_perfil(real)
+    if perfil != sid:
+        log(f"No se devuelve el dueño de {ruta}: en realidad está fuera de la carpeta de esa persona")
+        return
+    r = run_cmd(["icacls", ruta, "/setowner", "*" + sid, "/T", "/L", "/C", "/Q"], timeout=1800)
     if r.returncode != 0:
         log(f"No se pudo devolver el dueño de {ruta}: {(r.stderr or r.stdout or '').strip()[:200]}")
 
@@ -1083,11 +1094,25 @@ def eliminar_amenaza(cfg: dict, rutas: list) -> dict:
 
 
 def quitar_aviso() -> dict:
-    if SYSTEM != "windows":
+    """Al cerrar el incidente se quita también el cartel del escritorio (antes se quedaba para siempre)."""
+    if SYSTEM == "windows":
+        carteles = [Path(os.environ.get("PUBLIC", "C:\\Users\\Public")) / "Desktop" / "AVISO_SEGURIDAD.txt"]
+    else:
         orig = STATE_DIR / "motd.orig"
         if orig.exists():
             Path("/etc/motd").write_text(orig.read_text())
             orig.unlink()
+        homes = Path("/Users") if SYSTEM == "darwin" else Path("/home")
+        carteles = []
+        for home in [Path("/root")] + [p for p in homes.glob("*") if p.is_dir() and p.name != "Shared"]:
+            carteles += [home / "AVISO_SEGURIDAD.txt", home / "Escritorio" / "AVISO_SEGURIDAD.txt",
+                         home / "Desktop" / "AVISO_SEGURIDAD.txt"]
+    for f in carteles:
+        try:
+            if f.is_file() and not f.is_symlink():
+                f.unlink()
+        except OSError:
+            pass
     return {"status": "success"}
 
 
@@ -1157,6 +1182,34 @@ EXCLUSIONES_WINDOWS = ["C:\\Users\\*\\AppData\\Local", "C:\\Users\\*\\AppData\\L
 
 # Ajustes que manda el servidor en cada consulta (se pueden cambiar en el panel sin reinstalar nada)
 AJUSTES_SERVIDOR: dict = {}
+_ajustes_cache_ultimo = [""]
+
+
+def _ajustes_cache_archivo() -> Path:
+    return STATE_DIR / "ajustes_servidor.json"   # en la carpeta del agente (solo sistema y administradores)
+
+
+def guardar_ajustes_cache() -> None:
+    try:
+        texto = json.dumps(AJUSTES_SERVIDOR, sort_keys=True)
+        if texto != _ajustes_cache_ultimo[0]:
+            _ajustes_cache_archivo().write_text(texto, encoding="utf-8")
+            _ajustes_cache_ultimo[0] = texto
+            if SYSTEM != "windows":
+                os.chmod(_ajustes_cache_archivo(), 0o600)
+    except OSError:
+        pass
+
+
+def leer_ajustes_cache() -> bool:
+    try:
+        d = json.loads(_ajustes_cache_archivo().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if isinstance(d, dict) and d:
+        AJUSTES_SERVIDOR.update(d)
+        return True
+    return False
 
 # ---------------------------------------------------------------- copia completa del equipo (opcional)
 # Todo el disco del sistema salvo lo que no sirve para nada al recuperar (temporales, papelera, memoria virtual,
@@ -1308,6 +1361,10 @@ def imagen_disco(cfg: dict, programada: bool = False) -> dict:
                       clave=aj.get("clave") or None)
     except TypeError:                      # octopus_imagen.py antiguo (sin carpeta de red con usuario)
         r = mod.hacer(destino, mirar_si_ocupado=programada)
+    finally:
+        # al acabar (bien, mal o pospuesta) el detector vuelve enseguida: antes se quedaba 12 horas apagado
+        # (revisión de Antigravity, 29/12/2026)
+        suspender_detector(120)
     aceptar_senuelos_actuales()
     if r.get("status") == "success":
         try:
@@ -2023,8 +2080,9 @@ def restaurar_backup(cfg: dict, target: str = "/", snapshot: str = "latest") -> 
     cmd = [restic_bin(), "restore", snapshot, "--target", target]
     if snapshot == "latest":
         cmd += ["--host", agent_host(cfg)]
-    suspender_detector(600)
+    suspender_detector(6 * 3600)
     result = run_cmd(cmd, env=env)
+    suspender_detector(120)           # al acabar (y no a los 10 min, a mitad de una recuperación grande)
     aceptar_senuelos_actuales()
     if result.returncode != 0:
         return {"status": "error", "message": result.stderr or result.stdout}
@@ -2034,8 +2092,18 @@ def restaurar_backup(cfg: dict, target: str = "/", snapshot: str = "latest") -> 
 def restaurar_archivo(cfg: dict, path_archivo: str, snapshot: str = "latest", destino: str = "original") -> dict:
     """Restaura un archivo o carpeta. destino='original' sustituye la version actual;
     destino='aparte' lo deja al lado con el sufijo .restaurado-AAAAMMDD-HHMM."""
+    # el detector se aparta mientras dure (una carpeta grande por Wi-Fi tarda) y vuelve 2 min después de acabar,
+    # salga bien o mal: antes se apartaba 60 s fijos y despertaba a mitad con una falsa alarma de virus
+    # (revisión de Antigravity, 29/12/2026)
+    suspender_detector(6 * 3600)
+    try:
+        return _restaurar_archivo(cfg, path_archivo, snapshot, destino)
+    finally:
+        suspender_detector(120)
+
+
+def _restaurar_archivo(cfg: dict, path_archivo: str, snapshot: str, destino: str) -> dict:
     log(f"Restauracion selectiva: {path_archivo} (destino={destino})")
-    suspender_detector(60)
     if not path_protegida(cfg, path_archivo):
         return {"status": "error", "message": "Esa ruta no forma parte de las copias de este equipo"}
     if destino != "aparte" and not en_rutas_normales(cfg, path_archivo):
@@ -2099,6 +2167,17 @@ def _es_del_sistema(ruta: str) -> bool:
     return n in ("/", "c:\\")
 
 
+def _iguales(a: Path, b: Path) -> bool:
+    """¿Mismo contenido? Por trozos (antes se leían los dos enteros: con un vídeo de 4 GB se quedaba sin memoria)."""
+    with open(a, "rb") as fa, open(b, "rb") as fb:
+        while True:
+            x, y = fa.read(1 << 20), fb.read(1 << 20)
+            if x != y:
+                return False
+            if not x:
+                return True
+
+
 def traer_de_otro(cfg: dict, snapshot: str, pares: list) -> dict:
     """«Pasar todo a un ordenador nuevo»: trae carpetas de una copia de OTRO equipo (el viejo, el roto) a este.
     pares = [{"origen": ruta en el equipo viejo, "destino": dónde ponerla aquí}]. NUNCA sobrescribe nada: si aquí ya
@@ -2133,17 +2212,22 @@ def traer_de_otro(cfg: dict, snapshot: str, pares: list) -> dict:
                 final.parent.mkdir(parents=True, exist_ok=True)
                 if final.exists():
                     try:
-                        igual = final.stat().st_size == a.stat().st_size and final.read_bytes() == a.read_bytes()
+                        igual = final.stat().st_size == a.stat().st_size and _iguales(final, a)
                     except OSError:
                         igual = False
                     if igual:
                         continue
-                    final = final.with_name(f"{final.stem} (recuperado){final.suffix}")
+                    base_final, n = final, 1
+                    final = base_final.with_name(f"{base_final.stem} (recuperado){base_final.suffix}")
+                    while final.exists():         # nunca se machaca uno recuperado antes
+                        n += 1
+                        final = base_final.with_name(f"{base_final.stem} (recuperado {n}){base_final.suffix}")
                     al_lado += 1
                 shutil.copy2(a, final)
                 traidos += 1
         devolver_dueno(destino)          # que sea de la persona de este ordenador, no de SYSTEM
     aceptar_senuelos_actuales()
+    suspender_detector(120)           # el detector vuelve al acabar (no una hora después)
     log(f"Traídos {traidos} archivos de la copia {snapshot} ({al_lado} al lado, {len(fallos)} fallos)")
     if fallos and not traidos:
         return {"status": "error", "message": "; ".join(fallos)[:800]}
@@ -2220,8 +2304,11 @@ def despachar(cfg: dict, metodo: str, ruta: str, datos: dict | None = None) -> d
         if mod is None:
             return {"status": "error", "message": "Falta octopus_vms.py junto al agente (reinstala el agente)"}
         suspender_detector(3 * 3600)     # escribir discos enteros no es un ataque
-        return mod.restaurar(_ctx_vms(cfg), str(datos.get("snapshot", "")), str(datos.get("nombre", "vm")),
-                             str(datos.get("hipervisor", "")), datos.get("destino") or None)
+        try:
+            return mod.restaurar(_ctx_vms(cfg), str(datos.get("snapshot", "")), str(datos.get("nombre", "vm")),
+                                 str(datos.get("hipervisor", "")), datos.get("destino") or None)
+        finally:
+            suspender_detector(120)      # y al acabar, el detector vuelve (no 3 horas después)
     if ruta == "/webhook/destino-probar":
         d = destino()
         if not d:
@@ -2327,7 +2414,8 @@ def _ejecutar_orden(orden: dict) -> None:
     log(f"No se pudo entregar el resultado de la orden {orden.get('ruta')}")
 
 
-CLAVES_DIRECCION = ("ip_cerebro", "servidor", "panel_url", "restic_repository", "cerebro_endpoint")
+CLAVES_DIRECCION = ("ip_cerebro", "servidor", "panel_url", "restic_repository", "cerebro_endpoint",
+                    "restic_repository_cuarentena")
 
 
 def _es_nuestro_servidor(ip: str, puerto: int, ca: str) -> bool:
@@ -2362,9 +2450,9 @@ def buscar_servidor_movido(cfg: dict) -> str | None:
             mia = u.getsockname()[0]
     except OSError:
         return None
+    # la red de este equipo (aunque el router nuevo haya cambiado de 192.168.1.x a 192.168.0.x: lo que asegura que
+    # es nuestro servidor es su certificado, no la red)
     red = ipaddress.ip_network(mia + "/24", strict=False)
-    if ip_vieja not in red:
-        return None
     from urllib.parse import urlsplit
     puerto = urlsplit(str(cfg.get("panel_url") or "https://x:8080")).port or 8080
     candidatas = []
@@ -2382,8 +2470,8 @@ def buscar_servidor_movido(cfg: dict) -> str | None:
     hilos = []
     for h in red.hosts():
         ip = str(h)
-        if ip in (vieja, mia):
-            continue
+        if ip == vieja:
+            continue                       # (la de este equipo sí: el servidor puede estar en este mismo PC)
         t = threading.Thread(target=probar, args=(ip,), daemon=True)
         t.start()
         hilos.append(t)
@@ -2436,6 +2524,7 @@ def bucle_ordenes() -> None:
             if isinstance(r.get("ajustes"), dict):
                 AJUSTES_SERVIDOR.clear()
                 AJUSTES_SERVIDOR.update(r["ajustes"])
+                guardar_ajustes_cache()
             if "info" in datos:
                 ultimo_info = time.time()
             if fallos:
@@ -2697,8 +2786,14 @@ def copia_programada() -> int:
         r = _https(cfg, "/api/agente/ajustes", {}, timeout=15)
         if isinstance(r.get("ajustes"), dict):
             AJUSTES_SERVIDOR.update(r["ajustes"])
+            guardar_ajustes_cache()
     except Exception as exc:
-        log(f"No se pudieron leer los ajustes del servidor ({exc.__class__.__name__}); copia sin limite de velocidad")
+        # con los últimos que se recibieron (si no, sin ajustes: copiaba al servidor en vez de al NAS elegido,
+        # metía los discos de las máquinas virtuales... Revisión de Antigravity, 29/12/2026)
+        if leer_ajustes_cache():
+            log(f"No se pudieron leer los ajustes del servidor ({exc.__class__.__name__}); se usan los últimos recibidos")
+        else:
+            log(f"No se pudieron leer los ajustes del servidor ({exc.__class__.__name__}); copia sin limite de velocidad")
     # «Este ordenador solo es para trabajar en la máquina virtual»: se copian solo sus máquinas, no sus carpetas
     solo_vms = bool(ajustes_vms().get("activa") and ajustes_vms().get("solo"))
     if solo_vms:

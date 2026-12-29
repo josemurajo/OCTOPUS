@@ -60,6 +60,20 @@ def _run(cmd, timeout):
         return subprocess.CompletedProcess(cmd, 1, "", str(exc))
 
 
+def _es_este_equipo(dest: str) -> bool:
+    """¿La carpeta de red \\\\equipo\\carpeta está en este mismo ordenador? (el servidor de casa)"""
+    import socket
+    nombre = dest.lstrip("\\").split("\\")[0].lower()
+    if nombre in ("localhost", "127.0.0.1", socket.gethostname().lower()):
+        return True
+    try:
+        mias = {ai[4][0] for ai in socket.getaddrinfo(socket.gethostname(), None)}
+        suyas = {ai[4][0] for ai in socket.getaddrinfo(nombre, None)}
+        return bool(mias & suyas)
+    except OSError:
+        return False
+
+
 def conectar(dest: str, usuario: str | None, clave: str | None) -> str:
     """Carpeta de red con usuario y contraseña: el agente es SYSTEM y, en una red de casa (sin dominio), Windows no le
     deja entrar en la carpeta de otro PC sin ellos (visto el 29/12/2026: sin esto la imagen a red fallaba siempre).
@@ -90,7 +104,12 @@ def ocupado() -> str:
         time.sleep(3)
         cpu = p.medir(None)
         enchufado, bat = d.medir_bateria()
-        estado, motivo = d.decidir(cpu, d.medir_grafica(), enchufado, bat)
+        # la gráfica con el contador en inglés de Windows (con typeperf, en un Windows en español no se medía)
+        try:
+            gpu = d._PdhGrafica().medir() if SYSTEM == "windows" else d.medir_grafica()
+        except Exception:
+            gpu = None
+        estado, motivo = d.decidir(cpu, gpu, enchufado, bat)
         return motivo if estado != "libre" else ""
     except Exception:
         return ""
@@ -110,6 +129,9 @@ def hacer(destino: str, incluir: str | None = None, mirar_si_ocupado: bool = Tru
     if dest.upper() == sistema and not incluir:
         return {"status": "error", "message": "La imagen no puede guardarse en el mismo disco del sistema (si se "
                                               "rompe, se pierde todo a la vez). Conecta un disco USB."}
+    if dest.startswith("\\\\") and _es_este_equipo(dest):
+        return {"status": "error", "message": "La imagen de este ordenador no puede guardarse en una carpeta de él "
+                                              "mismo (si se rompe, se pierde todo a la vez). Usa un disco USB."}
     if mirar_si_ocupado:
         m = ocupado()
         if m:

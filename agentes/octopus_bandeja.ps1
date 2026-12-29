@@ -17,7 +17,9 @@ function Leer {
 }
 function Hace($iso) {
     try {
-        $t = [DateTime]::Parse($iso).ToLocalTime()
+        # la hora la guarda el agente en hora de este PC (sin zona): pasarla «a hora local» le sumaba 1-2 h en España
+        $t = [DateTime]::Parse($iso)
+        if ($iso -match '(Z|[+-]\d\d:?\d\d)$') { $t = $t.ToLocalTime() }
         $m = [int]((Get-Date) - $t).TotalMinutes
         if ($m -lt 2) { return "hace un momento" }
         if ($m -lt 60) { return "hace $m min" }

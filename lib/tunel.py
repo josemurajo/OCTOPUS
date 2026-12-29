@@ -120,6 +120,10 @@ def alta(nombre: str, modo: str, direccion_equipo: str = "") -> dict:
     """Da de alta una máquina de la nube en el túnel. modo: «oficina» u «nube». Devuelve su ficha."""
     if modo not in ("oficina", "nube"):
         raise ValueError("Elige cómo se unen: la oficina abre la puerta, o la abre la máquina de la nube.")
+    # el nombre va dentro del archivo del túnel: con un salto de línea se podían colar órdenes que el sistema
+    # ejecutaba como administrador (revisión de Antigravity, 29/12/2026). Solo letras, números, punto, guion y _.
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,63}", nombre or ""):
+        raise ValueError("El nombre de la máquina solo puede llevar letras, números, puntos y guiones.")
     d = _servidor(leer())
     if modo == "oficina" and not d["servidor"].get("direccion_publica"):
         raise ValueError("Primero pon la dirección pública de la oficina.")
@@ -159,7 +163,7 @@ def conf_servidor(d: dict | None = None) -> str:
     if any(e["modo"] == "oficina" for e in d["equipos"].values()):
         lineas.append(f"ListenPort = {PUERTO}")
     for e in sorted(d["equipos"].values(), key=lambda x: ipaddress.ip_address(x["ip"])):
-        lineas += ["", f"# {e['nombre']}", "[Peer]", f"PublicKey = {e['publica']}", f"AllowedIPs = {e['ip']}/32"]
+        lineas += ["", "# " + re.sub(r"[^A-Za-z0-9._-]", "_", str(e["nombre"])), "[Peer]", f"PublicKey = {e['publica']}", f"AllowedIPs = {e['ip']}/32"]
         if e["modo"] == "nube":
             lineas += [f"Endpoint = {e['direccion']}:{PUERTO}", "PersistentKeepalive = 25"]
     return "\n".join(lineas) + "\n"
@@ -189,7 +193,10 @@ def _escribir_conf_servidor(d: dict) -> None:
     """Deja la configuración del servidor y la petición para el temporizador del equipo."""
     conf = conf_servidor(d)
     f = _f("octopus.conf")
-    f.write_text(conf, encoding="utf-8")
+    # con permisos 600 desde el primer momento (lleva la clave privada del túnel)
+    fd = os.open(str(f), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(conf)
     os.chmod(f, 0o600)
     _f("pedido").write_text(huella(conf) or "quitar", encoding="utf-8")
 
