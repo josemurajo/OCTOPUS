@@ -1176,7 +1176,7 @@ def _excluida_forense(ruta: str, patrones: list[str]) -> bool:
     r = ruta.replace("\\", "/").lower().rstrip("/")
     if r.endswith(_FORENSE_PESADOS):
         return True
-    if "/appdata/local/temp" in r + "/" or r.endswith("/appdata/local"):
+    if "/appdata/local/temp/" in r + "/" or r.endswith("/appdata/local"):
         return False            # (a AppData\Local se entra solo para llegar a Temp)
     if "/appdata/local/" in r:
         return True

@@ -313,8 +313,9 @@ if os.path.isfile(restic) or _sh.which("restic"):
     casos = {r"C:\Users\ana\AppData\Local\Temp\dropper.tmp": False, r"C:\Users\ana\AppData\Local": False,
              r"C:\Users\ana\AppData\Local\Google\Chrome\User Data": True,
              r"C:\Users\ana\AppData\Local\Microsoft\Outlook\ana.ost": True,
-             r"C:\Users\ana\VirtualBox VMs\w10\w10.vdi": True, r"C:\Users\ana\Documents\factura.docx": False}
-    malos = {k: v for k, v in casos.items() if za._excluida_forense(k, []) != v}
+             r"C:\Users\ana\VirtualBox VMs\w10\w10.vdi": True, r"C:\Users\ana\Documents\factura.docx": False,
+             r"C:\Users\ana\AppData\Local\Temporary Internet Files\x.dat": True}
+    malos = {k: v for k, v in casos.items() if za._excluida_forense(k, za.EXCLUSIONES_WINDOWS) != v}
     chk(not malos, "copia forense: entra la carpeta temporal; fuera discos virtuales, Outlook y el resto de AppData\\Local",
         malos)
     incidentes._preparar_y_apuntar(9)          # copia forense que no existe
