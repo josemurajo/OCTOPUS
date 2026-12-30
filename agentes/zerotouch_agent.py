@@ -1160,6 +1160,13 @@ def recoger_evidencias(cfg: dict, incidente: str) -> Path:
     return d
 
 
+def _es_cache_navegador(ruta: str) -> bool:
+    """Para la copia forense solo se deja fuera la caché de los navegadores (pesa mucho y no aporta). Las exclusiones
+    de las copias normales NO valen aquí: en la carpeta temporal o en la papelera es justo donde suele estar el virus."""
+    r = ruta.replace("\\", "/").lower()
+    return any(x in r for x in ("/inetcache", "/cache/cache_data", "/code cache", "/gpucache", "/service worker/cachestorage"))
+
+
 def copia_forense(cfg: dict, incidente: str, evidencias: list | None = None, desde: str | None = None) -> dict:
     """Copia del estado INFECTADO al almacén de cuarentena (de solo añadir), con su manifiesto SHA-256 hecho aquí."""
     repo = cfg.get("restic_repository_cuarentena")
@@ -1177,7 +1184,6 @@ def copia_forense(cfg: dict, incidente: str, evidencias: list | None = None, des
     extras = [str(e) for e in (evidencias or [])[:200]
               if isinstance(e, str) and os.path.isfile(e) and not os.path.islink(e)]
     evid_dir = STATE_DIR / "forense" / incidente
-    patrones = _patrones_excluidos(cfg)
     adquisicion = {}
     try:
         # «desde»: la hora de la copia limpia que se va a restaurar. Todo lo cambiado desde entonces (con 1 h de margen)
@@ -1191,7 +1197,7 @@ def copia_forense(cfg: dict, incidente: str, evidencias: list | None = None, des
         except (TypeError, ValueError):
             pass
         adquisicion = _f_recoger(evid_dir, agent_host(cfg), incidente, backup_paths(cfg), evidencias=extras,
-                                 excluir_fn=lambda ruta: _excluida(ruta, patrones), ventana=ventana)
+                                 excluir_fn=_es_cache_navegador, ventana=ventana)
     except Exception as exc:  # nunca dejar sin copia forense por esto: se recoge lo básico
         log(f"Aviso: la recogida forense ampliada falló ({exc}); se recoge lo básico")
         evid_dir = recoger_evidencias(cfg, incidente)

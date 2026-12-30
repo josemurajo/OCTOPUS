@@ -282,7 +282,8 @@ if os.path.isfile(restic) or _sh.which("restic"):
     cfg_f = {"restic_repository_cuarentena": str(tmp / "cuarentena_agente"), "password_restic": "x",
              "backup_paths": [str(pc2)], "hostname": "PC-PRUEBA"}
     za.restic_bin = lambda: restic
-    za._patrones_excluidos = lambda _cfg: []   # (en Windows la carpeta temporal de la prueba está en las exclusiones)
+    # (la carpeta temporal de Windows está en las exclusiones de las copias normales, pero NO en la forense: el virus
+    #  suele estar justo ahí)
     ventana = za.F_VENTANA
     za.F_VENTANA = -1     # (en Linux no se puede poner una fecha de creación antigua: así nada cuenta como reciente)
     rf = za.copia_forense(cfg_f, "33", [str(pc2 / "cifrado.docx.locked")])

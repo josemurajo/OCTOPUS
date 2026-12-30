@@ -19,6 +19,8 @@ instalan versiones con esa firma. Lo más nuevo, arriba.
   - Revisión 5 de Antigravity: en Windows también cuenta como cambiado lo sobrescrito con una fecha vieja (al
     descomprimir, al copiar de un USB o si el virus falsea la fecha); los archivos sueltos y los enlaces de carpeta
     se tratan bien; y todo, recoger y copiar, cabe en la hora que espera el servidor.
+  - La copia forense mira también la carpeta temporal y la papelera (las copias normales no las guardan), que es
+    justo donde suele esconderse el virus. Solo deja fuera la caché de los navegadores.
 - Revisión 5 de Antigravity en el panel: las tarjetas del móvil no se activaban (el script iba antes que la página)
   y por lo mismo las barras de «Copiando…» no avanzaban solas; al imprimir ya no salen tarjetas.
 
