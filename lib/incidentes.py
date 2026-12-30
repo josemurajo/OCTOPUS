@@ -235,9 +235,23 @@ def responder(inc_id, mantener_aislado=True, contacto="el departamento de seguri
     _paso(inc_id, "Equipo aislado de la red (solo puede hablar con el servidor)" if ok else "No se pudo aislar el equipo",
           ok, "" if ok else r.get("message"))
 
-    # 2. Copia forense
+    # 2. Elegir la ultima copia sana anterior al ataque
+    detectado = agentes.parse_time(inc["detectado"]) or datetime.now(timezone.utc)
+    limite = detectado - timedelta(minutes=2)
+    snaps = ag.snapshots()
+    sana = None
+    # solo copias normales de carpetas (no la de una base de datos, una máquina virtual o la forense)
+    especiales = {"forense", "completa", "bd", "vm", "nube", "servidor"}
+    for c in sorted(snaps.get("snapshots", []), key=lambda c: c.get("time") or "", reverse=True):
+        t = agentes.parse_time(c.get("time"))
+        if t and t < limite and not (set(c.get("tags") or []) & especiales):
+            sana = c
+            break
+    # (se elige antes: la copia forense guarda todo lo cambiado desde esa copia, que la restauración va a pisar)
+    # 3. Copia forense
     # (con los archivos que señaló el detector: aunque estén fuera de las carpetas protegidas, van en la copia)
-    r = ag._req("POST", "/webhook/forense", {"incidente": str(inc_id), "evidencias": inc.get("evidencias") or []},
+    r = ag._req("POST", "/webhook/forense", {"incidente": str(inc_id), "evidencias": inc.get("evidencias") or [],
+                                             "desde": (sana or {}).get("time")},
                 timeout=3600)
     ok = r.get("status") == "success"
     forense_ok = ok
@@ -255,18 +269,6 @@ def responder(inc_id, mantener_aislado=True, contacto="el departamento de seguri
           if ok else r.get("message"),
           objeto=(adq.get("sha256_manifiesto") or r.get("snapshot_id") or "") if ok else "")
 
-    # 3. Elegir la ultima copia sana anterior al ataque
-    detectado = agentes.parse_time(inc["detectado"]) or datetime.now(timezone.utc)
-    limite = detectado - timedelta(minutes=2)
-    snaps = ag.snapshots()
-    sana = None
-    # solo copias normales de carpetas (no la de una base de datos, una máquina virtual o la forense)
-    especiales = {"forense", "completa", "bd", "vm", "nube", "servidor"}
-    for c in sorted(snaps.get("snapshots", []), key=lambda c: c.get("time") or "", reverse=True):
-        t = agentes.parse_time(c.get("time"))
-        if t and t < limite and not (set(c.get("tags") or []) & especiales):
-            sana = c
-            break
     if not forense_ok:
         # sin la copia forense, restaurar machacaría para siempre lo que la persona hizo hoy (y si era una falsa
         # alarma, se perdería sin remedio): se para aquí y lo decide una persona (revisión de Antigravity, 29/12/2026)

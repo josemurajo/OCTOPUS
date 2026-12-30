@@ -293,6 +293,21 @@ if os.path.isfile(restic) or _sh.which("restic"):
     chk(rf.get("status") == "success" and "cifrado.docx.locked" in en_copia and "MANIFIESTO_ADQUISICION.json" in en_copia
         and "foto_2019.jpg" not in en_copia,
         "copia forense: lo del ataque y lo reciente, no todo el disco (rápida)", (rf, en_copia[-600:]))
+    # Con muchos archivos cambiados (más que el tope de huellas) van todos en la copia, y la ventana llega hasta la
+    # copia limpia que se va a restaurar («desde»)
+    tope_h = za.F_MAX_ARCH
+    za.F_MAX_ARCH = 3
+    for n in range(8):
+        (pc2 / f"nuevo_{n}.txt").write_text("x", encoding="utf-8")
+    rf2 = za.copia_forense(cfg_f, "34", [], desde="2026-01-01T10:00:00.123456789+01:00")
+    za.F_MAX_ARCH = tope_h
+    man34 = json.loads((tmp / "estado_agente" / "forense" / "34" / "MANIFIESTO_ADQUISICION.json").read_text(encoding="utf-8"))
+    en_copia2 = _sp.run([restic, "ls", rf2.get("snapshot_id") or "latest"], env=renv2, capture_output=True, text=True,
+                        encoding="utf-8", errors="replace").stdout if rf2.get("status") == "success" else ""
+    chk(all(f"nuevo_{n}.txt" in en_copia2 for n in range(8)) and len(man34["archivos_adquiridos"]) <= 3
+        and man34["ventana_segundos"] > 300 * 86400 and man34["busqueda_completa"],
+        "todo lo cambiado desde la copia limpia va en la copia forense (aunque pase del tope de huellas)",
+        (rf2.get("status"), man34.get("ventana_segundos"), en_copia2[-300:]))
     incidentes._preparar_y_apuntar(9)          # copia forense que no existe
     chk(incidentes.error_sala(9) and not incidentes.sala_preparada(9), "si la sala falla, queda el aviso OCT-SALA-01",
         incidentes.error_sala(9))

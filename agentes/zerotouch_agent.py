@@ -949,7 +949,7 @@ def _f_hashes(ruta: Path, sin_huella: bool = False) -> dict | None:
 
 
 def _f_recoger(destino: Path, host: str, incidente: str, rutas_copia: list[str],
-                       evidencias: list[str] | None = None, excluir_fn=None) -> dict:
+                       evidencias: list[str] | None = None, excluir_fn=None, ventana: float | None = None) -> dict:
     """Recoge evidencias volátiles, persistencia, logs, estado NTP y manifiesto SHA-256 en el equipo."""
     destino.mkdir(parents=True, exist_ok=True)
     inicio_utc = _f_utc()
@@ -1031,25 +1031,34 @@ def _f_recoger(destino: Path, host: str, incidente: str, rutas_copia: list[str],
         if p.is_file() and not p.is_symlink():
             _anadir(p)
 
+    # todo lo que cambió (para la copia forense: lo que la restauración va a pisar), sin tope de número; con huella
+    # SHA-256 solo los primeros F_MAX_ARCH. Si se acaba el tiempo buscando, «busqueda_completa» queda en False.
+    vent = F_VENTANA if ventana is None else ventana
+    recientes = []
+    busqueda_completa = True
     tope = time.time() + F_MAX_SEG
     for base in rutas_copia:
-        if not os.path.isdir(base) or time.time() > tope:
+        if not os.path.isdir(base):
+            continue
+        if time.time() > tope:
+            busqueda_completa = False
             continue
         for raiz, dirs, archivos in os.walk(base):
             if time.time() > tope:
+                busqueda_completa = False
                 break
             dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(raiz, d))
                        and not (excluir_fn and excluir_fn(os.path.join(raiz, d)))]
             for a in archivos:
-                if len(candidatos) >= F_MAX_ARCH:
-                    break
                 fp = os.path.join(raiz, a)
                 if excluir_fn and excluir_fn(fp):
                     continue
                 try:
                     st = os.lstat(fp)
-                    if stat.S_ISREG(st.st_mode) and (ahora - st.st_mtime <= F_VENTANA or ahora - st.st_ctime <= F_VENTANA):
-                        _anadir(Path(fp))
+                    if stat.S_ISREG(st.st_mode) and (ahora - st.st_mtime <= vent or ahora - st.st_ctime <= vent):
+                        recientes.append(fp)
+                        if len(candidatos) < F_MAX_ARCH:
+                            _anadir(Path(fp))
                 except OSError:
                     continue
 
@@ -1074,7 +1083,14 @@ def _f_recoger(destino: Path, host: str, incidente: str, rutas_copia: list[str],
         "evidencias_detector": list(evidencias or []),
         "volatiles": volatiles_manifest,
         "archivos_adquiridos": archivos_manifest,
+        "ventana_segundos": int(vent),
+        "cambiados_total": len(recientes),
+        "busqueda_completa": busqueda_completa,
     }
+    try:
+        (destino / "CAMBIADOS_RECIENTES.txt").write_text("\n".join(recientes) + "\n", encoding="utf-8")
+    except OSError:
+        pass
     raw = json.dumps(manifiesto, indent=2, ensure_ascii=False).encode("utf-8")
     (destino / "MANIFIESTO_ADQUISICION.json").write_bytes(raw)
     sha_manifiesto = hashlib.sha256(raw).hexdigest()
@@ -1101,7 +1117,7 @@ def recoger_evidencias(cfg: dict, incidente: str) -> Path:
     return d
 
 
-def copia_forense(cfg: dict, incidente: str, evidencias: list | None = None) -> dict:
+def copia_forense(cfg: dict, incidente: str, evidencias: list | None = None, desde: str | None = None) -> dict:
     """Copia del estado INFECTADO al almacén de cuarentena (de solo añadir), con su manifiesto SHA-256 hecho aquí."""
     repo = cfg.get("restic_repository_cuarentena")
     if not repo:
@@ -1120,8 +1136,18 @@ def copia_forense(cfg: dict, incidente: str, evidencias: list | None = None) -> 
     patrones = _patrones_excluidos(cfg)
     adquisicion = {}
     try:
+        # «desde»: la hora de la copia limpia que se va a restaurar. Todo lo cambiado desde entonces (con 1 h de margen)
+        # va en la copia forense, porque la restauración lo va a pisar. Como mínimo, las últimas 48 h.
+        ventana = F_VENTANA
+        try:
+            txt = re.sub(r"(\.\d{6})\d+", r"\1", str(desde).replace("Z", "+00:00")) if desde else ""
+            t_desde = datetime.fromisoformat(txt).timestamp() if txt else None
+            if t_desde:
+                ventana = max(F_VENTANA, datetime.now(timezone.utc).timestamp() - t_desde + 3600)
+        except (TypeError, ValueError):
+            pass
         adquisicion = _f_recoger(evid_dir, agent_host(cfg), incidente, backup_paths(cfg), evidencias=extras,
-                                 excluir_fn=lambda ruta: _excluida(ruta, patrones))
+                                 excluir_fn=lambda ruta: _excluida(ruta, patrones), ventana=ventana)
     except Exception as exc:  # nunca dejar sin copia forense por esto: se recoge lo básico
         log(f"Aviso: la recogida forense ampliada falló ({exc}); se recoge lo básico")
         evid_dir = recoger_evidencias(cfg, incidente)
@@ -1133,7 +1159,10 @@ def copia_forense(cfg: dict, incidente: str, evidencias: list | None = None) -> 
     lista = [str(evid_dir)] + extras
     try:
         man = json.loads((evid_dir / "MANIFIESTO_ADQUISICION.json").read_text(encoding="utf-8"))
-        lista += [a["ruta"] for a in man.get("archivos_adquiridos") or [] if a.get("ruta")]
+        cambiados = (evid_dir / "CAMBIADOS_RECIENTES.txt").read_text(encoding="utf-8").splitlines()
+        lista += [x for x in cambiados if x.strip()]
+        if not man.get("busqueda_completa", False):
+            lista += backup_paths(cfg)      # no dio tiempo a mirarlo todo: mejor copiarlo todo que perder algo
     except (OSError, ValueError, KeyError, TypeError):
         lista += backup_paths(cfg)          # sin manifiesto no se sabe qué cambió: se copia todo, como antes
     if SYSTEM == "windows":
@@ -2648,7 +2677,7 @@ def despachar(cfg: dict, metodo: str, ruta: str, datos: dict | None = None) -> d
     if ruta == "/webhook/forense":
         ev = datos.get("evidencias")
         return copia_forense(cfg, str(datos.get("incidente") or datetime.now().strftime("%Y%m%d%H%M%S")),
-                             ev if isinstance(ev, list) else None)
+                             ev if isinstance(ev, list) else None, datos.get("desde"))
     if ruta == "/webhook/restaurar-limpio":
         if not datos.get("snapshot"):
             return {"status": "error", "message": "Falta la copia (snapshot)"}

@@ -14,6 +14,8 @@ instalan versiones con esa firma. Lo más nuevo, arriba.
   se quedaba aislado sin restaurar. Ahora guarda solo lo que hace falta para la denuncia: lo que recogió el agente, lo
   que señaló el detector, todo lo que cambió en las últimas 48 horas (el ataque y lo último del usuario) y el registro
   de cada usuario. Y los dos intentos juntos caben siempre en el tiempo que espera el servidor.
+  - Lo cambiado se cuenta desde la copia limpia que se va a restaurar (no solo 48 h), y van todos los archivos
+    cambiados aunque sean miles. Si no da tiempo a mirarlo todo, se copia todo como antes: nunca se pierde nada.
 
 ## 3.1.9 - 2026-12-29 (sala de análisis para denunciar, fallos «de red de casa» y de seguridad)
 
