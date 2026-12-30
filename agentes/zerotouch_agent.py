@@ -1125,8 +1125,35 @@ def copia_forense(cfg: dict, incidente: str, evidencias: list | None = None) -> 
     except Exception as exc:  # nunca dejar sin copia forense por esto: se recoge lo básico
         log(f"Aviso: la recogida forense ampliada falló ({exc}); se recoge lo básico")
         evid_dir = recoger_evidencias(cfg, incidente)
-    targets = list(dict.fromkeys(backup_paths(cfg) + extras + [str(evid_dir)]))
-    cmd = [binary, "backup", *targets, "--tag", "forense", "--tag", f"incidente-{incidente}",
+    # Qué se guarda: lo que recogió el agente, lo que señaló el detector, todo lo que cambió en las últimas 48 h (el
+    # ataque y también lo último que hizo el usuario, que la restauración va a pisar) y el registro de cada usuario
+    # (dónde se esconde lo que arranca solo). Antes se copiaba TODO C:\Users al almacén de cuarentena, que está vacío
+    # la primera vez: en un portátil normal tardaba más de una hora, la copia caducaba y el equipo se quedaba aislado
+    # sin restaurar (visto en la prueba de ataque del 30/12/2026).
+    lista = [str(evid_dir)] + extras
+    try:
+        man = json.loads((evid_dir / "MANIFIESTO_ADQUISICION.json").read_text(encoding="utf-8"))
+        lista += [a["ruta"] for a in man.get("archivos_adquiridos") or [] if a.get("ruta")]
+    except (OSError, ValueError, KeyError, TypeError):
+        lista += backup_paths(cfg)          # sin manifiesto no se sabe qué cambió: se copia todo, como antes
+    if SYSTEM == "windows":
+        for perfil in Path(os.environ.get("SystemDrive", "C:") + "\\").joinpath("Users").glob("*"):
+            for hive in (perfil / "NTUSER.DAT", perfil / "AppData" / "Local" / "Microsoft" / "Windows" / "UsrClass.dat"):
+                try:
+                    if hive.is_file():
+                        lista.append(str(hive))
+                except OSError:
+                    pass
+    lista = [x for x in dict.fromkeys(lista) if os.path.exists(x)]
+    lista_f = evid_dir / "LISTA_COPIA_FORENSE.txt"
+    try:
+        evid_dir.mkdir(parents=True, exist_ok=True)
+        lista_f.write_text("\n".join(lista) + "\n", encoding="utf-8")
+        objetivo = ["--files-from-verbatim", str(lista_f)]
+    except OSError:
+        objetivo = list(dict.fromkeys(backup_paths(cfg) + extras + [str(evid_dir)]))
+    targets = lista
+    cmd = [binary, "backup", *objetivo, "--tag", "forense", "--tag", f"incidente-{incidente}",
            "--host", agent_host(cfg), "--json"]
     for pat in ("*/INetCache", "*/Cache/Cache_Data", "*/Code Cache", "*/GPUCache"):   # cachés del navegador: solo peso
         cmd += ["--exclude", pat]
@@ -1135,10 +1162,16 @@ def copia_forense(cfg: dict, incidente: str, evidencias: list | None = None) -> 
     sin_vss = cmd + ["--exclude", "NTUSER.DAT*", "--exclude", "UsrClass.dat*"]
     intentos = [cmd + ["--use-fs-snapshot"], sin_vss] if SYSTEM == "windows" else [cmd]
     r = None
+    tope = time.time() + 3300          # el servidor espera 1 hora en total: los dos intentos juntos caben dentro
     for c in intentos:
-        r = run_cmd(c, env=env, timeout=3600)
+        queda = int(tope - time.time())
+        if queda < 60:
+            break
+        r = run_cmd(c, env=env, timeout=queda)
         if r.returncode in (0, 3) and '"summary"' in (r.stdout or ""):
             break
+    if r is None:
+        return {"status": "error", "message": "no dio tiempo a hacer la copia forense"}
     snap = ""
     for line in (r.stdout or "").splitlines():
         try:
@@ -1151,7 +1184,8 @@ def copia_forense(cfg: dict, incidente: str, evidencias: list | None = None) -> 
     if r.returncode not in (0, 3) or not snap:
         return {"status": "error", "message": (r.stderr or r.stdout or "fallo restic forense")[-400:]}
     log(f"Copia forense del incidente {incidente}: {snap} (rc={r.returncode})")
-    return {"status": "success", "snapshot_id": snap, "paths": targets, "parcial": r.returncode == 3,
+    return {"status": "success", "snapshot_id": snap, "paths": targets[:50], "total_rutas": len(targets),
+            "parcial": r.returncode == 3,
             "adquisicion": adquisicion}
 
 

@@ -271,6 +271,28 @@ if os.path.isfile(restic) or _sh.which("restic"):
     ok_c, txt_c = custodia.verificar_cadena(db2, 20)
     chk(ok_c and any(e["accion"] == "PAQUETE_POLICIA_LISTO" for e in custodia.listar(db2, 20)),
         "todo queda en la cadena de custodia", txt_c)
+    # La copia forense del agente: solo lo del ataque y lo cambiado hace poco (antes copiaba todo C:\Users y en un
+    # portátil normal tardaba más de una hora: la copia caducaba y el equipo se quedaba aislado sin restaurar)
+    pc2 = tmp / "pc2"
+    (pc2 / "viejo").mkdir(parents=True)
+    (pc2 / "viejo" / "foto_2019.jpg").write_bytes(b"x" * 5000)
+    os.utime(pc2 / "viejo" / "foto_2019.jpg", (time.time() - 30 * 86400, time.time() - 30 * 86400))
+    (pc2 / "cifrado.docx.locked").write_bytes(os.urandom(500))
+    za.STATE_DIR = tmp / "estado_agente"
+    cfg_f = {"restic_repository_cuarentena": str(tmp / "cuarentena_agente"), "password_restic": "x",
+             "backup_paths": [str(pc2)], "hostname": "PC-PRUEBA"}
+    za.restic_bin = lambda: restic
+    ventana = za.F_VENTANA
+    za.F_VENTANA = -1     # (en Linux no se puede poner una fecha de creación antigua: así nada cuenta como reciente)
+    rf = za.copia_forense(cfg_f, "33", [str(pc2 / "cifrado.docx.locked")])
+    za.F_VENTANA = ventana
+    renv2 = dict(os.environ, RESTIC_REPOSITORY=str(tmp / "cuarentena_agente"), RESTIC_PASSWORD="x",
+                 RESTIC_CACHE_DIR=str(tmp / "cache"))
+    en_copia = _sp.run([restic, "ls", rf.get("snapshot_id") or "latest"], env=renv2, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace").stdout if rf.get("status") == "success" else ""
+    chk(rf.get("status") == "success" and "cifrado.docx.locked" in en_copia and "MANIFIESTO_ADQUISICION.json" in en_copia
+        and "foto_2019.jpg" not in en_copia,
+        "copia forense: lo del ataque y lo reciente, no todo el disco (rápida)", (rf, en_copia[-600:]))
     incidentes._preparar_y_apuntar(9)          # copia forense que no existe
     chk(incidentes.error_sala(9) and not incidentes.sala_preparada(9), "si la sala falla, queda el aviso OCT-SALA-01",
         incidentes.error_sala(9))
