@@ -167,7 +167,7 @@ pre.box { background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 10p
 .footer { text-align: center; color: var(--muted); font-size: 13px; padding: 20px; }
 
 .menu-btn { display: none; }
-@media (max-width: 760px) {
+@media screen and (max-width: 760px) {
   /* Móvil: menú plegable (☰) en vez de una fila de enlaces cortada */
   .topbar-inner { height: auto; flex-wrap: wrap; padding: 10px 14px; gap: 8px; }
   .brand { flex: 1; }
@@ -176,6 +176,7 @@ pre.box { background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 10p
               cursor: pointer; min-height: 44px; }
   .nav { order: 3; width: 100%; display: none; flex-direction: column; gap: 2px; padding: 4px 0 8px; }
   .topbar.abierto .nav { display: flex; }
+  .topbar.abierto { max-height: 100vh; overflow-y: auto; }
   .nav a { padding: 12px 14px; font-size: 17px; }
   .user { order: 4; width: 100%; display: none; font-size: 15px; padding: 4px 14px 10px; }
   .topbar.abierto .user { display: block; }
@@ -187,9 +188,10 @@ pre.box { background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 10p
   /* Tablas: en el móvil cada fila es una tarjeta con todo a la vista (antes se escondían columnas sin avisar,
      también la del botón «Abrir»). Los títulos de cada dato los pone el script de abajo. */
   table.tabla-movil, table.tabla-movil tbody, table.tabla-movil tr, table.tabla-movil td { display: block; width: 100%; }
-  table.tabla-movil thead { display: none; }
+  table.tabla-movil thead, table.tabla-movil tr.cab-movil { display: none; }
   table.tabla-movil tr { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0 0 10px; }
-  table.tabla-movil td { border: none; padding: 3px 0; text-align: left !important; }
+  table.tabla-movil td { border: none; padding: 3px 0; text-align: left !important;
+                         width: 100% !important; overflow-wrap: anywhere; }
   table.tabla-movil td[data-titulo]:not([data-titulo=""])::before { content: attr(data-titulo) ": "; color: var(--muted);
                                                                    font-size: 13px; }
   table.tabla-movil tr.fila-enlace { cursor: pointer; }
@@ -272,6 +274,38 @@ html[data-tema="oscuro"] img:not([src$=".svg"]) { filter: brightness(.9); }
 <button type="button" class="tema-btn suelto" data-tema-btn>🌙</button>
 {% endif %}
 <script>
+// botón del modo oscuro: cambia al momento y se recuerda en este navegador
+(function () {
+  function pintar() {
+    var osc = document.documentElement.getAttribute('data-tema') === 'oscuro';
+    document.querySelectorAll('[data-tema-btn]').forEach(function (b) {
+      b.textContent = osc ? '☀️' : '🌙';
+      b.title = osc ? 'Modo claro' : 'Modo oscuro (no deslumbra)';
+      b.setAttribute('aria-label', b.title);
+    });
+  }
+  document.querySelectorAll('[data-tema-btn]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var t = document.documentElement.getAttribute('data-tema') === 'oscuro' ? 'claro' : 'oscuro';
+      document.documentElement.setAttribute('data-tema', t);
+      try { localStorage.setItem('octopus-tema', t); } catch (e) {}
+      pintar();
+    });
+  });
+  pintar();
+})();
+</script>
+<main class="page">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}
+      <div class="flash {{ category }}" role="status">{{ message }}</div>
+    {% endfor %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+<footer class="footer">OCTOPUS Zero-Touch · creado por {{ autor_octopus }} · software libre (AGPL-3.0) · <a href="{{ url_for('legal') }}">Legal y privacidad</a>{% if session.get('user_id') %} · <a href="{{ url_for('sugerencia') }}">Enviar sugerencia o problema</a>{% endif %}</footer>
+<!-- estos scripts buscan cosas de dentro de <main>: van después, cuando ya existe (revisión 5 de Antigravity) -->
+<script>
 // barras de «Copiando…»: se actualizan solas; cuando la copia acaba, se recarga la página para ver el resultado
 (function () {
   var barras = document.querySelectorAll('[data-progreso-sid]');
@@ -307,58 +341,32 @@ html[data-tema="oscuro"] img:not([src$=".svg"]) { filter: brightness(.9); }
   });
   document.querySelectorAll('main table').forEach(function (t) {
     if (t.classList.contains('sin-movil')) return;
-    var titulos = Array.prototype.map.call(t.querySelectorAll('thead th'), function (th) { return th.textContent.trim(); });
+    var cab = t.querySelector('thead tr') || (t.rows[0] && !t.rows[0].querySelector('td') ? t.rows[0] : null);
+    if (!cab) return;
+    var titulos = Array.prototype.map.call(cab.querySelectorAll('th'), function (th) { return th.textContent.trim(); });
     if (!titulos.length) return;
+    var filas = Array.prototype.filter.call(t.querySelectorAll('tbody tr'), function (tr) { return tr !== cab; });
+    if (!filas.length) return;   // tablas vacías o que rellena un script después (p. ej. los procesos en directo)
+    if (cab.parentElement && cab.parentElement.tagName !== 'THEAD') cab.classList.add('cab-movil');
     t.classList.add('tabla-movil');
-    t.querySelectorAll('tbody tr').forEach(function (tr) {
+    filas.forEach(function (tr) {
       Array.prototype.forEach.call(tr.children, function (td, i) {
         if (td.tagName === 'TD' && !td.hasAttribute('colspan')) td.setAttribute('data-titulo', titulos[i] || '');
       });
-      var enlaces = tr.querySelectorAll('a[href], button');
+      var controles = tr.querySelectorAll('a[href], button, input, select, textarea');
       var destinos = {};
-      Array.prototype.forEach.call(enlaces, function (a) { destinos[a.tagName === 'A' ? a.getAttribute('href') : '¿botón?'] = 1; });
-      if (enlaces.length && Object.keys(destinos).length === 1 && enlaces[0].tagName === 'A') {
+      Array.prototype.forEach.call(controles, function (a) { destinos[a.tagName === 'A' ? a.getAttribute('href') : '¿control?'] = 1; });
+      if (controles.length && Object.keys(destinos).length === 1 && controles[0].tagName === 'A') {
         tr.classList.add('fila-enlace');
         tr.addEventListener('click', function (e) {
           if (window.innerWidth > 760 || e.target.closest('a, button, input, select, label, form')) return;
-          enlaces[0].click();
+          controles[0].click();
         });
       }
     });
   });
 })();
 </script>
-<script>
-// botón del modo oscuro: cambia al momento y se recuerda en este navegador
-(function () {
-  function pintar() {
-    var osc = document.documentElement.getAttribute('data-tema') === 'oscuro';
-    document.querySelectorAll('[data-tema-btn]').forEach(function (b) {
-      b.textContent = osc ? '☀️' : '🌙';
-      b.title = osc ? 'Modo claro' : 'Modo oscuro (no deslumbra)';
-      b.setAttribute('aria-label', b.title);
-    });
-  }
-  document.querySelectorAll('[data-tema-btn]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      var t = document.documentElement.getAttribute('data-tema') === 'oscuro' ? 'claro' : 'oscuro';
-      document.documentElement.setAttribute('data-tema', t);
-      try { localStorage.setItem('octopus-tema', t); } catch (e) {}
-      pintar();
-    });
-  });
-  pintar();
-})();
-</script>
-<main class="page">
-  {% with messages = get_flashed_messages(with_categories=true) %}
-    {% for category, message in messages %}
-      <div class="flash {{ category }}" role="status">{{ message }}</div>
-    {% endfor %}
-  {% endwith %}
-  {% block content %}{% endblock %}
-</main>
-<footer class="footer">OCTOPUS Zero-Touch · creado por {{ autor_octopus }} · software libre (AGPL-3.0) · <a href="{{ url_for('legal') }}">Legal y privacidad</a>{% if session.get('user_id') %} · <a href="{{ url_for('sugerencia') }}">Enviar sugerencia o problema</a>{% endif %}</footer>
 <script>
 // Anade el token CSRF a todos los formularios POST (capa de seguridad) y pide confirmacion donde haga falta
 (function () {

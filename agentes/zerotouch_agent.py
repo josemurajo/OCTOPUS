@@ -948,6 +948,41 @@ def _f_hashes(ruta: Path, sin_huella: bool = False) -> dict | None:
     return info
 
 
+def _win_change_time(ruta: str) -> float:
+    """En Windows, la hora de CAMBIO de NTFS (ChangeTime): cambia al sobrescribir, mover o falsear la fecha; st_ctime
+    allí es solo la de creación (revisión 5 de Antigravity). 0 si no se puede leer."""
+    if SYSTEM != "windows":
+        return 0.0
+    import ctypes
+    if not hasattr(_win_change_time, "_k32"):
+        import ctypes.wintypes as _wt
+        k32 = ctypes.windll.kernel32
+        k32.CreateFileW.restype = _wt.HANDLE
+        k32.CreateFileW.argtypes = [_wt.LPCWSTR, _wt.DWORD, _wt.DWORD, _wt.LPVOID, _wt.DWORD, _wt.DWORD, _wt.HANDLE]
+        k32.GetFileInformationByHandleEx.argtypes = [_wt.HANDLE, _wt.DWORD, _wt.LPVOID, _wt.DWORD]
+        k32.CloseHandle.argtypes = [_wt.HANDLE]
+
+        class _FBI(ctypes.Structure):
+            _fields_ = [("c", ctypes.c_longlong), ("a", ctypes.c_longlong), ("w", ctypes.c_longlong),
+                        ("ch", ctypes.c_longlong), ("at", _wt.DWORD)]
+        _win_change_time._k32, _win_change_time._fbi, _win_change_time._inv = k32, _FBI, _wt.HANDLE(-1).value
+    k32 = _win_change_time._k32
+    try:
+        h = k32.CreateFileW(ruta, 0x80, 7, None, 3, 0x00200000, None)  # leer atributos, sin seguir enlaces
+        if not h or h == _win_change_time._inv:
+            return 0.0
+        try:
+            info = _win_change_time._fbi()
+            if k32.GetFileInformationByHandleEx(h, 0, ctypes.byref(info), ctypes.sizeof(info)) \
+                    and info.ch > 116444736000000000:
+                return info.ch / 10_000_000 - 11644473600
+        finally:
+            k32.CloseHandle(h)
+    except OSError:
+        pass
+    return 0.0
+
+
 def _f_recoger(destino: Path, host: str, incidente: str, rutas_copia: list[str],
                        evidencias: list[str] | None = None, excluir_fn=None, ventana: float | None = None) -> dict:
     """Recoge evidencias volátiles, persistencia, logs, estado NTP y manifiesto SHA-256 en el equipo."""
@@ -1038,6 +1073,11 @@ def _f_recoger(destino: Path, host: str, incidente: str, rutas_copia: list[str],
     busqueda_completa = True
     tope = time.time() + F_MAX_SEG
     for base in rutas_copia:
+        if os.path.isfile(base) and not os.path.islink(base):   # un archivo suelto en lo que se protege
+            recientes.append(base)
+            if len(candidatos) < F_MAX_ARCH:
+                _anadir(Path(base))
+            continue
         if not os.path.isdir(base):
             continue
         if time.time() > tope:
@@ -1048,6 +1088,7 @@ def _f_recoger(destino: Path, host: str, incidente: str, rutas_copia: list[str],
                 busqueda_completa = False
                 break
             dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(raiz, d))
+                       and not getattr(os.path, "isjunction", lambda _r: False)(os.path.join(raiz, d))
                        and not (excluir_fn and excluir_fn(os.path.join(raiz, d)))]
             for a in archivos:
                 fp = os.path.join(raiz, a)
@@ -1055,7 +1096,9 @@ def _f_recoger(destino: Path, host: str, incidente: str, rutas_copia: list[str],
                     continue
                 try:
                     st = os.lstat(fp)
-                    if stat.S_ISREG(st.st_mode) and (ahora - st.st_mtime <= vent or ahora - st.st_ctime <= vent):
+                    if stat.S_ISREG(st.st_mode) and (
+                            ahora - st.st_mtime <= vent or ahora - st.st_ctime <= vent
+                            or (SYSTEM == "windows" and ahora - _win_change_time(fp) <= vent)):
                         recientes.append(fp)
                         if len(candidatos) < F_MAX_ARCH:
                             _anadir(Path(fp))
@@ -1122,6 +1165,7 @@ def copia_forense(cfg: dict, incidente: str, evidencias: list | None = None, des
     repo = cfg.get("restic_repository_cuarentena")
     if not repo:
         return {"status": "error", "message": "Falta restic_repository_cuarentena en la configuracion"}
+    tope = time.time() + 3300          # el servidor espera 1 hora en total: todo (recoger y copiar) cabe dentro
     env = restic_env(cfg)
     env["RESTIC_REPOSITORY"] = repo
     env["RESTIC_PASSWORD"] = str(cfg.get("password_cuarentena") or cfg.get("password_restic"))
@@ -1140,7 +1184,7 @@ def copia_forense(cfg: dict, incidente: str, evidencias: list | None = None, des
         # va en la copia forense, porque la restauración lo va a pisar. Como mínimo, las últimas 48 h.
         ventana = F_VENTANA
         try:
-            txt = re.sub(r"(\.\d{6})\d+", r"\1", str(desde).replace("Z", "+00:00")) if desde else ""
+            txt = re.sub(r"\.\d+", "", str(desde).strip().replace("Z", "+00:00")) if desde else ""
             t_desde = datetime.fromisoformat(txt).timestamp() if txt else None
             if t_desde:
                 ventana = max(F_VENTANA, datetime.now(timezone.utc).timestamp() - t_desde + 3600)
@@ -1159,9 +1203,10 @@ def copia_forense(cfg: dict, incidente: str, evidencias: list | None = None, des
     lista = [str(evid_dir)] + extras
     try:
         man = json.loads((evid_dir / "MANIFIESTO_ADQUISICION.json").read_text(encoding="utf-8"))
-        cambiados = (evid_dir / "CAMBIADOS_RECIENTES.txt").read_text(encoding="utf-8").splitlines()
-        lista += [x for x in cambiados if x.strip()]
-        if not man.get("busqueda_completa", False):
+        if man.get("busqueda_completa", False):
+            cambiados = (evid_dir / "CAMBIADOS_RECIENTES.txt").read_text(encoding="utf-8").splitlines()
+            lista += [x for x in cambiados if x.strip()]
+        else:
             lista += backup_paths(cfg)      # no dio tiempo a mirarlo todo: mejor copiarlo todo que perder algo
     except (OSError, ValueError, KeyError, TypeError):
         lista += backup_paths(cfg)          # sin manifiesto no se sabe qué cambió: se copia todo, como antes
@@ -1188,10 +1233,9 @@ def copia_forense(cfg: dict, incidente: str, evidencias: list | None = None, des
         cmd += ["--exclude", pat]
     # en Windows, foto del disco (instantánea VSS): así se copian también los archivos que están abiertos. Sin ella,
     # el registro de cada usuario (NTUSER.DAT) está siempre bloqueado: se deja fuera para no dar error por nada
-    sin_vss = cmd + ["--exclude", "NTUSER.DAT*", "--exclude", "UsrClass.dat*"]
+    sin_vss = cmd + ["--iexclude", "NTUSER.DAT*", "--iexclude", "UsrClass.dat*"]
     intentos = [cmd + ["--use-fs-snapshot"], sin_vss] if SYSTEM == "windows" else [cmd]
     r = None
-    tope = time.time() + 3300          # el servidor espera 1 hora en total: los dos intentos juntos caben dentro
     for c in intentos:
         queda = int(tope - time.time())
         if queda < 60:

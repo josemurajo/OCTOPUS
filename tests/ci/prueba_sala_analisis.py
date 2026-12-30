@@ -339,6 +339,10 @@ with ap.app.test_request_context("/incidentes/5"):
     chk("Pistas del atacante" in h2 and "185.220.101.7" in h2 and "Terminal" not in h2,
         "página de la sala: pistas para la denuncia y sin terminal")
 base_html = (RAIZ / "templates" / "base.html").read_text(encoding="utf-8")
+chk(base_html.index("document.querySelectorAll('main table')") > base_html.index('<main class="page">')
+    and base_html.index("data-progreso-sid") > base_html.index('<main class="page">') if "data-progreso-sid" in base_html else True,
+    "los scripts que buscan dentro de la página van después de ella (si no, no encuentran nada)")
+chk("@media screen and (max-width: 760px)" in base_html, "al imprimir no se ven las tarjetas del móvil")
 chk("data-menu-btn" in base_html and "td:nth-child(n+3)" not in base_html and "tabla-movil" in base_html,
     "en el móvil: menú ☰ y las tablas como tarjetas (ya no se esconden columnas ni el botón «Abrir»)")
 chk('href="{{ url_for(\'incidente\', inc_id=i.id) }}"><strong>' in

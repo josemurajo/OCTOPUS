@@ -16,6 +16,11 @@ instalan versiones con esa firma. Lo más nuevo, arriba.
   de cada usuario. Y los dos intentos juntos caben siempre en el tiempo que espera el servidor.
   - Lo cambiado se cuenta desde la copia limpia que se va a restaurar (no solo 48 h), y van todos los archivos
     cambiados aunque sean miles. Si no da tiempo a mirarlo todo, se copia todo como antes: nunca se pierde nada.
+  - Revisión 5 de Antigravity: en Windows también cuenta como cambiado lo sobrescrito con una fecha vieja (al
+    descomprimir, al copiar de un USB o si el virus falsea la fecha); los archivos sueltos y los enlaces de carpeta
+    se tratan bien; y todo, recoger y copiar, cabe en la hora que espera el servidor.
+- Revisión 5 de Antigravity en el panel: las tarjetas del móvil no se activaban (el script iba antes que la página)
+  y por lo mismo las barras de «Copiando…» no avanzaban solas; al imprimir ya no salen tarjetas.
 
 ## 3.1.9 - 2026-12-29 (sala de análisis para denunciar, fallos «de red de casa» y de seguridad)
 
