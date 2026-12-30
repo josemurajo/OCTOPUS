@@ -11,6 +11,7 @@ instalan versiones con esa firma. Lo más nuevo, arriba.
 - En «Incidentes», pulsar el nombre del equipo abre el incidente.
 - Las copias hechas hasta 2 minutos antes de un ataque se marcan como sospechosas (el cifrado pudo empezar antes);
   ahora el texto lo dice: «hecha durante un ataque o justo antes».
+- Dos clics seguidos en un botón importante ya no abren dos ventanitas de «¿Seguro?» una encima de otra.
 - **La copia forense ya no tarda horas.** Visto en la prueba de ataque del 30/12 en el portátil: copiaba todo
   C:\Users al almacén de cuarentena (vacío la primera vez), tardaba más de una hora, se pasaba del tiempo y el equipo
   se quedaba aislado sin restaurar. Ahora guarda solo lo que hace falta para la denuncia: lo que recogió el agente, lo

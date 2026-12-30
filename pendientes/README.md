@@ -57,7 +57,7 @@ Cada paso se comprueba con datos, sin dar nada por hecho.
     cargado). Mirar por qué (¿disco D: saturado por el almacén? ¿hilos del panel?) y que nunca se cuelgue.
   - ✅ La copia de las 15:45, hecha 2 minutos ANTES del ataque, salía como «hecha durante un ataque». Es prudente
     (el cifrado pudo empezar antes); ahora el texto dice «durante un ataque o justo antes».
-  - ⬜ En «Recuperar», dos clics seguidos en «Recuperar» abren dos ventanitas de «Sí, sustituir» encima.
+  - ✅ Dos clics seguidos en «Recuperar» abrían dos ventanitas de «¿Seguro?» una encima de otra: ahora solo una.
 
 - 🟡 **Panel en el móvil** (lo pidió José el 30/12). ✅ Hecho en main: menú ☰, tablas como tarjetas con todo a la vista, botones grandes; probado en el panel real a tamaño de móvil. ⬜ Falta: probarlo en el móvil de José cuando salga la versión: desde el móvil cuesta llegar a Ajustes → «Buscar actualizaciones»
   y moverse por el panel. Hay que adaptarlo a pantalla pequeña: menú plegable (☰) en vez de la fila de enlaces

@@ -391,6 +391,7 @@ html[data-tema="oscuro"] img:not([src$=".svg"]) { filter: brightness(.9); }
   });
   // la ventana de «¿Seguro?»: el botón que se elige solo es «No» (un Intro sin querer no hace nada)
   function preguntar(texto, si, hazlo) {
+    if (document.querySelector('.seguro-fondo')) return;   // ya hay una pregunta abierta (dos clics seguidos)
     var fondo = document.createElement('div'); fondo.className = 'seguro-fondo';
     fondo.innerHTML = '<div class="seguro" role="alertdialog" aria-modal="true" aria-labelledby="seguro-t" aria-describedby="seguro-x">' +
       '<h2 id="seguro-t">¿Seguro?</h2><p id="seguro-x"></p><div class="seguro-botones">' +
