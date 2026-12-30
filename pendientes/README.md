@@ -48,6 +48,17 @@ Cada paso se comprueba con datos, sin dar nada por hecho.
 
 ## 2. Para arreglar (visto en la prueba)
 
+- ⬜ **Prueba de ataque del 30/12 en el portátil** (encargos 5-7 de Antigravity):
+  - ✅ Detección en 2 s, incidente, aislamiento (sin Internet, solo el servidor), recogida forense, «Eliminar la
+    amenaza» (41 borrados), liberar y recuperar la carpeta desde la copia: todo bien.
+  - ✅ La copia forense copiaba todo C:\Users (más de 1 h, caducaba): arreglado en main (sale en la 3.1.10).
+  - ⬜ Repetir la prueba entera con la 3.1.10: copia forense rápida, restauración sola, sala y paquete para la policía.
+  - ⬜ El panel dejó de contestar de 17:25 a 17:50 mientras el portátil subía 37 GB a la cuarentena (y el PC iba muy
+    cargado). Mirar por qué (¿disco D: saturado por el almacén? ¿hilos del panel?) y que nunca se cuelgue.
+  - ⬜ La copia de las 15:45, hecha 2 minutos ANTES del ataque, sale como «SOSPECHOSA (hecha durante un ataque)».
+    Es prudente (el cifrado pudo empezar antes), pero el texto engaña: decir «hecha poco antes de un ataque».
+  - ⬜ En «Recuperar», dos clics seguidos en «Recuperar» abren dos ventanitas de «Sí, sustituir» encima.
+
 - 🟡 **Panel en el móvil** (lo pidió José el 30/12). ✅ Hecho en main: menú ☰, tablas como tarjetas con todo a la vista, botones grandes; probado en el panel real a tamaño de móvil. ⬜ Falta: probarlo en el móvil de José cuando salga la versión: desde el móvil cuesta llegar a Ajustes → «Buscar actualizaciones»
   y moverse por el panel. Hay que adaptarlo a pantalla pequeña: menú plegable (☰) en vez de la fila de enlaces
   cortada, botones grandes, tablas que no se salgan (equipos, copias, incidentes), y lo importante (actualizar,
