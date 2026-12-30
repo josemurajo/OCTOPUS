@@ -48,6 +48,11 @@ Cada paso se comprueba con datos, sin dar nada por hecho.
 
 ## 2. Para arreglar (visto en la prueba)
 
+- ⬜ **Panel en el móvil** (lo pidió José el 30/12): desde el móvil cuesta llegar a Ajustes → «Buscar actualizaciones»
+  y moverse por el panel. Hay que adaptarlo a pantalla pequeña: menú plegable (☰) en vez de la fila de enlaces
+  cortada, botones grandes, tablas que no se salgan (equipos, copias, incidentes), y lo importante (actualizar,
+  incidentes, «Hacer copia») a mano en la página de inicio. Probarlo en un móvil Android real (Brave) por Tailscale.
+
 Se hacen al acabar la prueba de copia y recuperación, cada uno con su prueba en `tests/ci/`.
 
 - ✅ Dos copias a la vez (instalador + agente) → candado entre programas (3.1.5).
