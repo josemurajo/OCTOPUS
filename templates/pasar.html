@@ -12,7 +12,7 @@
   <div class="field"><label for="copia">De qué copia</label>
     <select id="copia" name="copia" onchange="this.form.submit()" style="max-width:420px">
       {% for c in est.copias %}<option value="{{ c.id }}" {{ 'selected' if c.id == copia_id }}>
-        {{ (c.time | fecha) if c.time else c.id }}{{ ' (la última limpia, recomendada)' if limpia and c.id == limpia.id }}{{ ' (hecha durante un ataque: mejor no)' if c.sospechosa }}</option>
+        {{ (c.time | fecha) if c.time else c.id }}{{ ' (la última limpia, recomendada)' if limpia and c.id == limpia.id }}{{ ' (hecha durante un ataque o justo antes: mejor no)' if c.sospechosa }}</option>
       {% else %}<option value="">Este equipo no tiene copias</option>{% endfor %}
     </select></div>
   <div class="field"><label for="nuevo">A qué ordenador</label>

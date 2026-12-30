@@ -155,7 +155,7 @@
   <table>
     <thead><tr><th>Fecha</th><th>Hace</th><th></th></tr></thead>
     {% for c in copias[:30] %}
-    <tr><td>{{ c.time | fecha }}{% if c.sospechosa %} <span class="pill problema" title="Hecha durante un ataque: puede llevar archivos dañados">Sospechosa</span>{% endif %}{% if 'completa' in (c.tags or []) %} <span class="pill ok" title="Copia de todo el disco del equipo">Completa</span>{% endif %}</td><td class="muted">{{ c.time | hace }}</td>
+    <tr><td>{{ c.time | fecha }}{% if c.sospechosa %} <span class="pill problema" title="Hecha durante un ataque o justo antes (2 minutos): puede llevar archivos dañados">Sospechosa</span>{% endif %}{% if 'completa' in (c.tags or []) %} <span class="pill ok" title="Copia de todo el disco del equipo">Completa</span>{% endif %}</td><td class="muted">{{ c.time | hace }}</td>
       <td style="text-align:right"><a class="btn btn-small" href="{{ url_for('explorar', system_id=s.id, copia=c.id) }}">Ver archivos</a></td></tr>
     {% endfor %}
   </table>

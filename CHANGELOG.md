@@ -9,6 +9,8 @@ instalan versiones con esa firma. Lo más nuevo, arriba.
   las tablas (equipos, incidentes, copias…) se ve como una tarjeta con todos sus datos y su botón. Antes se escondían
   columnas sin avisar, también la del botón «Abrir», y por eso un incidente parecía no tener información.
 - En «Incidentes», pulsar el nombre del equipo abre el incidente.
+- Las copias hechas hasta 2 minutos antes de un ataque se marcan como sospechosas (el cifrado pudo empezar antes);
+  ahora el texto lo dice: «hecha durante un ataque o justo antes».
 - **La copia forense ya no tarda horas.** Visto en la prueba de ataque del 30/12 en el portátil: copiaba todo
   C:\Users al almacén de cuarentena (vacío la primera vez), tardaba más de una hora, se pasaba del tiempo y el equipo
   se quedaba aislado sin restaurar. Ahora guarda solo lo que hace falta para la denuncia: lo que recogió el agente, lo

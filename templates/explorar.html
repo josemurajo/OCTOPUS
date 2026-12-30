@@ -12,7 +12,7 @@
     <div style="flex:1; min-width:240px">
       <label for="copia">1. Elige la copia (el día)</label>
       <select id="copia" name="copia" onchange="this.form.submit()">
-        {% for c in est.copias %}<option value="{{ c.id }}" {{ 'selected' if c.id == copia }}>{{ c.time | fecha }} ({{ c.time | hace }}){{ ' — SOSPECHOSA (hecha durante un ataque)' if c.sospechosa }}</option>{% endfor %}
+        {% for c in est.copias %}<option value="{{ c.id }}" {{ 'selected' if c.id == copia }}>{{ c.time | fecha }} ({{ c.time | hace }}){{ ' — SOSPECHOSA (hecha durante un ataque o justo antes)' if c.sospechosa }}</option>{% endfor %}
       </select>
     </div>
     <input type="hidden" name="ruta" value="{{ ruta }}">
