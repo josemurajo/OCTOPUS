@@ -310,6 +310,13 @@ if os.path.isfile(restic) or _sh.which("restic"):
         and man34["ventana_segundos"] > 300 * 86400 and man34["busqueda_completa"],
         "todo lo cambiado desde la copia limpia va en la copia forense (aunque pase del tope de huellas)",
         (rf2.get("status"), man34.get("ventana_segundos"), en_copia2[-300:]))
+    casos = {r"C:\Users\ana\AppData\Local\Temp\dropper.tmp": False, r"C:\Users\ana\AppData\Local": False,
+             r"C:\Users\ana\AppData\Local\Google\Chrome\User Data": True,
+             r"C:\Users\ana\AppData\Local\Microsoft\Outlook\ana.ost": True,
+             r"C:\Users\ana\VirtualBox VMs\w10\w10.vdi": True, r"C:\Users\ana\Documents\factura.docx": False}
+    malos = {k: v for k, v in casos.items() if za._excluida_forense(k, []) != v}
+    chk(not malos, "copia forense: entra la carpeta temporal; fuera discos virtuales, Outlook y el resto de AppData\\Local",
+        malos)
     incidentes._preparar_y_apuntar(9)          # copia forense que no existe
     chk(incidentes.error_sala(9) and not incidentes.sala_preparada(9), "si la sala falla, queda el aviso OCT-SALA-01",
         incidentes.error_sala(9))

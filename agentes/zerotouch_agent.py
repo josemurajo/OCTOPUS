@@ -956,7 +956,7 @@ def _win_change_time(ruta: str) -> float:
     import ctypes
     if not hasattr(_win_change_time, "_k32"):
         import ctypes.wintypes as _wt
-        k32 = ctypes.windll.kernel32
+        k32 = ctypes.WinDLL("kernel32")
         k32.CreateFileW.restype = _wt.HANDLE
         k32.CreateFileW.argtypes = [_wt.LPCWSTR, _wt.DWORD, _wt.DWORD, _wt.LPVOID, _wt.DWORD, _wt.DWORD, _wt.HANDLE]
         k32.GetFileInformationByHandleEx.argtypes = [_wt.HANDLE, _wt.DWORD, _wt.LPVOID, _wt.DWORD]
@@ -968,7 +968,10 @@ def _win_change_time(ruta: str) -> float:
         _win_change_time._k32, _win_change_time._fbi, _win_change_time._inv = k32, _FBI, _wt.HANDLE(-1).value
     k32 = _win_change_time._k32
     try:
-        h = k32.CreateFileW(ruta, 0x80, 7, None, 3, 0x00200000, None)  # leer atributos, sin seguir enlaces
+        p = ruta
+        if len(p) >= 248 and not p.startswith("\\\\?\\"):    # rutas largas
+            p = ("\\\\?\\UNC\\" + p[2:]) if p.startswith("\\\\") else ("\\\\?\\" + os.path.abspath(p))
+        h = k32.CreateFileW(p, 0x80, 7, None, 3, 0x00200000, None)  # leer atributos, sin seguir enlaces
         if not h or h == _win_change_time._inv:
             return 0.0
         try:
@@ -1096,6 +1099,8 @@ def _f_recoger(destino: Path, host: str, incidente: str, rutas_copia: list[str],
                     continue
                 try:
                     st = os.lstat(fp)
+                    if SYSTEM == "windows" and (getattr(st, "st_file_attributes", 0) & 0x00440000):
+                        continue        # OneDrive «solo en la nube»: no está en el disco y abrirlo intenta bajarlo
                     if stat.S_ISREG(st.st_mode) and (
                             ahora - st.st_mtime <= vent or ahora - st.st_ctime <= vent
                             or (SYSTEM == "windows" and ahora - _win_change_time(fp) <= vent)):
@@ -1160,11 +1165,22 @@ def recoger_evidencias(cfg: dict, incidente: str) -> Path:
     return d
 
 
-def _es_cache_navegador(ruta: str) -> bool:
-    """Para la copia forense solo se deja fuera la caché de los navegadores (pesa mucho y no aporta). Las exclusiones
-    de las copias normales NO valen aquí: en la carpeta temporal o en la papelera es justo donde suele estar el virus."""
-    r = ruta.replace("\\", "/").lower()
-    return any(x in r for x in ("/inetcache", "/cache/cache_data", "/code cache", "/gpucache", "/service worker/cachestorage"))
+_FORENSE_PESADOS = (".ost", ".nst", ".vdi", ".vmdk", ".vhd", ".vhdx", ".avhdx", ".qcow2", ".vmem", ".vmsn", ".vmss",
+                    ".nvram", ".hdd", ".hds")
+
+
+def _excluida_forense(ruta: str, patrones: list[str]) -> bool:
+    """Qué NO mira la copia forense: lo mismo que las copias normales (lo que la restauración no va a pisar) y los
+    discos virtuales y el correo de Outlook (pesan mucho y no aportan), PERO sí entra la carpeta temporal de cada
+    usuario, que es donde suele esconderse el virus (revisión 6 de Antigravity)."""
+    r = ruta.replace("\\", "/").lower().rstrip("/")
+    if r.endswith(_FORENSE_PESADOS):
+        return True
+    if "/appdata/local/temp" in r + "/" or r.endswith("/appdata/local"):
+        return False            # (a AppData\Local se entra solo para llegar a Temp)
+    if "/appdata/local/" in r:
+        return True
+    return _excluida(ruta, patrones)
 
 
 def copia_forense(cfg: dict, incidente: str, evidencias: list | None = None, desde: str | None = None) -> dict:
@@ -1184,6 +1200,7 @@ def copia_forense(cfg: dict, incidente: str, evidencias: list | None = None, des
     extras = [str(e) for e in (evidencias or [])[:200]
               if isinstance(e, str) and os.path.isfile(e) and not os.path.islink(e)]
     evid_dir = STATE_DIR / "forense" / incidente
+    patrones = _patrones_excluidos(cfg)
     adquisicion = {}
     try:
         # «desde»: la hora de la copia limpia que se va a restaurar. Todo lo cambiado desde entonces (con 1 h de margen)
@@ -1197,7 +1214,7 @@ def copia_forense(cfg: dict, incidente: str, evidencias: list | None = None, des
         except (TypeError, ValueError):
             pass
         adquisicion = _f_recoger(evid_dir, agent_host(cfg), incidente, backup_paths(cfg), evidencias=extras,
-                                 excluir_fn=_es_cache_navegador, ventana=ventana)
+                                 excluir_fn=lambda ruta: _excluida_forense(ruta, patrones), ventana=ventana)
     except Exception as exc:  # nunca dejar sin copia forense por esto: se recoge lo básico
         log(f"Aviso: la recogida forense ampliada falló ({exc}); se recoge lo básico")
         evid_dir = recoger_evidencias(cfg, incidente)
@@ -1239,6 +1256,8 @@ def copia_forense(cfg: dict, incidente: str, evidencias: list | None = None, des
         cmd += ["--exclude", pat]
     # en Windows, foto del disco (instantánea VSS): así se copian también los archivos que están abiertos. Sin ella,
     # el registro de cada usuario (NTUSER.DAT) está siempre bloqueado: se deja fuera para no dar error por nada
+    for pat in ("*.ost", "*.vhdx", "*.vdi", "*.vmdk", "*/cache2", "*/Service Worker/CacheStorage"):
+        cmd += ["--iexclude", pat]
     sin_vss = cmd + ["--iexclude", "NTUSER.DAT*", "--iexclude", "UsrClass.dat*"]
     intentos = [cmd + ["--use-fs-snapshot"], sin_vss] if SYSTEM == "windows" else [cmd]
     r = None
