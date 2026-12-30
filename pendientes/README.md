@@ -48,7 +48,7 @@ Cada paso se comprueba con datos, sin dar nada por hecho.
 
 ## 2. Para arreglar (visto en la prueba)
 
-- ⬜ **Panel en el móvil** (lo pidió José el 30/12): desde el móvil cuesta llegar a Ajustes → «Buscar actualizaciones»
+- 🟡 **Panel en el móvil** (lo pidió José el 30/12). ✅ Hecho en main: menú ☰, tablas como tarjetas con todo a la vista, botones grandes; probado en el panel real a tamaño de móvil. ⬜ Falta: probarlo en el móvil de José cuando salga la versión: desde el móvil cuesta llegar a Ajustes → «Buscar actualizaciones»
   y moverse por el panel. Hay que adaptarlo a pantalla pequeña: menú plegable (☰) en vez de la fila de enlaces
   cortada, botones grandes, tablas que no se salgan (equipos, copias, incidentes), y lo importante (actualizar,
   incidentes, «Hacer copia») a mano en la página de inicio. Probarlo en un móvil Android real (Brave) por Tailscale.

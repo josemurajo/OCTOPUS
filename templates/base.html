@@ -166,12 +166,34 @@ pre.box { background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 10p
 .pasos-lista .ok { color: var(--ok); }
 .footer { text-align: center; color: var(--muted); font-size: 13px; padding: 20px; }
 
+.menu-btn { display: none; }
 @media (max-width: 760px) {
-  .topbar-inner { height: auto; flex-wrap: wrap; padding: 10px 16px; gap: 8px; }
-  .nav { order: 3; width: 100%; overflow-x: auto; }
-  .user { font-size: 13px; }
+  /* Móvil: menú plegable (☰) en vez de una fila de enlaces cortada */
+  .topbar-inner { height: auto; flex-wrap: wrap; padding: 10px 14px; gap: 8px; }
+  .brand { flex: 1; }
+  .menu-btn { display: inline-flex; align-items: center; gap: 6px; background: none; border: 1px solid var(--line);
+              color: var(--text); border-radius: 10px; padding: 8px 14px; font-size: 16px; font-family: inherit;
+              cursor: pointer; min-height: 44px; }
+  .nav { order: 3; width: 100%; display: none; flex-direction: column; gap: 2px; padding: 4px 0 8px; }
+  .topbar.abierto .nav { display: flex; }
+  .nav a { padding: 12px 14px; font-size: 17px; }
+  .user { order: 4; width: 100%; display: none; font-size: 15px; padding: 4px 14px 10px; }
+  .topbar.abierto .user { display: block; }
+  .page { padding: 18px 14px 48px; }
+  h1 { font-size: 23px; }
   .hero { flex-direction: column; text-align: center; }
-  th:nth-child(n+3), td:nth-child(n+3) { display: none; }
+  /* botones fáciles de pulsar con el dedo */
+  .btn { min-height: 44px; }
+  /* Tablas: en el móvil cada fila es una tarjeta con todo a la vista (antes se escondían columnas sin avisar,
+     también la del botón «Abrir»). Los títulos de cada dato los pone el script de abajo. */
+  table.tabla-movil, table.tabla-movil tbody, table.tabla-movil tr, table.tabla-movil td { display: block; width: 100%; }
+  table.tabla-movil thead { display: none; }
+  table.tabla-movil tr { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0 0 10px; }
+  table.tabla-movil td { border: none; padding: 3px 0; text-align: left !important; }
+  table.tabla-movil td[data-titulo]:not([data-titulo=""])::before { content: attr(data-titulo) ": "; color: var(--muted);
+                                                                   font-size: 13px; }
+  table.tabla-movil tr.fila-enlace { cursor: pointer; }
+  table.tabla-movil td .btn { margin-top: 6px; }
 }
 .etiqueta-auto { display:inline-block; font-size:12px; font-weight:600; padding:1px 8px; border-radius:999px;
   background:var(--ok-soft); color:var(--ok); margin-right:6px; }
@@ -229,7 +251,8 @@ html[data-tema="oscuro"] img:not([src$=".svg"]) { filter: brightness(.9); }
 <header class="topbar">
   <div class="topbar-inner">
     <a class="brand" href="{{ url_for('inicio') }}"><span class="brand-logo">O</span> OCTOPUS</a>
-    <nav class="nav" aria-label="Menú principal">
+    <button type="button" class="menu-btn" data-menu-btn aria-expanded="false" aria-controls="menu-principal">☰ Menú</button>
+    <nav class="nav" id="menu-principal" aria-label="Menú principal">
       {% set ep = request.endpoint or '' %}
       <a href="{{ url_for('inicio') }}" class="{{ 'active' if ep == 'inicio' }}">Inicio</a>
       {% if modo_casa() %}<a href="{{ url_for('casa_inicio') }}" class="{{ 'active' if ep == 'casa_inicio' }}">Tu ordenador</a>{% endif %}
@@ -270,6 +293,39 @@ html[data-tema="oscuro"] img:not([src$=".svg"]) { filter: brightness(.9); }
     });
   }
   setInterval(mirar, 3000);
+})();
+</script>
+<script>
+// Móvil: el botón ☰ abre y cierra el menú; las tablas se ven como tarjetas con el nombre de cada dato, y si una fila
+// tiene un solo enlace o botón, pulsar en cualquier parte de la fila lo abre.
+(function () {
+  var barra = document.querySelector('.topbar'), btn = document.querySelector('[data-menu-btn]');
+  if (barra && btn) btn.addEventListener('click', function () {
+    var abierto = barra.classList.toggle('abierto');
+    btn.setAttribute('aria-expanded', abierto ? 'true' : 'false');
+    btn.textContent = abierto ? '✕ Cerrar' : '☰ Menú';
+  });
+  document.querySelectorAll('main table').forEach(function (t) {
+    if (t.classList.contains('sin-movil')) return;
+    var titulos = Array.prototype.map.call(t.querySelectorAll('thead th'), function (th) { return th.textContent.trim(); });
+    if (!titulos.length) return;
+    t.classList.add('tabla-movil');
+    t.querySelectorAll('tbody tr').forEach(function (tr) {
+      Array.prototype.forEach.call(tr.children, function (td, i) {
+        if (td.tagName === 'TD' && !td.hasAttribute('colspan')) td.setAttribute('data-titulo', titulos[i] || '');
+      });
+      var enlaces = tr.querySelectorAll('a[href], button');
+      var destinos = {};
+      Array.prototype.forEach.call(enlaces, function (a) { destinos[a.tagName === 'A' ? a.getAttribute('href') : '¿botón?'] = 1; });
+      if (enlaces.length && Object.keys(destinos).length === 1 && enlaces[0].tagName === 'A') {
+        tr.classList.add('fila-enlace');
+        tr.addEventListener('click', function (e) {
+          if (window.innerWidth > 760 || e.target.closest('a, button, input, select, label, form')) return;
+          enlaces[0].click();
+        });
+      }
+    });
+  });
 })();
 </script>
 <script>

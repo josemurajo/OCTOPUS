@@ -301,6 +301,11 @@ with ap.app.test_request_context("/incidentes/5"):
                          error=None, resumen_sala={"examinados": 1, "total_en_copia": 2})
     chk("Pistas del atacante" in h2 and "185.220.101.7" in h2 and "Terminal" not in h2,
         "página de la sala: pistas para la denuncia y sin terminal")
+base_html = (RAIZ / "templates" / "base.html").read_text(encoding="utf-8")
+chk("data-menu-btn" in base_html and "td:nth-child(n+3)" not in base_html and "tabla-movil" in base_html,
+    "en el móvil: menú ☰ y las tablas como tarjetas (ya no se esconden columnas ni el botón «Abrir»)")
+chk('href="{{ url_for(\'incidente\', inc_id=i.id) }}"><strong>' in
+    (RAIZ / "templates" / "incidentes.html").read_text(encoding="utf-8"), "el nombre del equipo abre el incidente")
 chk("/incidentes/<int:inc_id>/sala/ejecutar" not in {r.rule for r in ap.app.url_map.iter_rules()},
     "ya no se pueden ejecutar comandos en la sala")
 

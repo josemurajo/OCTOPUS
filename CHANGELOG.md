@@ -3,6 +3,13 @@
 Cada versión publicada va firmada por José Murillo Rajo. Los servidores se actualizan solos (o desde el panel) y solo
 instalan versiones con esa firma. Lo más nuevo, arriba.
 
+## Próxima versión (sin publicar todavía)
+
+- **El panel ya se usa bien en el móvil.** Hay un botón «☰ Menú» en vez de la fila de enlaces cortada. Cada fila de
+  las tablas (equipos, incidentes, copias…) se ve como una tarjeta con todos sus datos y su botón. Antes se escondían
+  columnas sin avisar, también la del botón «Abrir», y por eso un incidente parecía no tener información.
+- En «Incidentes», pulsar el nombre del equipo abre el incidente.
+
 ## 3.1.9 - 2026-12-29 (sala de análisis para denunciar, fallos «de red de casa» y de seguridad)
 
 - **Revisión 3 de Antigravity, antes de publicar:**
