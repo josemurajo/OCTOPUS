@@ -10,7 +10,7 @@
     {% for i in lista %}
     <tr>
       <td class="muted">{{ i.id }}</td>
-      <td><strong>{{ i.hostname }}</strong></td>
+      <td><a href="{{ url_for('incidente', inc_id=i.id) }}"><strong>{{ i.hostname }}</strong></a></td>
       <td class="small">{{ i.motivo[:110] }}{{ '…' if i.motivo|length > 110 }}</td>
       <td class="small">{{ i.creado | hace }}</td>
       <td>{% if i.estado == 'cerrado' %}<span class="pill ok">Cerrado</span>

@@ -52,6 +52,10 @@ Cada paso se comprueba con datos, sin dar nada por hecho.
   y moverse por el panel. Hay que adaptarlo a pantalla pequeña: menú plegable (☰) en vez de la fila de enlaces
   cortada, botones grandes, tablas que no se salgan (equipos, copias, incidentes), y lo importante (actualizar,
   incidentes, «Hacer copia») a mano en la página de inicio. Probarlo en un móvil Android real (Brave) por Tailscale.
+  - Visto el 30/12 en «Incidentes»: en pantalla estrecha la tabla se corta y solo se ven «#» y «Equipo»; el
+    motivo, la fecha, el estado y el botón «Abrir» quedan fuera sin que se note. En el móvil, cada incidente (y cada
+    equipo y copia) debería ser una tarjeta entera que se pulsa. ✅ Ya en main: el nombre del equipo abre el
+    incidente (sale en la próxima versión).
 
 Se hacen al acabar la prueba de copia y recuperación, cada uno con su prueba en `tests/ci/`.
 
