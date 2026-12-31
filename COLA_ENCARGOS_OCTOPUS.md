@@ -1,5 +1,5 @@
 
-## Encargo 9 — PENDIENTE
+## Encargo 9 — HECHO
 Prueba de ataque del 31/12 con la 3.1.10: la copia forense tardó 33 s (bien), pero «restaurar-limpio» bajaba la copia
 ENTERA de C:\Users (~40 GB) a una carpeta temporal: más de una hora, y el servidor deja de esperar a los 3600 s. En el
 commit 268b835 hay una restauración rápida (agentes/zerotouch_agent.py: `_restaurar_rapido`, `_desde_snapshot`, y

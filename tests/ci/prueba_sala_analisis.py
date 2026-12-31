@@ -324,6 +324,10 @@ if os.path.isfile(restic) or _sh.which("restic"):
     (pc3 / "docs" / "a.txt").write_text("original A", encoding="utf-8")
     (pc3 / "docs" / "b.txt").write_text("original B", encoding="utf-8")
     (pc3 / "docs" / "sin_tocar.txt").write_text("igual", encoding="utf-8")
+    (pc3 / "docs" / "Factura [2026].txt").write_text("factura", encoding="utf-8")   # corchetes: comodines en restic
+    (pc3 / "docs" / "borrador [v2.txt").write_text("borrador", encoding="utf-8")
+    (pc3 / "docs" / "tarde.txt").write_text("original tarde", encoding="utf-8")
+    (pc3 / "docs" / "solo_lectura.txt").write_text("original RO", encoding="utf-8")
     cfg_m = {"restic_repository": str(tmp / "principal"), "password_restic": "x", "backup_paths": [str(pc3)],
              "hostname": "PC-PRUEBA", "restic_repository_cuarentena": str(tmp / "cuarentena_agente")}
     renv3 = dict(os.environ, RESTIC_REPOSITORY=str(tmp / "principal"), RESTIC_PASSWORD="x",
@@ -335,7 +339,14 @@ if os.path.isfile(restic) or _sh.which("restic"):
     (pc3 / "docs" / "a.txt").write_text("CIFRADO", encoding="utf-8")         # el ataque cambia uno,
     (pc3 / "docs" / "b.txt").unlink()                                        # borra otro
     (pc3 / "docs" / "b.txt.locked").write_bytes(os.urandom(64))              # y deja uno nuevo
+    (pc3 / "docs" / "Factura [2026].txt").write_text("CIFRADO!", encoding="utf-8")
+    (pc3 / "docs" / "borrador [v2.txt").unlink()
+    (pc3 / "docs" / "solo_lectura.txt").write_text("CIFRADO RO", encoding="utf-8")
+    os.chmod(pc3 / "docs" / "solo_lectura.txt", 0o444)
     za.copia_forense(cfg_m, "41", [str(pc3 / "docs" / "b.txt.locked")])
+    time.sleep(1.1)
+    (pc3 / "docs" / "tarde.txt").write_text("CIFRADO DESPUÉS DE LA FORENSE", encoding="utf-8")   # no está en la lista
+    (pc3 / "docs" / "tarde.txt.locked").write_bytes(os.urandom(32))
     za.suspender_detector = lambda *_a, **_k: None
     za.aceptar_senuelos_actuales = lambda: None
     rl = za.restaurar_limpio(cfg_m, snap3, "41")
@@ -343,6 +354,12 @@ if os.path.isfile(restic) or _sh.which("restic"):
         and (pc3 / "docs" / "a.txt").read_text(encoding="utf-8") == "original A"
         and (pc3 / "docs" / "b.txt").read_text(encoding="utf-8") == "original B"
         and not (pc3 / "docs" / "b.txt.locked").exists()
+        and (pc3 / "docs" / "Factura [2026].txt").read_text(encoding="utf-8") == "factura"
+        and (pc3 / "docs" / "borrador [v2.txt").read_text(encoding="utf-8") == "borrador"
+        and (pc3 / "docs" / "tarde.txt").read_text(encoding="utf-8") == "original tarde"
+        and not (pc3 / "docs" / "tarde.txt.locked").exists()
+        and (pc3 / "docs" / "solo_lectura.txt").read_text(encoding="utf-8") == "original RO"
+        and (pc3 / "docs" / "sin_tocar.txt").read_text(encoding="utf-8") == "igual"
         and list(Path(rl["cuarentena"]).rglob("b.txt.locked")),
         "restauración rápida: devuelve lo cambiado y lo borrado y aparta lo nuevo (sin bajar la copia entera)", rl)
     incidentes._preparar_y_apuntar(9)          # copia forense que no existe

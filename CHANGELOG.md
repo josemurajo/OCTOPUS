@@ -9,7 +9,9 @@ instalan versiones con esa firma. Lo más nuevo, arriba.
   la copia forense tardó 33 segundos, pero después la restauración bajaba todo C:\Users (40 GB) a una carpeta
   temporal y lo copiaba encima: más de una hora. Ahora devuelve solo lo que el ataque cambió y lo que el virus
   borró, y aparta a la cuarentena lo nuevo (los archivos cifrados, la nota de rescate). Si no se sabe qué cambió,
-  se hace la completa, como antes.
+  se hace la completa, como antes. Compara el disco con la lista de la copia sana (tamaño y fecha), así no se escapa
+  lo que el virus cifre durante la copia forense; nombres con corchetes («Factura [2026].pdf») y archivos de solo
+  lectura ya se recuperan bien (revisión 9 de Antigravity).
 
 ## 3.1.10 - 2026-12-31 (copia forense rápida, panel en el móvil y sin cuelgues)
 
