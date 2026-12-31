@@ -290,8 +290,18 @@ def responder(inc_id, mantener_aislado=True, contacto="el departamento de seguri
             _set(inc_id, snapshot_restaurado=sana["id"])
         fecha = agentes.parse_time(sana.get("time"))
         fecha_txt = fecha.astimezone().strftime("%d/%m/%Y %H:%M") if fecha else sana["id"]
-        _paso(inc_id, f"Restaurada la copia sana del {fecha_txt}" if ok else "Fallo la restauracion de la copia sana",
-              ok, "" if ok else (r.get("message") or json.dumps(r.get("resultados"))))
+        res_l = [x for x in (r.get("resultados") or []) if isinstance(x, dict)]
+        no_puestos = [str(n) for x in res_l for n in (x.get("no_puestos") or [])]
+        puestos = sum(int(x.get("puestos") or 0) for x in res_l)
+        if not ok and res_l and all(x.get("rapida") for x in res_l) and puestos and no_puestos:
+            # casi todo bien: decir cuáles faltan, no «falló» a secas (prueba de ataque del 31/12/2026: 57 bien y 2 no)
+            _paso(inc_id, f"Restaurada la copia sana del {fecha_txt}, menos {len(no_puestos)} archivo(s)", False,
+                  f"{puestos} archivos devueltos. No se pudieron poner (puede que estén abiertos): "
+                  + "; ".join(no_puestos[:10]))
+        else:
+            _paso(inc_id, f"Restaurada la copia sana del {fecha_txt}" if ok else "Fallo la restauracion de la copia sana",
+                  ok, "" if ok else ((r.get("message") or "") + (": " + "; ".join(no_puestos[:10]) if no_puestos else "")
+                                     or json.dumps(r.get("resultados"))))
 
         # 4. Aviso al usuario del equipo
         titulo = "AVISO DE SEGURIDAD - OCTOPUS"

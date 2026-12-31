@@ -3,6 +3,11 @@
 Cada versión publicada va firmada por José Murillo Rajo. Los servidores se actualizan solos (o desde el panel) y solo
 instalan versiones con esa firma. Lo más nuevo, arriba.
 
+## Próxima versión (sin publicar todavía)
+
+- Si la restauración tras un ataque devuelve casi todo, el incidente dice cuántos archivos faltan y cuáles, en vez
+  de «falló» a secas.
+
 ## 3.1.11 - 2026-12-31
 
 - **La restauración tras un ataque ya no baja la copia entera.** Visto en la prueba de ataque del 31/12 con la 3.1.10:

@@ -56,8 +56,11 @@ Cada paso se comprueba con datos, sin dar nada por hecho.
     análisis (encontró la nota con .onion, los 40 cifrados y el cargador escondido en Temp con su IP), paquete para
     la policía con sello de fecha, «Conservar para denuncia», «Eliminar la amenaza» (41) y borrar el cargador desde la
     sala: todo bien.
-  - ⬜ «Dejarlo como estaba» bajaba la copia entera (40 GB) y se cortó a la hora. Arreglado en main (restauración
-    rápida, revisada por Antigravity en el encargo 9): falta la 3.1.11, repetir la restauración y «Liberar».
+  - ✅ «Dejarlo como estaba» bajaba la copia entera (40 GB) y se cortó a la hora. Con la 3.1.11 (restauración
+    rápida, revisada por Antigravity en el encargo 9): 40 documentos devueltos en 39 s; liberado y con internet.
+  - ⬜ 2 archivos no se pudieron poner (seguramente abiertos) y el panel no decía cuáles: ahora lo dice (en main,
+    falta versión). Mirar cuáles son la próxima vez. Ojo: también se devuelve lo que la persona cambió entre la
+    copia sana y el ataque (igual que antes con la completa); pensar si avisar de eso con la lista.
   - ✅ En la sala los motivos salían sin tildes en Windows; un cargador salía «medio»: arreglado en main.
   - ⬜ El portátil pierde a ratos la conexión con el servidor (saludo TLS que caduca, «host no accesible»), también
     antes de aislarlo. Mirar si es la wifi del portátil o el servidor cargado.
