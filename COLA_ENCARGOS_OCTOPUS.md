@@ -35,3 +35,22 @@ del restore y se sacan con `restic dump` al nombre arreglado), `_poner_traido`, 
 patrones --exclude de restic en Windows casan con lo que lista `_nombres_raros_en_windows` (sobre todo «*.», «* » y
 los de control)? ¿algún caso en que `rutas_extra` meta una carpeta del sistema o repita la copia? ¿algo MAL en
 `propuesta_destino` para Mac ↔ Windows? Respuesta en REVISION_ANTIGRAVITY_11.md: lo MAL con parche, o "TODO BIEN".
+
+## Encargo 12 — PENDIENTE
+Preguntas de José sobre las máquinas virtuales (prueba del 01/01: la VM VirtualBox «PROYECTO clonar» de 30,6 GB se
+copió bien en 6 min): ¿cómo la detecta OCTOPUS?, ¿cómo sabe que tiene que copiarla?, ¿da un aviso?, y si en ese PC
+se trabaja DENTRO de la máquina virtual y no en el ordenador, ¿da la opción de copiar solo la virtual? Lo que veo yo
+en el código (agentes/octopus_vms.py, zerotouch_agent.py `copia_vms`/`discos_de_vms`, templates/vms.html y
+equipo.html): detecta VirtualBox leyendo VirtualBox.xml de cada usuario, Hyper-V/libvirt/Proxmox con sus
+herramientas; solo si la función «copias_vm» (en pruebas) está encendida y además se activa en la ficha; existe la
+casilla «Este ordenador solo es para trabajar en la máquina virtual» y «OCTOPUS dentro». Posibles fallos que veo:
+  1. Sin la función encendida no hay NINGÚN aviso de que el equipo tiene máquinas virtuales (pendiente apuntado).
+     José quiere «para tontos, OCTOPUS se encarga de todo»: ¿detectarlas siempre y avisar/proponer, o encender sola
+     la copia de VMs cuando aparecen?
+  2. La copia NORMAL diaria de C:\Users también mete los discos de la VM (.vdi, 30 GB) sin coherencia si está
+     encendida: `discos_de_vms()` solo se excluye en la copia completa (L1937). ¿Excluirlos también de la normal
+     cuando la copia de VMs está activa (y si no lo está, avisar)?
+  3. El texto de equipo.html (L235) no menciona VirtualBox aunque ya se soporta.
+  4. Con «solo la máquina virtual», ¿qué pasa con las carpetas del ordenador de verdad y con los señuelos/detector?
+Revisa (solo lectura) y propón el arreglo más sencillo «para tontos», con parches. Respuesta en
+REVISION_ANTIGRAVITY_12.md.
