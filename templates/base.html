@@ -405,7 +405,9 @@ html[data-tema="oscuro"] img:not([src$=".svg"]) { filter: brightness(.9); }
     fondo.addEventListener('click', function (e) { if (e.target === fondo) cerrar(false);
       var r = e.target.closest && e.target.closest('[data-r]'); if (r) cerrar(r.dataset.r === 'si'); });
     document.addEventListener('keydown', tecla);
-    document.body.appendChild(fondo);
+    // dentro de la ventana abierta si la hay (p. ej. «Recuperar»): una ventana modal tapa todo lo demás y la pregunta
+    // quedaba DEBAJO, invisible, y el botón no hacía nada (visto en la prueba del 31/12/2026)
+    (document.querySelector('dialog[open]') || document.body).appendChild(fondo);
     fondo.querySelector('[data-r="no"]').focus();
   }
   window.octopusPreguntar = preguntar;

@@ -3,6 +3,11 @@
 Cada versión publicada va firmada por José Murillo Rajo. Los servidores se actualizan solos (o desde el panel) y solo
 instalan versiones con esa firma. Lo más nuevo, arriba.
 
+## Próxima versión (sin publicar todavía)
+
+- **Recuperar archivos desde el panel:** al pulsar «Recuperar» en la ventanita, el «¿Seguro?» salía debajo de
+  ella, invisible, y no pasaba nada. Ya sale encima.
+
 ## 3.1.12 - 2026-12-31
 
 - **«Pasar a un ordenador nuevo» entre sistemas distintos** (Windows ↔ Linux ↔ Mac): antes fallaba siempre (buscaba

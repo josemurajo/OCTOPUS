@@ -410,6 +410,8 @@ chk(base_html.index("document.querySelectorAll('main table')") > base_html.index
     and base_html.index("data-progreso-sid") > base_html.index('<main class="page">') if "data-progreso-sid" in base_html else True,
     "los scripts que buscan dentro de la página van después de ella (si no, no encuentran nada)")
 chk("@media screen and (max-width: 760px)" in base_html, "al imprimir no se ven las tarjetas del móvil")
+chk("(document.querySelector('dialog[open]') || document.body).appendChild(fondo)" in base_html,
+    "el «¿Seguro?» sale encima de una ventana abierta (en «Recuperar» quedaba debajo y el botón no hacía nada)")
 chk("data-menu-btn" in base_html and "td:nth-child(n+3)" not in base_html and "tabla-movil" in base_html,
     "en el móvil: menú ☰ y las tablas como tarjetas (ya no se esconden columnas ni el botón «Abrir»)")
 chk('href="{{ url_for(\'incidente\', inc_id=i.id) }}"><strong>' in
