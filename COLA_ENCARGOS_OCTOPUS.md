@@ -36,7 +36,7 @@ patrones --exclude de restic en Windows casan con lo que lista `_nombres_raros_e
 los de control)? ¿algún caso en que `rutas_extra` meta una carpeta del sistema o repita la copia? ¿algo MAL en
 `propuesta_destino` para Mac ↔ Windows? Respuesta en REVISION_ANTIGRAVITY_11.md: lo MAL con parche, o "TODO BIEN".
 
-## Encargo 12 — PENDIENTE
+## Encargo 12 — HECHO
 Preguntas de José sobre las máquinas virtuales (prueba del 01/01: la VM VirtualBox «PROYECTO clonar» de 30,6 GB se
 copió bien en 6 min): ¿cómo la detecta OCTOPUS?, ¿cómo sabe que tiene que copiarla?, ¿da un aviso?, y si en ese PC
 se trabaja DENTRO de la máquina virtual y no en el ordenador, ¿da la opción de copiar solo la virtual? Lo que veo yo
