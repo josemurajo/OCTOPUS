@@ -349,7 +349,12 @@ if os.path.isfile(restic) or _sh.which("restic"):
     (pc3 / "docs" / "tarde.txt.locked").write_bytes(os.urandom(32))
     za.suspender_detector = lambda *_a, **_k: None
     za.aceptar_senuelos_actuales = lambda: None
-    rl = za.restaurar_limpio(cfg_m, snap3, "41")
+    _pat_antes = za._patrones_excluidos            # en Windows la prueba vive en Temp, que las copias no guardan
+    za._patrones_excluidos = lambda _c: []
+    try:
+        rl = za.restaurar_limpio(cfg_m, snap3, "41")
+    finally:
+        za._patrones_excluidos = _pat_antes
     chk(rl.get("status") == "success" and rl["resultados"][0].get("rapida")
         and (pc3 / "docs" / "a.txt").read_text(encoding="utf-8") == "original A"
         and (pc3 / "docs" / "b.txt").read_text(encoding="utf-8") == "original B"
