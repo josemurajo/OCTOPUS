@@ -77,6 +77,8 @@ jobs:
         run: python tests/ci/prueba_imagen.py
       - name: Sala de análisis y pruebas para denunciar (cadena de custodia, en memoria, paquete para la policía)
         run: python tests/ci/prueba_sala_analisis.py
+      - name: Pasar a un ordenador nuevo entre sistemas distintos (Windows, Linux y Mac), con restic de verdad
+        run: python tests/ci/prueba_pasar_sistemas.py
       - name: El panel no se cuelga con el disco lento (base de datos y saludo TLS)
         run: python tests/ci/prueba_bloqueo_panel.py
 

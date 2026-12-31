@@ -208,6 +208,12 @@ def unidad():
         and pd(r"C:\Users\pepe\Documents", [r"C:\Users\a\x", r"C:\Users\b\x"]) == r"C:\Users\pepe\Documents"
         and pd(r"D:\Trabajo", [r"C:\Users\juan\Desktop"]) == r"D:\Trabajo",
         "propone la misma carpeta con el usuario del ordenador nuevo (y si duda, la deja igual)")
+    chk(pd(r"C:\Users\pepe\Fotos", ["/home/jose"], "linux", "HP650") == "/home/jose/Fotos"
+        and pd(r"C:\Users", ["/home/jose"], "linux", "HP650") == "/home/jose/Desde-HP650"
+        and pd("/Users/ana/Desktop/X", [r"C:\Users\jose"], "windows", "MAC") == r"C:\Users\jose\Desktop\X"
+        and pd("/home/ana", [r"C:\Users\jose"], "windows", "UBU") == r"C:\Users\jose\Desde-UBU"
+        and pd(r"C:\Users", [], "windows", "HP") == r"C:\Users",
+        "entre sistemas distintos propone la ruta a la manera del nuevo (y lo de todas las personas, aparte)")
     # «Imagen de disco» (solo Windows): apagada se queda en la ficha; encendida, la pantalla se abre y guarda
     r = c.get(f"/equipos/{sid}/imagen")
     chk(r.status_code == 302, "imagen de disco: en pruebas y apagada, no se abre", r.status_code)

@@ -25,3 +25,13 @@ Para cada prueba di: qué existe ya en el código y qué falta; pasos exactos pa
 hacer antes (imagen de disco entero + copia normal) para poder deshacer si sale mal; qué puede romper y cómo se
 comprueba que volvió todo (contar archivos, huellas, programas, usuarios). Ordena todas las pruebas pendientes de
 menos a más riesgo (las que borran el portátil, al final). Respuesta en REVISION_ANTIGRAVITY_10.md. Solo lectura.
+
+## Encargo 11 — PENDIENTE
+He programado los 6 arreglos de tu revisión 10 para «Pasar a un ordenador nuevo» entre sistemas (commit de hoy, el
+último de main). Agente: `_ruta_snapshot_origen`, `_nombres_raros_en_windows` + `_PATRONES_RAROS_WINDOWS` (se excluyen
+del restore y se sacan con `restic dump` al nombre arreglado), `_poner_traido`, `_devolver_dueno_posix`, y
+`backup_paths` con `rutas_extra`. Panel: `propuesta_destino(origen, rutas_nuevo, so_destino, viejo)` y `rutas_traidas`
+→ `_ajustes_agente['rutas_extra']`. Prueba nueva: tests/ci/prueba_pasar_sistemas.py. Revisa (solo lectura): ¿los
+patrones --exclude de restic en Windows casan con lo que lista `_nombres_raros_en_windows` (sobre todo «*.», «* » y
+los de control)? ¿algún caso en que `rutas_extra` meta una carpeta del sistema o repita la copia? ¿algo MAL en
+`propuesta_destino` para Mac ↔ Windows? Respuesta en REVISION_ANTIGRAVITY_11.md: lo MAL con parche, o "TODO BIEN".

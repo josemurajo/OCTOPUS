@@ -2710,7 +2710,9 @@ def _ajustes_agente(row):
                     'excluir': list(vms.get('excluir') or []), 'solo': bool(vms.get('solo'))},
             'bd': {'activa': bool(bd.get('activa')) and _fun.activa('copias_bd'), 'horas': bd.get('horas') or 24,
                    'excluir': list(bd.get('excluir') or []), 'cred': _bd_credenciales(bd)},
-            'imagen': _imagen_ajustes(row)}
+            'imagen': _imagen_ajustes(row),
+            # lo traído con «Pasar a un ordenador nuevo»: que también se copie (antes solo quedaba apuntado aquí)
+            'rutas_extra': list(agentes.notas_equipo(row).get('rutas_traidas') or [])[:50]}
 
 
 def _imagen_ajustes(row):
@@ -3061,14 +3063,44 @@ def restaurar_ruta(system_id):
 _RE_PERSONA = re.compile(r'^(?P<pre>(?:[A-Za-z]:[\\/](?:Users|Usuarios)|/Users|/home)[\\/])(?P<persona>[^\\/]+)(?P<resto>.*)$')
 
 
-def propuesta_destino(origen, rutas_nuevo):
+_RAIZ_PERSONAS = re.compile(r'^(?:[A-Za-z]:[\\/](?:Users|Usuarios)|/Users|/home)[\\/]?$', re.I)
+
+
+def _so_de_ruta(ruta):
+    if re.match(r'^[A-Za-z]:[\\/]', ruta or ''):
+        return 'windows'
+    return 'macos' if (ruta or '').startswith('/Users/') or (ruta or '') == '/Users' else 'linux'
+
+
+def propuesta_destino(origen, rutas_nuevo, so_destino=None, viejo=''):
     """Dónde poner en el ordenador nuevo cada carpeta del viejo: la misma ruta, pero con la persona de allí
-    (C:\\Users\\pepe\\Documents → C:\\Users\\pepe2\\Documents) si el nuevo tiene una sola persona en sus copias."""
+    (C:\\Users\\pepe\\Documents → C:\\Users\\pepe2\\Documents) si el nuevo tiene una sola persona en sus copias.
+    Entre sistemas distintos (Windows → Linux/Mac o al revés) se escribe a la manera del nuevo (C:\\Users\\pepe\\Fotos
+    → /home/pepe2/Fotos), y la carpeta de todas las personas entera (C:\\Users) va a una carpeta aparte
+    «Desde-<equipo viejo>» para no mezclar perfiles ni archivos internos de Windows (revisión 10 de Antigravity)."""
+    so_viejo = _so_de_ruta(origen)
+    so_destino = so_destino or so_viejo
     personas = {m.group('persona') for r in rutas_nuevo for m in [_RE_PERSONA.match(r)] if m}
+    persona = personas.pop() if len(personas) == 1 else None
+    if so_destino == so_viejo and not _RAIZ_PERSONAS.match(origen):
+        m = _RE_PERSONA.match(origen)
+        if m and persona:
+            return m.group('pre') + persona + m.group('resto')
+        return origen
+    sep = '\\' if so_destino == 'windows' else '/'
+    casa = {'windows': 'C:\\Users', 'macos': '/Users', 'linux': '/home'}.get(so_destino, '/home')
+    casa_persona = casa + sep + persona if persona else None
+    nombre_viejo = re.sub(r'[^A-Za-z0-9_.-]', '_', viejo or 'equipo-viejo')[:40]
+    if _RAIZ_PERSONAS.match(origen):
+        if so_destino == so_viejo and not casa_persona:
+            return origen
+        return (casa_persona or casa + sep + 'Compartido') + sep + f'Desde-{nombre_viejo}'
     m = _RE_PERSONA.match(origen)
-    if m and len(personas) == 1:
-        return m.group('pre') + personas.pop() + m.group('resto')
-    return origen
+    resto = (m.group('resto') if m else re.sub(r'^[A-Za-z]:', '', origen)).replace('\\', '/').strip('/')
+    if casa_persona and m and resto:      # una carpeta de dentro (Fotos, Desktop...): a la misma de la persona nueva
+        return casa_persona + (sep + resto.replace('/', sep) if resto else '')
+    base = casa_persona or (casa + sep + 'Compartido')
+    return base + sep + f'Desde-{nombre_viejo}' + (sep + resto.replace('/', sep) if resto else '')
 
 
 @app.route('/equipos/<int:system_id>/pasar', methods=['GET', 'POST'])
@@ -3119,6 +3151,9 @@ def pasar_a_nuevo(system_id):
                     fila = c.execute('SELECT notes FROM systems WHERE id = ?', (nuevo['id'],)).fetchone()
                     notas = json.loads(fila['notes'] or '{}') if fila else {}
                     notas['rutas'] = list(dict.fromkeys((notas.get('rutas') or []) + [p['destino'] for p in pares]))
+                    # y el agente las añade a lo que copia (si quedan fuera de sus carpetas de siempre)
+                    notas['rutas_traidas'] = list(dict.fromkeys((notas.get('rutas_traidas') or [])
+                                                                + [p['destino'] for p in pares]))[-50:]
                     c.execute('UPDATE systems SET notes = ? WHERE id = ?', (json.dumps(notas), nuevo['id']))
         agentes._lanzar(nuevo, 'recuperacion', f'Pasando lo de {viejo["hostname"]} (copia {snap}) a este ordenador',
                         llamada, al_terminar, al_acabar)
@@ -3130,7 +3165,9 @@ def pasar_a_nuevo(system_id):
     filas = []
     if copia:
         rutas_nuevo = _rutas_de(nuevo) if nuevo else []
-        filas = [{'i': i, 'origen': p, 'destino': propuesta_destino(p, rutas_nuevo)} for i, p in enumerate(copia.get('paths') or [])]
+        so_nuevo = (nuevo['os_family'] or '').lower() if nuevo else None
+        filas = [{'i': i, 'origen': p, 'destino': propuesta_destino(p, rutas_nuevo, so_nuevo, viejo['hostname'])}
+                 for i, p in enumerate(copia.get('paths') or [])]
     return render_template('pasar.html', s=viejo, est=est, copia=copia, copia_id=copia_id, otros=otros, nuevo=nuevo,
                            filas=filas, limpia=limpia,
                            en_linea={o['id']: agentes.estado_equipo(o).get('online') for o in otros})

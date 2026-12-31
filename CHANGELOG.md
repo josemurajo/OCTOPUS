@@ -5,6 +5,12 @@ instalan versiones con esa firma. Lo más nuevo, arriba.
 
 ## Próxima versión (sin publicar todavía)
 
+- **«Pasar a un ordenador nuevo» entre sistemas distintos** (Windows ↔ Linux ↔ Mac): antes fallaba siempre (buscaba
+  la carpeta con la ruta a la manera del equipo nuevo). Ahora propone el destino a la manera del nuevo (C:\Users\pepe\
+  Fotos → /home/jose/Fotos; todas las personas juntas, a una carpeta «Desde-<equipo>»), arregla los nombres que
+  Windows no admite («Captura 10:30.png» → «Captura 10_30.png»), nombres con corchetes, archivos de solo lectura,
+  lo traído deja de ser de root en Linux y Mac, y se sigue copiando aunque quede fuera de las carpetas de siempre
+  (revisión 10 de Antigravity).
 - Si la restauración tras un ataque devuelve casi todo, el incidente dice cuántos archivos faltan y cuáles, en vez
   de «falló» a secas.
 

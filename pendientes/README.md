@@ -43,7 +43,7 @@ Cada paso se comprueba con datos, sin dar nada por hecho.
 - ⬜ Cambiar de sistema: Windows → Ubuntu y luego Ubuntu → Windows, y que vuelvan los archivos (ver 3).
   Plan completo por fases, de menos a más riesgo, en la revisión 10 de Antigravity (REVISION_ANTIGRAVITY_10.md en
   su carpeta): A sin riesgo, B imagen de disco + probar los pendrives sin borrar, C pasar a un Mac, D Windows limpio,
-  E Windows → Ubuntu → Windows. ⬜ ANTES hay que programar 6 arreglos de «Pasar a ordenador nuevo» entre sistemas
+  E Windows → Ubuntu → Windows. ✅ (en main, falta versión) Los 6 arreglos previos de «Pasar a ordenador nuevo» entre sistemas
   distintos (hoy falla siempre: ruta del sistema viejo, corchetes, «:» en Windows, dueño root en Linux/Mac, destino
   propuesto, y que lo traído se siga copiando). macOS no se puede instalar en el HP: con un Mac de verdad.
 - ⬜ Al terminar: cerrar el SSH del portátil (deshacer usuario `octoprueba`, OpenSSH y cortafuegos) y borrar la
