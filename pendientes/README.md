@@ -182,6 +182,11 @@ Falta (comprobado que son de verdad o muy probables; por orden):
 
 ## 3. Reinstalar o cambiar de sistema a distancia
 
+> **José (31/12/2026): «sin que los usuarios tengan que tocar nada, para tontos: OCTOPUS se debe encargar de
+> todo».** Hacer copias, imagen de disco y recuperar archivos ya va sin tocar el equipo (probado). Lo que todavía
+> pide manos: recuperar la imagen entera (pendrive de Windows), el USB de rescate y los formateos. Los pasos 1-5
+> de aquí abajo son justo para quitar eso: es la prioridad para dejar los cambios de sistema «solos».
+
 Idea (dos investigaciones, 28/12/2026): con el sistema viejo funcionando, el agente deja en el disco un rescate
 firmado y el sistema nuevo, programa un arranque «solo una vez» y reinicia; si el rescate no arranca, el equipo vuelve
 solo al sistema viejo. Al final, agente solo con token de un solo uso y vuelven los archivos. Sin tocar el router ni
