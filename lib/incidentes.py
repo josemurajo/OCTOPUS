@@ -283,7 +283,7 @@ def responder(inc_id, mantener_aislado=True, contacto="el departamento de seguri
         errores += 1
         _paso(inc_id, "No hay ninguna copia sana anterior al ataque: no se restaura nada", False)
     else:
-        r = ag._req("POST", "/webhook/restaurar-limpio", {"snapshot": sana["id"]}, timeout=3600)
+        r = ag._req("POST", "/webhook/restaurar-limpio", {"snapshot": sana["id"], "incidente": str(inc_id)}, timeout=3600)
         ok = r.get("status") == "success"
         errores += 0 if ok else 1
         if ok:

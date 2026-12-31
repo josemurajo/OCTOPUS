@@ -3,6 +3,14 @@
 Cada versión publicada va firmada por José Murillo Rajo. Los servidores se actualizan solos (o desde el panel) y solo
 instalan versiones con esa firma. Lo más nuevo, arriba.
 
+## Próxima versión (sin publicar todavía)
+
+- **La restauración tras un ataque ya no baja la copia entera.** Visto en la prueba de ataque del 31/12 con la 3.1.10:
+  la copia forense tardó 33 segundos, pero después la restauración bajaba todo C:\Users (40 GB) a una carpeta
+  temporal y lo copiaba encima: más de una hora. Ahora devuelve solo lo que el ataque cambió y lo que el virus
+  borró, y aparta a la cuarentena lo nuevo (los archivos cifrados, la nota de rescate). Si no se sabe qué cambió,
+  se hace la completa, como antes.
+
 ## 3.1.10 - 2026-12-31 (copia forense rápida, panel en el móvil y sin cuelgues)
 
 - **El panel ya se usa bien en el móvil.** Hay un botón «☰ Menú» en vez de la fila de enlaces cortada. Cada fila de

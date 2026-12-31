@@ -1311,7 +1311,99 @@ def _excluida(ruta: str, patrones: list[str]) -> bool:
 
 
 @detector_apartado
-def restaurar_limpio(cfg: dict, snapshot: str) -> dict:
+def _desde_snapshot(ruta_snap: str) -> str:
+    """Lo contrario de snapshot_path: /C/Users/x -> C:\\Users\\x en Windows."""
+    if SYSTEM == "windows" and len(ruta_snap) >= 2 and ruta_snap[0] == "/" and (len(ruta_snap) == 2 or ruta_snap[2] == "/"):
+        return ruta_snap[1] + ":" + (ruta_snap[2:] or "/").replace("/", "\\")
+    return ruta_snap
+
+
+def _restaurar_rapido(cfg: dict, snapshot: str, incidente: str, patrones: list, cuarentena: Path) -> list | None:
+    """Restauración tras un ataque SIN volver a bajar todo: solo lo que el ataque cambió (lo sabe la copia forense
+    de este incidente) y lo que falta (lo que el virus borró). Antes se bajaba la copia entera de C:\\Users a una
+    carpeta temporal y se copiaba todo encima: en un portátil normal más de una hora, y el servidor dejaba de
+    esperar (prueba de ataque del 31/12/2026). None si no se puede: entonces se hace la completa, como antes."""
+    evid = STATE_DIR / "forense" / re.sub(r"[^A-Za-z0-9_-]", "_", str(incidente))[:40]
+    try:
+        man = json.loads((evid / "MANIFIESTO_ADQUISICION.json").read_text(encoding="utf-8"))
+        if not man.get("busqueda_completa"):
+            return None
+        cambiados = [x for x in (evid / "CAMBIADOS_RECIENTES.txt").read_text(encoding="utf-8").splitlines()
+                     if x.strip()]
+    except (OSError, ValueError):
+        return None
+    win = SYSTEM == "windows"
+    norm = (lambda x: x.lower()) if win else (lambda x: x)
+    env = restic_env(cfg)
+    r = run_cmd([restic_bin(), "ls", "--json", "--no-lock", snapshot], env=env, timeout=1200)
+    if r.returncode != 0:
+        return None
+    en_copia = {}
+    for linea in (r.stdout or "").splitlines():
+        try:
+            d = json.loads(linea)
+        except ValueError:
+            continue
+        if d.get("type") == "file" and d.get("path"):
+            en_copia[norm(_desde_snapshot(d["path"]))] = _desde_snapshot(d["path"])
+    resultados = []
+    for n, base in enumerate(backup_paths(cfg), 1):
+        b = os.path.abspath(base)
+        prefijo = norm(b).rstrip("\\/") + os.sep
+
+        def dentro(x):
+            return norm(x).startswith(prefijo) or norm(x) == norm(b)
+        poner, apartar = [], []
+        for x in cambiados:                                   # lo que cambió con el ataque
+            if not dentro(x) or _excluida(x, patrones) or not os.path.isfile(x):
+                continue
+            (poner if norm(x) in en_copia else apartar).append(x)
+        for local in en_copia.values():                       # lo que el virus borró
+            if dentro(local) and not os.path.lexists(local) and not _excluida(local, patrones):
+                poner.append(local)
+        apartados, fallidos = 0, []
+        nombre_base = Path(b).name or Path(b).drive.rstrip(":") or "raiz"
+        for x in apartar:
+            destino = cuarentena / f"{n}_{nombre_base}" / os.path.relpath(x, b)
+            try:
+                destino.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(x, destino)
+                apartados += 1
+            except OSError as exc:
+                fallidos.append(f"{x}: {exc}")
+        incluir = "--iinclude" if win else "--include"
+        poner = list(dict.fromkeys(poner))
+        for i in range(0, len(poner), 80):                    # de 80 en 80 (la línea de órdenes tiene un tope)
+            lote = poner[i:i + 80]
+            with tempfile.TemporaryDirectory(prefix="octopus_limpio_") as tmp:
+                args = [restic_bin(), "restore", snapshot, "--target", tmp]
+                for x in lote:
+                    args += [incluir, snapshot_path(x)]
+                rr = run_cmd(args, env=env, timeout=1800)
+                for x in lote:
+                    origen = Path(tmp) / snapshot_path(x).lstrip("/")
+                    if not origen.exists() and win:
+                        origen = _buscar_sin_mayusculas(Path(tmp), snapshot_path(x).lstrip("/")) or origen
+                    try:
+                        if not origen.is_file():
+                            raise OSError((rr.stderr or "no está en la copia")[-200:])
+                        Path(x).parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(origen, x)
+                    except OSError as exc:
+                        fallidos.append(f"{x}: {exc}")
+        if len(poner) <= 500:          # que lo puesto vuelva a ser de su dueño (de uno en uno: no todo C:\Users)
+            for x in poner:
+                devolver_dueno(x)
+        else:
+            devolver_dueno(b)
+        log(f"Restauración rápida de {b}: {len(poner)} puestos como estaban, {apartados} apartados a la cuarentena"
+            + (f", {len(fallidos)} con problemas" if fallidos else ""))
+        resultados.append({"ruta": b, "ok": not fallidos, "apartados": apartados, "puestos": len(poner),
+                           "no_puestos": fallidos[:50], "rapida": True})
+    return resultados
+
+
+def restaurar_limpio(cfg: dict, snapshot: str, incidente: str | None = None) -> dict:
     """Deja las carpetas protegidas como estaban en una copia sana (tras un ataque: archivos cifrados, notas de
     rescate...). Lo que no estaba en esa copia NO se borra: se aparta a la cuarentena (se puede recuperar), y lo que
     nunca se copia (AppData\\Local, cachés...) no se toca. Antes se borraba TODO lo de la carpeta y se perdían, por
@@ -1321,7 +1413,14 @@ def restaurar_limpio(cfg: dict, snapshot: str) -> dict:
     patrones = _patrones_excluidos(cfg)
     cuarentena = STATE_DIR / "cuarentena" / datetime.now().strftime("%Y%m%d-%H%M%S")
     resultados = []
-    for base in backup_paths(cfg):
+    rapidos = None
+    if incidente:
+        try:
+            rapidos = _restaurar_rapido(cfg, snapshot, incidente, patrones, cuarentena)
+        except Exception as exc:          # nunca dejar sin restaurar por esto: se hace como antes
+            log(f"La restauración rápida no se pudo hacer ({exc}); se hace la completa")
+            rapidos = None
+    for base in ([] if rapidos is not None else backup_paths(cfg)):
         in_snap = snapshot_path(base)
         with tempfile.TemporaryDirectory(prefix="octopus_limpio_") as tmp:
             incluir = "--iinclude" if SYSTEM == "windows" else "--include"
@@ -1367,6 +1466,8 @@ def restaurar_limpio(cfg: dict, snapshot: str) -> dict:
             resultados.append({"ruta": base, "ok": not fallidos, "apartados": apartados, "no_puestos": fallidos})
             if apartados:
                 log(f"Restauración limpia de {base}: {apartados} archivos que no estaban en la copia, apartados en {cuarentena}")
+    if rapidos is not None:
+        resultados = rapidos
     aceptar_senuelos_actuales()
     suspender_detector(120)
     _detector_state["mtimes"] = {}
@@ -2750,7 +2851,7 @@ def despachar(cfg: dict, metodo: str, ruta: str, datos: dict | None = None) -> d
     if ruta == "/webhook/restaurar-limpio":
         if not datos.get("snapshot"):
             return {"status": "error", "message": "Falta la copia (snapshot)"}
-        return restaurar_limpio(cfg, str(datos["snapshot"]))
+        return restaurar_limpio(cfg, str(datos["snapshot"]), datos.get("incidente"))
     if ruta == "/webhook/aviso":
         return mostrar_aviso(str(datos.get("titulo", "Aviso de seguridad"))[:200], str(datos.get("mensaje", ""))[:2000])
     if ruta == "/webhook/eliminar":

@@ -318,6 +318,33 @@ if os.path.isfile(restic) or _sh.which("restic"):
     malos = {k: v for k, v in casos.items() if za._excluida_forense(k, za.EXCLUSIONES_WINDOWS) != v}
     chk(not malos, "copia forense: entra la carpeta temporal; fuera discos virtuales, Outlook y el resto de AppData\\Local",
         malos)
+    # Restauración rápida tras el ataque: solo lo que cambió y lo que el virus borró (antes bajaba la copia entera)
+    pc3 = tmp / "pc3"
+    (pc3 / "docs").mkdir(parents=True)
+    (pc3 / "docs" / "a.txt").write_text("original A", encoding="utf-8")
+    (pc3 / "docs" / "b.txt").write_text("original B", encoding="utf-8")
+    (pc3 / "docs" / "sin_tocar.txt").write_text("igual", encoding="utf-8")
+    cfg_m = {"restic_repository": str(tmp / "principal"), "password_restic": "x", "backup_paths": [str(pc3)],
+             "hostname": "PC-PRUEBA", "restic_repository_cuarentena": str(tmp / "cuarentena_agente")}
+    renv3 = dict(os.environ, RESTIC_REPOSITORY=str(tmp / "principal"), RESTIC_PASSWORD="x",
+                 RESTIC_CACHE_DIR=str(tmp / "cache"))
+    _sp.run([restic, "init"], env=renv3, capture_output=True, timeout=120)
+    rb = _sp.run([restic, "backup", str(pc3), "--json"], env=renv3, capture_output=True, text=True,
+                 encoding="utf-8", errors="replace", timeout=300)
+    snap3 = [json.loads(l) for l in rb.stdout.splitlines() if '"summary"' in l][0]["snapshot_id"]
+    (pc3 / "docs" / "a.txt").write_text("CIFRADO", encoding="utf-8")         # el ataque cambia uno,
+    (pc3 / "docs" / "b.txt").unlink()                                        # borra otro
+    (pc3 / "docs" / "b.txt.locked").write_bytes(os.urandom(64))              # y deja uno nuevo
+    za.copia_forense(cfg_m, "41", [str(pc3 / "docs" / "b.txt.locked")])
+    za.suspender_detector = lambda *_a, **_k: None
+    za.aceptar_senuelos_actuales = lambda: None
+    rl = za.restaurar_limpio(cfg_m, snap3, "41")
+    chk(rl.get("status") == "success" and rl["resultados"][0].get("rapida")
+        and (pc3 / "docs" / "a.txt").read_text(encoding="utf-8") == "original A"
+        and (pc3 / "docs" / "b.txt").read_text(encoding="utf-8") == "original B"
+        and not (pc3 / "docs" / "b.txt.locked").exists()
+        and list(Path(rl["cuarentena"]).rglob("b.txt.locked")),
+        "restauración rápida: devuelve lo cambiado y lo borrado y aparta lo nuevo (sin bajar la copia entera)", rl)
     incidentes._preparar_y_apuntar(9)          # copia forense que no existe
     chk(incidentes.error_sala(9) and not incidentes.sala_preparada(9), "si la sala falla, queda el aviso OCT-SALA-01",
         incidentes.error_sala(9))
