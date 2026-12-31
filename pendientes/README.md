@@ -52,7 +52,17 @@ Cada paso se comprueba con datos, sin dar nada por hecho.
   - ✅ Detección en 2 s, incidente, aislamiento (sin Internet, solo el servidor), recogida forense, «Eliminar la
     amenaza» (41 borrados), liberar y recuperar la carpeta desde la copia: todo bien.
   - ✅ La copia forense copiaba todo C:\Users (más de 1 h, caducaba): arreglado en main (sale en la 3.1.10).
-  - ⬜ Repetir la prueba entera con la 3.1.10: copia forense rápida, restauración sola, sala y paquete para la policía.
+  - ✅ Prueba 2 con la 3.1.10 (31/12, incidente #3): detección en 3 s, aislado, copia forense en 33 s, sala de
+    análisis (encontró la nota con .onion, los 40 cifrados y el cargador escondido en Temp con su IP), paquete para
+    la policía con sello de fecha, «Conservar para denuncia», «Eliminar la amenaza» (41) y borrar el cargador desde la
+    sala: todo bien.
+  - ⬜ «Dejarlo como estaba» bajaba la copia entera (40 GB) y se cortó a la hora. Arreglado en main (restauración
+    rápida, revisada por Antigravity en el encargo 9): falta la 3.1.11, repetir la restauración y «Liberar».
+  - ✅ En la sala los motivos salían sin tildes en Windows; un cargador salía «medio»: arreglado en main.
+  - ⬜ El portátil pierde a ratos la conexión con el servidor (saludo TLS que caduca, «host no accesible»), también
+    antes de aislarlo. Mirar si es la wifi del portátil o el servidor cargado.
+  - ⬜ La sala también enseña la basura de Temp de otros usuarios del equipo (mat-debug-*.log de 0 B): ordenar o
+    esconder lo vacío.
   - ✅ El panel dejó de contestar de 17:25 a 17:50 (revisión 8 de Antigravity): WAL con synchronous=NORMAL, órdenes
     sin escrituras en reposo, saludo TLS con 10 s, sin forzar «restic snapshots» en cada recarga. ⬜ Queda (más
     grande): monitor sin escrituras repetidas, caché de ajustes, cerrar las conexiones de los `with`, /login.

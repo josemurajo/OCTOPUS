@@ -13,6 +13,11 @@ instalan versiones con esa firma. Lo más nuevo, arriba.
   lo que el virus cifre durante la copia forense; nombres con corchetes («Factura [2026].pdf») y archivos de solo
   lectura ya se recuperan bien (revisión 9 de Antigravity).
 
+- **Sala de análisis:** en el servidor Windows los motivos salían sin tildes («extensi�n t�pica»): arreglado. Un
+  script que descarga algo de internet y lo ejecuta (lo típico de un cargador de virus) ya sale como riesgo alto.
+- **Incidente:** si al principio no se aisló (equipo aprendiendo) y después sí, ya no dice «no se ha aislado».
+- Si la restauración tras un ataque falla, queda escrito en el registro del agente.
+
 ## 3.1.10 - 2026-12-31 (copia forense rápida, panel en el móvil y sin cuelgues)
 
 - **El panel ya se usa bien en el móvil.** Hay un botón «☰ Menú» en vez de la fila de enlaces cortada. Cada fila de
