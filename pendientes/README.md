@@ -53,8 +53,9 @@ Cada paso se comprueba con datos, sin dar nada por hecho.
     amenaza» (41 borrados), liberar y recuperar la carpeta desde la copia: todo bien.
   - ✅ La copia forense copiaba todo C:\Users (más de 1 h, caducaba): arreglado en main (sale en la 3.1.10).
   - ⬜ Repetir la prueba entera con la 3.1.10: copia forense rápida, restauración sola, sala y paquete para la policía.
-  - ⬜ El panel dejó de contestar de 17:25 a 17:50 mientras el portátil subía 37 GB a la cuarentena (y el PC iba muy
-    cargado). Mirar por qué (¿disco D: saturado por el almacén? ¿hilos del panel?) y que nunca se cuelgue.
+  - ✅ El panel dejó de contestar de 17:25 a 17:50 (revisión 8 de Antigravity): WAL con synchronous=NORMAL, órdenes
+    sin escrituras en reposo, saludo TLS con 10 s, sin forzar «restic snapshots» en cada recarga. ⬜ Queda (más
+    grande): monitor sin escrituras repetidas, caché de ajustes, cerrar las conexiones de los `with`, /login.
   - ✅ La copia de las 15:45, hecha 2 minutos ANTES del ataque, salía como «hecha durante un ataque». Es prudente
     (el cifrado pudo empezar antes); ahora el texto dice «durante un ataque o justo antes».
   - ✅ Dos clics seguidos en «Recuperar» abrían dos ventanitas de «¿Seguro?» una encima de otra: ahora solo una.

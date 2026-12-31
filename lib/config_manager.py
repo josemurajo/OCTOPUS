@@ -114,6 +114,8 @@ class ConfigManager:
         """Obtiene conexión a la base de datos"""
         conn = sqlite3.connect(self.db_path, timeout=30)
         conn.row_factory = sqlite3.Row
+        if conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal":
+            conn.execute("PRAGMA synchronous=NORMAL")     # (revisión 8 de Antigravity: el commit ya no espera al disco)
         return conn
     
     def _init_config_table(self):

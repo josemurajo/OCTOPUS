@@ -32,6 +32,10 @@ _lock = threading.Lock()
 def _db(db_file: str) -> sqlite3.Connection:
     c = sqlite3.connect(db_file, timeout=30)
     c.row_factory = sqlite3.Row
+    # con WAL basta con escribir al disco en los puntos de control: cada «commit» ya no espera al disco (con el disco
+    # saturado eso dejaba la base bloqueada y el panel colgado; revisión 8 de Antigravity)
+    if c.execute("PRAGMA journal_mode").fetchone()[0] == "wal":
+        c.execute("PRAGMA synchronous=NORMAL")
     return c
 
 

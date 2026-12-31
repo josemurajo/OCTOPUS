@@ -458,6 +458,10 @@ def get_db_connection():
     """Obtiene conexión a la base de datos"""
     conn = sqlite3.connect(DB_FILE, timeout=30)       # espera a que otro termine en vez de fallar a los 5 s
     conn.row_factory = sqlite3.Row
+    # con WAL basta con escribir al disco en los puntos de control: cada «commit» ya no espera al disco (con el disco
+    # saturado eso dejaba la base bloqueada y el panel colgado; revisión 8 de Antigravity)
+    if conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal":
+        conn.execute("PRAGMA synchronous=NORMAL")
     return conn
 
 def _hash_registro(anterior, rid, user_id, action, details, ts, ip):
@@ -2300,7 +2304,9 @@ def equipo(system_id):
     if not row:
         flash('Ese equipo no existe.', 'error')
         return redirect(url_for('equipos'))
-    est = agentes.estado_equipo(row, force=request.args.get('refrescar') == '1')
+    # (las recargas solas cada 8 s mientras se copia no fuerzan a leer las copias otra vez: con el disco lento se
+    #  apilaban; revisión 8 de Antigravity)
+    est = agentes.estado_equipo(row, force=request.args.get('refrescar') == '1' and request.args.get('auto') != '1')
     import mantenimiento as _mant
     copias = _inc.marcar_copias(row['id'], est['copias'])
     vm_de, vm_dentro = relaciones_vm()

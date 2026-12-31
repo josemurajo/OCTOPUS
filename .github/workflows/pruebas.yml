@@ -77,6 +77,8 @@ jobs:
         run: python tests/ci/prueba_imagen.py
       - name: Sala de análisis y pruebas para denunciar (cadena de custodia, en memoria, paquete para la policía)
         run: python tests/ci/prueba_sala_analisis.py
+      - name: El panel no se cuelga con el disco lento (base de datos y saludo TLS)
+        run: python tests/ci/prueba_bloqueo_panel.py
 
       - name: Copia de la nube (Microsoft 365 y Google simulados, copia y recuperación de verdad con restic)
         if: matrix.so == 'linux'

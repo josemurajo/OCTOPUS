@@ -12,6 +12,12 @@ instalan versiones con esa firma. Lo más nuevo, arriba.
 - Las copias hechas hasta 2 minutos antes de un ataque se marcan como sospechosas (el cifrado pudo empezar antes);
   ahora el texto lo dice: «hecha durante un ataque o justo antes».
 - Dos clics seguidos en un botón importante ya no abren dos ventanitas de «¿Seguro?» una encima de otra.
+- **El panel ya no se cuelga con el disco lento** (visto el 30/12: 25 minutos sin contestar mientras un equipo
+  subía 37 GB a la cuarentena). Revisión 8 de Antigravity:
+  - la base de datos ya no espera al disco en cada cambio (modo WAL con escritura normal);
+  - los equipos preguntan cada 2 s si hay órdenes, y si no las hay ya no se escribe nada;
+  - un navegador o un móvil que abre la conexión y no saluda ya no deja el panel entero esperando 5 minutos;
+  - la ficha del equipo no vuelve a leer todas las copias en cada recarga automática.
 - **La copia forense ya no tarda horas.** Visto en la prueba de ataque del 30/12 en el portátil: copiaba todo
   C:\Users al almacén de cuarentena (vacío la primera vez), tardaba más de una hora, se pasaba del tiempo y el equipo
   se quedaba aislado sin restaurar. Ahora guarda solo lo que hace falta para la denuncia: lo que recogió el agente, lo

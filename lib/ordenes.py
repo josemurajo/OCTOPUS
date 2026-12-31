@@ -60,6 +60,7 @@ def _db() -> sqlite3.Connection:
     if not _wal_puesto:
         conn.execute("PRAGMA journal_mode=WAL")
         _wal_puesto.append(True)
+    conn.execute("PRAGMA synchronous=NORMAL")   # en WAL es seguro, y cada commit ya no espera al disco (revisión 8)
     return conn
 
 
@@ -189,20 +190,34 @@ def esperar(oid: str, timeout: float) -> dict | None:
     return None
 
 
+_ultima_limpieza = [0.0]
+
+
 def pendientes(equipo: str) -> list[dict]:
-    """Ordenes para un equipo (se marcan como enviadas para no repetirlas)."""
+    """Ordenes para un equipo (se marcan como enviadas para no repetirlas). Cada agente pregunta cada 2 s: si no hay
+    nada, ya no se escribe en la base (antes, una escritura cada 2 s por equipo; con el disco lento la bloqueaba;
+    revisión 8 de Antigravity). La limpieza de órdenes caducadas y viejas se hace como mucho una vez por minuto."""
     ahora = time.time()
+    consulta = ("SELECT id, metodo, ruta, datos FROM ordenes WHERE equipo = ? AND estado = 'pendiente' AND caduca >= ? "
+                "ORDER BY creada LIMIT 20")
+    limpiar = ahora - _ultima_limpieza[0] >= 60
     conn = _db()
-    conn.execute("UPDATE ordenes SET estado = 'caducada' WHERE estado = 'pendiente' AND caduca < ?", (ahora,))
-    rows = conn.execute("SELECT id, metodo, ruta, datos FROM ordenes WHERE equipo = ? AND estado = 'pendiente' "
-                        "ORDER BY creada LIMIT 20", (equipo.lower(),)).fetchall()
-    if rows:
-        conn.executemany("UPDATE ordenes SET estado = 'enviada', enviada = ? WHERE id = ?",
-                         [(ahora, r["id"]) for r in rows])
-    # limpieza de ordenes viejas (mas de 2 dias)
-    conn.execute("DELETE FROM ordenes WHERE creada < ?", (ahora - 172800,))
-    conn.commit()
-    conn.close()
+    try:
+        rows = conn.execute(consulta, (equipo.lower(), ahora)).fetchall()
+        if not rows and not limpiar:
+            return []
+        conn.execute("BEGIN IMMEDIATE")
+        rows = conn.execute(consulta, (equipo.lower(), ahora)).fetchall()     # otra vez, ya con el candado
+        if rows:
+            conn.executemany("UPDATE ordenes SET estado = 'enviada', enviada = ? WHERE id = ?",
+                             [(ahora, r["id"]) for r in rows])
+        if limpiar:
+            _ultima_limpieza[0] = ahora
+            conn.execute("UPDATE ordenes SET estado = 'caducada' WHERE estado = 'pendiente' AND caduca < ?", (ahora,))
+            conn.execute("DELETE FROM ordenes WHERE creada < ?", (ahora - 172800,))   # más de 2 días
+        conn.commit()
+    finally:
+        conn.close()
     return [{"id": r["id"], "metodo": r["metodo"], "ruta": r["ruta"], "datos": json.loads(r["datos"] or "{}")}
             for r in rows]
 

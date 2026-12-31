@@ -54,10 +54,21 @@ def main() -> int:
     bind = os.environ.get("ADMIN_BIND") or env.get("ADMIN_BIND") or "0.0.0.0"
     hilos = int(os.environ.get("PANEL_THREADS", "32"))
     servidor = wsgi.Server((bind, puerto), leer_cuerpo_antes(admin_panel.app), numthreads=hilos, request_queue_size=64,
-                           timeout=300, server_name="octopus")
+                           timeout=60, server_name="octopus")
     if admin_panel.USE_HTTPS:
         from cheroot.ssl.builtin import BuiltinSSLAdapter
-        servidor.ssl_adapter = BuiltinSSLAdapter(admin_panel.TLS_CERT, admin_panel.TLS_KEY)
+
+        class _SSLCorto(BuiltinSSLAdapter):
+            """El saludo TLS se hace en el ÚNICO hilo que acepta conexiones: con el tiempo de espera de antes (5 min),
+            un navegador que abre la conexión y no saluda (o un móvil que se duerme a medias) dejaba el panel entero
+            sin contestar (revisión 8 de Antigravity). Ahora como mucho 10 s, y luego se vuelve al tiempo normal."""
+            def wrap(self, sock):
+                antes = sock.gettimeout()
+                sock.settimeout(10)
+                s, entorno = super().wrap(sock)
+                s.settimeout(antes)
+                return s, entorno
+        servidor.ssl_adapter = _SSLCorto(admin_panel.TLS_CERT, admin_panel.TLS_KEY)
 
     def parar(*_):
         servidor.stop()
