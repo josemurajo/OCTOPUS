@@ -10,3 +10,18 @@ búsqueda tuvo tope de tiempo)? ¿Debería exigir algo más que busqueda_complet
 en restic de Windows: ¿casa bien con mayúsculas/minúsculas y caracteres raros? 3) poner lo que falta en disco: ¿puede
 «resucitar» miles de archivos que la persona borró a propósito después de la copia sana? (antes pasaba igual con la
 completa). 4) cualquier otra cosa MAL. Respuesta en REVISION_ANTIGRAVITY_9.md: lo MAL con parche, o "TODO BIEN". Breve.
+
+## Encargo 10 — PENDIENTE
+Plan de las pruebas que quedan con equipos reales (José quiere terminarlas). Lee pendientes/README.md (secciones 1, 3
+y 5) y el código de reinstalar/cambiar de sistema, imagen de disco, USB de rescate y «pasar a ordenador nuevo» (mira
+lib/funciones.py y MAPA_DEL_CODIGO.md). Lo nuevo que pide José: **cambios de sistema «en plan formateo»**, cada uno
+partiendo de una copia ya hecha de ese sistema y comprobando que vuelve todo:
+  1. Windows → Linux (Ubuntu) en el portátil HP 650, y Linux → Windows de vuelta.
+  2. Windows/Linux → Mac: en un HP no se puede instalar macOS (licencia de Apple, solo en Mac). Lo que sí: pasar los
+     archivos de la copia del portátil a un Mac de verdad («pasar a ordenador nuevo» entre sistemas) y al revés.
+     ¿Lo hace OCTOPUS hoy? ¿Qué falta (rutas C:\Users\x → /Users/x, permisos, nombres con : o \)?
+  3. Formatear el mismo sistema (Windows → Windows limpio) y recuperar todo desde la copia.
+Para cada prueba di: qué existe ya en el código y qué falta; pasos exactos para hacerla («para tontos»); qué copia
+hacer antes (imagen de disco entero + copia normal) para poder deshacer si sale mal; qué puede romper y cómo se
+comprueba que volvió todo (contar archivos, huellas, programas, usuarios). Ordena todas las pruebas pendientes de
+menos a más riesgo (las que borran el portátil, al final). Respuesta en REVISION_ANTIGRAVITY_10.md. Solo lectura.
