@@ -1531,6 +1531,7 @@ def restaurar_limpio(cfg: dict, snapshot: str, incidente: str | None = None) -> 
             if not restored.exists() and SYSTEM == "windows":
                 restored = _buscar_sin_mayusculas(Path(tmp), in_snap.lstrip("/")) or restored
             if r.returncode != 0 or not restored.exists():
+                log(f"Restauración limpia de {base}: no se pudo ({(r.stderr or 'no está en la copia').strip()[:200]})")
                 resultados.append({"ruta": base, "ok": False, "error": (r.stderr or "no esta en la copia")[:300]})
                 continue
             apartados = 0
