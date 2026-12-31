@@ -87,6 +87,7 @@ else:
         (viejo / "sub").mkdir()
         (viejo / "sub" / "Informe.pdf").write_text("I", encoding="utf-8")
         (viejo / "sub" / "informe.pdf").write_text("i", encoding="utf-8")
+        distingue = len(list((viejo / "sub").iterdir())) == 2      # en un Mac el disco no distingue mayúsculas
         rb = subprocess.run([restic, "backup", str(viejo), "--json"], env=env, capture_output=True, text=True,
                             encoding="utf-8", errors="replace", timeout=300)
         snap2 = [json.loads(x) for x in rb.stdout.splitlines() if '"summary"' in x][0]["snapshot_id"]
@@ -100,7 +101,8 @@ else:
         hay = sorted(str(p.relative_to(dest_w)) for p in dest_w.rglob("*") if p.is_file())
         chk(rw.get("status") == "success" and "Factura [2026].txt" in hay and "año.txt" in hay
             and "Captura 10_30.png" in hay and "_CON.txt" in hay and "Captura 10:30.png" not in hay
-            and "CON.txt" not in hay and len([h for h in hay if h.lower().startswith(os.path.join("sub", "informe"))]) == 2
+            and "CON.txt" not in hay
+            and len([h for h in hay if h.lower().startswith(os.path.join("sub", "informe"))]) == (2 if distingue else 1)
             and rw.get("destinos_ok") == [str(dest_w)],
             "un Windows trae de un Linux/Mac: lo normal, y lo raro con el nombre arreglado (sin pisar mayúsculas)",
             [rw, hay])
@@ -133,15 +135,24 @@ else:
     shutil.rmtree(tmp, ignore_errors=True)
 
 # 4. Lo traído se sigue copiando aunque quede fuera de las carpetas de siempre
-fuera = Path(tempfile.mkdtemp(prefix="oct_traido_"))
-za.AJUSTES_SERVIDOR["rutas_extra"] = [str(fuera)]
-rutas = za.backup_paths({"backup_paths": [str(Path.home())]})
-chk(str(fuera) in rutas and str(Path.home()) in rutas, "lo traído de otro equipo entra en lo que se copia", rutas)
-za.AJUSTES_SERVIDOR["rutas_extra"] = [str(Path.home() / "dentro")]
-chk(za.backup_paths({"backup_paths": [str(Path.home())]}) == [str(Path.home())],
-    "si ya está dentro de lo que se copia, no se repite")
-za.AJUSTES_SERVIDOR.pop("rutas_extra", None)
-shutil.rmtree(fuera, ignore_errors=True)
+# (dentro de la carpeta personal: las temporales del Mac están en /private, que con razón no se copia)
+siempre = Path(tempfile.mkdtemp(prefix="oct_siempre_", dir=Path.home()))
+fuera = Path(tempfile.mkdtemp(prefix="oct_traido_", dir=Path.home()))
+(siempre / "dentro").mkdir()
+try:
+    za.AJUSTES_SERVIDOR["rutas_extra"] = [str(fuera)]
+    rutas = za.backup_paths({"backup_paths": [str(siempre)]})
+    chk(str(fuera) in rutas and str(siempre) in rutas, "lo traído de otro equipo entra en lo que se copia", rutas)
+    za.AJUSTES_SERVIDOR["rutas_extra"] = [str(siempre / "dentro")]
+    chk(za.backup_paths({"backup_paths": [str(siempre)]}) == [str(siempre)],
+        "si ya está dentro de lo que se copia, no se repite")
+    za.AJUSTES_SERVIDOR["rutas_extra"] = ["C:\\Windows" if os.name == "nt" else "/etc"]
+    chk(za.backup_paths({"backup_paths": [str(siempre)]}) == [str(siempre)],
+        "una carpeta del sistema nunca entra por ahí")
+finally:
+    za.AJUSTES_SERVIDOR.pop("rutas_extra", None)
+    shutil.rmtree(fuera, ignore_errors=True)
+    shutil.rmtree(siempre, ignore_errors=True)
 
 print("FALLOS:", ", ".join(FALLOS) if FALLOS else "ninguno")
 sys.exit(1 if FALLOS else 0)
