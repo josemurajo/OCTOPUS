@@ -11,7 +11,7 @@ en restic de Windows: ¿casa bien con mayúsculas/minúsculas y caracteres raros
 «resucitar» miles de archivos que la persona borró a propósito después de la copia sana? (antes pasaba igual con la
 completa). 4) cualquier otra cosa MAL. Respuesta en REVISION_ANTIGRAVITY_9.md: lo MAL con parche, o "TODO BIEN". Breve.
 
-## Encargo 10 — PENDIENTE
+## Encargo 10 — HECHO
 Plan de las pruebas que quedan con equipos reales (José quiere terminarlas). Lee pendientes/README.md (secciones 1, 3
 y 5) y el código de reinstalar/cambiar de sistema, imagen de disco, USB de rescate y «pasar a ordenador nuevo» (mira
 lib/funciones.py y MAPA_DEL_CODIGO.md). Lo nuevo que pide José: **cambios de sistema «en plan formateo»**, cada uno
