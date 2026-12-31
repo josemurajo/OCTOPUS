@@ -3,7 +3,7 @@
 Cada versión publicada va firmada por José Murillo Rajo. Los servidores se actualizan solos (o desde el panel) y solo
 instalan versiones con esa firma. Lo más nuevo, arriba.
 
-## Próxima versión (sin publicar todavía)
+## 3.1.10 - 2026-12-31 (copia forense rápida, panel en el móvil y sin cuelgues)
 
 - **El panel ya se usa bien en el móvil.** Hay un botón «☰ Menú» en vez de la fila de enlaces cortada. Cada fila de
   las tablas (equipos, incidentes, copias…) se ve como una tarjeta con todos sus datos y su botón. Antes se escondían
