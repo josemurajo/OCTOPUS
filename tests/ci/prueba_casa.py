@@ -212,7 +212,10 @@ def unidad():
         and pd(r"C:\Users", ["/home/jose"], "linux", "HP650") == "/home/jose/Desde-HP650"
         and pd("/Users/ana/Desktop/X", [r"C:\Users\jose"], "windows", "MAC") == r"C:\Users\jose\Desktop\X"
         and pd("/home/ana", [r"C:\Users\jose"], "windows", "UBU") == r"C:\Users\jose\Desde-UBU"
-        and pd(r"C:\Users", [], "windows", "HP") == r"C:\Users",
+        and pd(r"C:\Users", [], "windows", "HP") == r"C:\Users"
+        and pd(r"C:\Users", ["/Users"], "macos", "HP") == "/Users/Shared/Desde-HP"
+        and pd("/Users/ana/Fotos:2026", [r"C:\Users\jose"], "windows", "MAC") == r"C:\Users\jose\Fotos_2026"
+        and pd(r"c:\users\pepe\Docs", ["/home/luis"], "linux", "PC") == "/home/luis/Docs",
         "entre sistemas distintos propone la ruta a la manera del nuevo (y lo de todas las personas, aparte)")
     # «Imagen de disco» (solo Windows): apagada se queda en la ficha; encendida, la pantalla se abre y guarda
     r = c.get(f"/equipos/{sid}/imagen")

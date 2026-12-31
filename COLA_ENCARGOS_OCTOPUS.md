@@ -26,7 +26,7 @@ hacer antes (imagen de disco entero + copia normal) para poder deshacer si sale 
 comprueba que volvió todo (contar archivos, huellas, programas, usuarios). Ordena todas las pruebas pendientes de
 menos a más riesgo (las que borran el portátil, al final). Respuesta en REVISION_ANTIGRAVITY_10.md. Solo lectura.
 
-## Encargo 11 — PENDIENTE
+## Encargo 11 — HECHO
 He programado los 6 arreglos de tu revisión 10 para «Pasar a un ordenador nuevo» entre sistemas (commit de hoy, el
 último de main). Agente: `_ruta_snapshot_origen`, `_nombres_raros_en_windows` + `_PATRONES_RAROS_WINDOWS` (se excluyen
 del restore y se sacan con `restic dump` al nombre arreglado), `_poner_traido`, `_devolver_dueno_posix`, y

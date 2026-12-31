@@ -1607,7 +1607,14 @@ def _devolver_dueno_posix(ruta: str) -> None:
     carpeta (revisión 10 de Antigravity). Fuera de ahí no se toca."""
     if not hasattr(os, "geteuid") or os.geteuid() != 0 or not os.path.lexists(ruta):
         return
-    m = re.match(r"^(/home|/Users)/([^/]+)(/|$)", os.path.abspath(ruta))
+    ab = os.path.abspath(ruta).rstrip("/")
+    if ab in ("/home", "/Users") and os.path.isdir(ab) and not os.path.islink(ab):   # todas: cada una a su dueño
+        for nombre in os.listdir(ab):
+            hijo = os.path.join(ab, nombre)
+            if os.path.isdir(hijo) and not os.path.islink(hijo):
+                _devolver_dueno_posix(hijo)
+        return
+    m = re.match(r"^(/home|/Users)/([^/]+)(/|$)", ab)
     if not m or m.group(2) in ("Shared", "Guest"):
         return
     try:
@@ -1626,6 +1633,14 @@ def _devolver_dueno_posix(ruta: str) -> None:
             os.lchown(x, pw.pw_uid, pw.pw_gid)
         except OSError:
             pass
+    cur = os.path.dirname(real)                    # carpetas de por medio que el agente acaba de crear (de root)
+    while cur.startswith(perfil + "/"):
+        try:
+            if os.lstat(cur).st_uid == 0:
+                poner(cur)
+        except OSError:
+            break
+        cur = os.path.dirname(cur)
     poner(ruta)
     if os.path.isdir(ruta) and not os.path.islink(ruta):
         for raiz, dirs, archivos in os.walk(ruta):          # os.walk no entra en enlaces a carpetas
@@ -1819,10 +1834,13 @@ def backup_paths(cfg: dict, extra=None) -> list[str]:
         paths = [os.path.join(os.environ.get("SystemDrive", "C:") + "\\", "Users")] if SYSTEM == "windows" \
             else [str(Path.home())]
     # lo traído de otro equipo («Pasar a un ordenador nuevo») fuera de esas carpetas: que también se copie
-    norm = (lambda x: os.path.normcase(os.path.abspath(x)).rstrip("\\/") + os.sep)
     for extra_srv in _lista_rutas(AJUSTES_SERVIDOR.get("rutas_extra")):
-        if not any(norm(extra_srv).startswith(norm(p)) for p in paths):
+        if os.path.isabs(extra_srv) and not _es_del_sistema(extra_srv) and ruta_permitida(os.path.realpath(extra_srv)):
             paths.append(extra_srv)
+    # una carpeta que ya está dentro de otra de la lista no se copia dos veces (sea cual sea el orden)
+    norm = (lambda x: os.path.normcase(os.path.abspath(x)).rstrip("\\/") + os.sep)
+    paths = [p for p in paths if not any(q != p and norm(p).startswith(norm(q)) and norm(p) != norm(q)
+                                         for q in paths)]
     # quitar duplicados, rutas inexistentes y rutas de sistema
     seen, result = set(), []
     for p in paths:
@@ -2822,8 +2840,9 @@ def _buscar_sin_mayusculas(base: Path, relativa: str) -> Path | None:
     return actual
 
 
-_SISTEMA_PROHIBIDO = ("c:\\windows", "c:\\program files", "c:\\programdata", "/etc", "/usr", "/bin", "/sbin",
-                      "/boot", "/system", "/library", "/var/lib", "/lib")
+_SISTEMA_PROHIBIDO = ("c:\\windows", "c:\\program files", "c:\\program files (x86)", "c:\\programdata", "/etc",
+                      "/usr", "/bin", "/sbin", "/boot", "/system", "/library", "/var/lib", "/lib", "/lib64", "/proc",
+                      "/sys", "/dev", "/run", "/var/log", "/private")
 
 
 def _es_del_sistema(ruta: str) -> bool:
@@ -2849,7 +2868,6 @@ def _iguales(a: Path, b: Path) -> bool:
                 return True
 
 
-@detector_apartado
 def _ruta_snapshot_origen(ruta: str) -> str:
     """Ruta de una carpeta del equipo VIEJO tal y como está en su copia, sea del sistema que sea:
     C:\\Users\\pepe -> /C/Users/pepe (también desde un Linux o un Mac), y /home/pepe se queda igual (también
@@ -2864,38 +2882,60 @@ def _ruta_snapshot_origen(ruta: str) -> str:
 
 
 # Nombres que Windows no admite (de una copia de Linux o Mac): «a:b» crearía un flujo oculto y el archivo saldría
-# vacío; ? * " < > | y los de control (el «Icon\r» del Mac) hacen fallar la recuperación; acabar en punto o espacio.
+# vacío; ? * " < > | \ y los de control (el «Icon\r» del Mac) hacen fallar la recuperación; acabar en punto o espacio;
+# y los reservados (CON, NUL...). Se dejan fuera de la recuperación normal y se sacan uno a uno con el nombre arreglado.
 _PATRONES_RAROS_WINDOWS = ["*:*", "*[?]*", "*[*]*", '*"*', "*<*", "*>*", "*|*", "*.", "* "] + \
     [f"*{chr(c)}*" for c in range(1, 32)]
+_IEXCL_RESERVADOS_WINDOWS = [f"{n}{suf}" for n in ("con", "prn", "aux", "nul", "com[1-9]", "lpt[1-9]")
+                             for suf in ("", ".*", " *")]
 _RESERVADOS_WINDOWS = {"con", "prn", "aux", "nul"} | {f"com{i}" for i in range(1, 10)} | {f"lpt{i}" for i in range(1, 10)}
 
 
 def _nombre_para_windows(nombre: str) -> str:
-    limpio = re.sub(r'[<>:"|?*\x00-\x1f]', "_", nombre).rstrip(" .") or "_"
-    if limpio.split(".")[0].lower() in _RESERVADOS_WINDOWS:
+    limpio = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", nombre).rstrip(" .") or "_"
+    if limpio.split(".")[0].rstrip(" ").lower() in _RESERVADOS_WINDOWS:
         limpio = "_" + limpio
     return limpio
 
 
-def _nombres_raros_en_windows(snapshot: str, dentro: str, env: dict) -> list:
-    """[(ruta en la copia, ruta relativa ya arreglada)] de lo que dentro de `dentro` no se puede escribir en Windows."""
+def _inspeccionar_para_windows(snapshot: str, dentro: str, env: dict) -> tuple:
+    """Para traer a Windows algo de una copia de Linux o Mac: (es_carpeta, [(ruta en la copia, ruta relativa ya
+    arreglada)], hay_algun_nombre_raro). También van aparte los que solo se distinguen por mayúsculas
+    («Informe.pdf» e «informe.pdf»), que en Windows se pisarían."""
     r = run_cmd([restic_bin(), "ls", "--json", "--no-lock", snapshot, dentro], env=env, timeout=1800)
     if r.returncode != 0:
-        return []
-    raros = []
+        return True, [], False
+    pref = dentro.rstrip("/") + "/"
+    es_dir, hay_raro, raros, vistos = False, False, [], set()
     for linea in (r.stdout or "").splitlines():
         try:
             d = json.loads(linea)
         except ValueError:
             continue
-        ruta = d.get("path") if isinstance(d, dict) and d.get("type") == "file" else None
-        if not ruta or not (ruta == dentro or ruta.startswith(dentro.rstrip("/") + "/")):
+        if not isinstance(d, dict) or not d.get("path"):
             continue
+        ruta, tipo = d["path"], d.get("type")
+        if ruta == dentro and tipo == "dir":
+            es_dir = True
+            continue
+        if not (ruta == dentro or ruta.startswith(pref)):
+            continue
+        es_dir = es_dir or ruta.startswith(pref)
         partes = ruta[len(dentro):].strip("/").split("/") if ruta != dentro else [ruta.rsplit("/", 1)[-1]]
         arregladas = [_nombre_para_windows(x) for x in partes]
-        if arregladas != partes:
-            raros.append((ruta, os.path.join(*arregladas)))
-    return raros[:5000]
+        es_raro = arregladas != partes
+        hay_raro = hay_raro or es_raro
+        if tipo == "file":
+            rel = os.path.join(*arregladas)
+            clave = rel.lower()
+            choca = clave in vistos
+            vistos.add(clave)
+            if es_raro or choca:
+                if choca:
+                    p = Path(rel)
+                    rel = str(p.with_name(f"{p.stem} (otro){p.suffix}"))
+                raros.append((ruta, rel))
+    return es_dir, raros, hay_raro
 
 
 def _poner_traido(a: Path, final: Path):
@@ -2925,48 +2965,71 @@ def _poner_traido(a: Path, final: Path):
     return resultado
 
 
+@detector_apartado
 def traer_de_otro(cfg: dict, snapshot: str, pares: list) -> dict:
-    """«Pasar todo a un ordenador nuevo»: trae carpetas de una copia de OTRO equipo (el viejo, el roto) a este.
-    pares = [{"origen": ruta en el equipo viejo, "destino": dónde ponerla aquí}]. NUNCA sobrescribe nada: si aquí ya
-    hay un archivo distinto con el mismo nombre, el recuperado se deja al lado con « (recuperado)»."""
+    """«Pasar todo a un ordenador nuevo»: trae carpetas de una copia de OTRO equipo (el viejo, el roto) a este,
+    aunque sea de otro sistema (Windows ↔ Linux ↔ Mac). pares = [{"origen": ruta en el equipo viejo, "destino": dónde
+    ponerla aquí}]. NUNCA sobrescribe nada: si aquí ya hay un archivo distinto con el mismo nombre, el recuperado se
+    deja al lado con « (recuperado)»."""
     if not re.fullmatch(r"[0-9a-fA-F]{6,64}", str(snapshot or "")):
         return {"status": "error", "message": "Copia no válida"}
     if not pares:
         return {"status": "error", "message": "No hay nada que traer"}
     env = restic_env(cfg, central=True)
     suspender_detector(3600)
-    traidos, al_lado, fallos = 0, 0, []
+    traidos, al_lado, fallos, destinos_ok = 0, 0, [], []
+    sin_ventana = 0x08000000 if os.name == "nt" else 0
     for par in pares[:50]:
         origen, destino = str(par.get("origen") or ""), str(par.get("destino") or "")
         if not origen or not destino or not os.path.isabs(destino):
             fallos.append(f"{origen}: destino no válido")
             continue
-        if _es_del_sistema(destino):
+        if _es_del_sistema(destino) or not ruta_permitida(destino):
             fallos.append(f"{destino}: es una carpeta del sistema, no se toca")
             continue
-        # la ruta como la guardó el equipo VIEJO (puede ser de otro sistema: C:\\Users en una copia de Windows
-        # y este es un Linux o un Mac, o al revés). Antes se miraba el sistema de este equipo y no salía nada.
+        # la ruta como la guardó el equipo VIEJO (puede ser de otro sistema). Antes se miraba el sistema de este
+        # equipo y no salía nada (revisión 10 de Antigravity).
         dentro = _ruta_snapshot_origen(origen)
         de_windows = bool(re.match(r"^/[A-Z](/|$)", dentro))
-        raros = _nombres_raros_en_windows(snapshot, dentro, env) if SYSTEM == "windows" else []
+        a_windows_de_otro = SYSTEM == "windows" and not de_windows
+        es_dir, raros, hay_raro = _inspeccionar_para_windows(snapshot, dentro, env) if a_windows_de_otro \
+            else (True, [], False)
+        traidos_par = 0
         with tempfile.TemporaryDirectory(prefix="octopus_traer_") as tmp:
-            args = [restic_bin(), "restore", "--no-lock", snapshot, "--target", tmp,
-                    "--iinclude" if de_windows else "--include", _escapar_patron_restic(dentro)]
-            for pat in (_PATRONES_RAROS_WINDOWS if raros else []):   # se sacan aparte, con el nombre arreglado
-                args += ["--exclude", pat]
-            r = run_cmd(args, env=env, timeout=24 * 3600)
-            base = Path(tmp) / dentro.lstrip("/")
-            if not base.exists():
-                base = _buscar_sin_mayusculas(Path(tmp), dentro.lstrip("/")) or base
-            if not base.exists() and not raros:
-                fallos.append(f"{origen}: " + ((r.stderr or r.stdout or "no está en esa copia").strip()[-200:]))
-                continue
-            if r.returncode != 0:          # alguno no se pudo; el resto sí: se sigue y se avisa
-                fallos.append(f"{origen}: " + (r.stderr or r.stdout or "").strip()[-200:])
+            r = None
+            if a_windows_de_otro and not es_dir and raros:
+                base = Path(tmp) / "__nada__"             # un archivo suelto con nombre raro: solo «dump»
+            elif a_windows_de_otro and es_dir:
+                # restic no deja --include y --exclude juntos (revisión 11): se pide la carpeta como «copia:ruta»
+                args = [restic_bin(), "restore", "--no-lock", f"{snapshot}:{dentro}", "--target", tmp]
+                if hay_raro or raros:
+                    for pat in _PATRONES_RAROS_WINDOWS:
+                        args += ["--exclude", pat]
+                    for pat in _IEXCL_RESERVADOS_WINDOWS:
+                        args += ["--iexclude", pat]
+                r = run_cmd(args, env=env, timeout=24 * 3600)
+                base = Path(tmp)
+            else:
+                args = [restic_bin(), "restore", "--no-lock", snapshot, "--target", tmp,
+                        "--iinclude" if de_windows else "--include", _escapar_patron_restic(dentro)]
+                r = run_cmd(args, env=env, timeout=24 * 3600)
+                base = Path(tmp) / dentro.lstrip("/")
+                if not base.exists():
+                    base = _buscar_sin_mayusculas(Path(tmp), dentro.lstrip("/")) or base
+            if r is not None:
+                vacio = not base.exists() or (base == Path(tmp) and not any(base.iterdir()))
+                if vacio and not raros:
+                    fallos.append(f"{origen}: " + ((r.stderr or r.stdout or "no está en esa copia").strip()[-200:]))
+                    continue
+                if r.returncode != 0:          # alguno no se pudo; el resto sí: se sigue y se avisa
+                    fallos.append(f"{origen}: " + (r.stderr or r.stdout or "").strip()[-200:])
+            ya_puestos = {os.path.normcase(rel) for _s, rel in raros}
             archivos = [] if not base.exists() else (
                 [base] if base.is_file() else [Path(rr) / f for rr, _d, fs in os.walk(base) for f in fs])
             for a in archivos:
                 rel = a.relative_to(base) if base.is_dir() else Path(a.name)
+                if os.path.normcase(str(rel)) in ya_puestos:
+                    continue
                 final = Path(destino) / rel if base.is_dir() else Path(destino)
                 try:
                     if a.is_symlink():                # un enlace no se sigue (podría apuntar fuera)
@@ -2977,29 +3040,42 @@ def traer_de_otro(cfg: dict, snapshot: str, pares: list) -> dict:
                     continue
                 if hecho:
                     traidos += 1
+                    traidos_par += 1
                     al_lado += hecho == "al_lado"
             for ruta_snap, rel in raros:              # «Captura 10:30.png» de un Mac: «Captura 10_30.png»
-                final = Path(destino) / rel
+                final = Path(destino) if (not es_dir and ruta_snap == dentro) else Path(destino) / rel
+                tmp_f = None
                 try:
                     with tempfile.NamedTemporaryFile(dir=tmp, delete=False) as fh:
+                        tmp_f = Path(fh.name)
                         rd = subprocess.run([restic_bin(), "dump", "--no-lock", snapshot, ruta_snap], env=env,
-                                            stdout=fh, stderr=subprocess.PIPE, timeout=3600)
+                                            stdout=fh, stderr=subprocess.PIPE, timeout=3600,
+                                            creationflags=sin_ventana)
                     if rd.returncode != 0:
                         raise OSError(rd.stderr.decode("utf-8", "replace").strip()[-200:])
-                    hecho = _poner_traido(Path(fh.name), final)
+                    hecho = _poner_traido(tmp_f, final)
                 except (OSError, subprocess.SubprocessError) as exc:
                     fallos.append(f"{final}: {exc}")
                     continue
+                finally:
+                    if tmp_f:
+                        try:
+                            tmp_f.unlink()
+                        except OSError:
+                            pass
                 if hecho:
                     traidos += 1
+                    traidos_par += 1
                     al_lado += hecho == "al_lado"
-        devolver_dueno(destino)          # que sea de la persona de este ordenador, no de SYSTEM
+            if traidos_par or archivos:
+                destinos_ok.append(destino)
+        devolver_dueno(destino)          # que sea de la persona de este ordenador, no de SYSTEM ni de root
     aceptar_senuelos_actuales()
     suspender_detector(120)           # el detector vuelve al acabar (no una hora después)
     log(f"Traídos {traidos} archivos de la copia {snapshot} ({al_lado} al lado, {len(fallos)} fallos)")
     if fallos and not traidos:
         return {"status": "error", "message": "; ".join(fallos)[:800]}
-    return {"status": "success", "traidos": traidos, "al_lado": al_lado, "fallos": fallos}
+    return {"status": "success", "traidos": traidos, "al_lado": al_lado, "fallos": fallos, "destinos_ok": destinos_ok}
 
 
 def despachar(cfg: dict, metodo: str, ruta: str, datos: dict | None = None) -> dict:

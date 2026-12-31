@@ -63,8 +63,9 @@ else:
     snap = [json.loads(x) for x in rb.stdout.splitlines() if '"summary"' in x][0]["snapshot_id"]
     origen_snap = za.snapshot_path(str(viejo))
     if raro:   # lo que en un Windows habría que sacar aparte (la lista sale igual en cualquier sistema)
-        rar = za._nombres_raros_en_windows(snap, origen_snap, env)
-        chk([x[1] for x in rar] == ["Captura 10_30.png"], "detecta los nombres que Windows no admite", rar)
+        es_dir, rar, hay = za._inspeccionar_para_windows(snap, origen_snap, env)
+        chk(es_dir and hay and [x[1] for x in rar] == ["Captura 10_30.png"], "detecta los nombres que Windows no admite",
+            rar)
     za.restic_env = lambda cfg, central=False: env
     za.suspender_detector = lambda *a, **k: None
     za.aceptar_senuelos_actuales = lambda: None
@@ -79,6 +80,30 @@ else:
         and os.access(destino / "solo_lectura.txt", os.W_OK)
         and (not raro or (destino / "Captura 10:30.png").read_bytes() == b"PNG-de-prueba"),
         "trae la carpeta (corchetes, tildes, de solo lectura) sin machacar lo que ya había", [res, nombres])
+    # La rama de un Windows trayendo de un Linux/Mac (se simula aquí: crear «a:b» no se puede en Windows). restic no
+    # deja --include y --exclude juntos: antes no salía ningún archivo normal (revisión 11 de Antigravity)
+    if raro:
+        (viejo / "CON.txt").write_text("reservado", encoding="utf-8")
+        (viejo / "sub").mkdir()
+        (viejo / "sub" / "Informe.pdf").write_text("I", encoding="utf-8")
+        (viejo / "sub" / "informe.pdf").write_text("i", encoding="utf-8")
+        rb = subprocess.run([restic, "backup", str(viejo), "--json"], env=env, capture_output=True, text=True,
+                            encoding="utf-8", errors="replace", timeout=300)
+        snap2 = [json.loads(x) for x in rb.stdout.splitlines() if '"summary"' in x][0]["snapshot_id"]
+        sistema_antes, dueno_antes = za.SYSTEM, za.devolver_dueno
+        za.SYSTEM, za.devolver_dueno = "windows", (lambda *_a: None)
+        try:
+            dest_w = tmp / "nuevo_windows"
+            rw = za.traer_de_otro({}, snap2, [{"origen": str(viejo), "destino": str(dest_w)}])
+        finally:
+            za.SYSTEM, za.devolver_dueno = sistema_antes, dueno_antes
+        hay = sorted(str(p.relative_to(dest_w)) for p in dest_w.rglob("*") if p.is_file())
+        chk(rw.get("status") == "success" and "Factura [2026].txt" in hay and "año.txt" in hay
+            and "Captura 10_30.png" in hay and "_CON.txt" in hay and "Captura 10:30.png" not in hay
+            and "CON.txt" not in hay and len([h for h in hay if h.lower().startswith(os.path.join("sub", "informe"))]) == 2
+            and rw.get("destinos_ok") == [str(dest_w)],
+            "un Windows trae de un Linux/Mac: lo normal, y lo raro con el nombre arreglado (sin pisar mayúsculas)",
+            [rw, hay])
     # el mismo origen escrito a la manera de Windows desde un Linux («/C/...»): no rompe, dice que no está
     res2 = za.traer_de_otro({}, snap, [{"origen": r"C:\NoExiste\Fotos", "destino": str(destino)}])
     chk(res2.get("status") == "error" and res2.get("message"),
