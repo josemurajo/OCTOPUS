@@ -6,7 +6,8 @@
   <div class="hero-icon">{{ '✓' if inc.estado == 'cerrado' else '!' }}</div>
   <div style="flex:1">
     <h1>Incidente #{{ inc.id }} · {{ inc.hostname }}</h1>
-    <p class="muted">{{ inc.motivo }}</p>
+    {# Si después se aisló (al pulsar «Responder»), «no se ha aislado» del primer aviso ya no es verdad #}
+    <p class="muted">{{ inc.motivo.split(' — equipo en periodo de aprendizaje')[0] if inc.aislado else inc.motivo }}</p>
     <p class="small muted">Detectado {{ inc.detectado | hace }} ({{ inc.detectado | fecha }}) · origen: {{ inc.origen }}</p>
   </div>
 </div>

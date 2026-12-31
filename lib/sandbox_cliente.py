@@ -77,10 +77,11 @@ def analizar_con_broker(data: bytes, perfil: str = "rapido", espera_max: int = 1
 def analizar_en_memoria(data: bytes, nombre: str) -> dict:
     """Modo nativo (Windows / NAS): subproceso Python aislado sin tocar disco ni red."""
     import analisis_basico as ab
-    # Subproceso acotado para aislar fallos/OOM del proceso principal del panel
+    # Subproceso acotado para aislar fallos/OOM del proceso principal del panel. El JSON va en ASCII (\u00ed): en
+    # Windows la salida del subproceso no es UTF-8 y los motivos salían como «extensi�n t�pica» (prueba del 31/12/2026).
     codigo = (
         "import json, sys; sys.path.insert(0, sys.argv[1]); import analisis_basico as ab; "
-        "b = sys.stdin.buffer.read(); print(json.dumps(ab.analizar_bytes(b, sys.argv[2]), ensure_ascii=False))"
+        "b = sys.stdin.buffer.read(); print(json.dumps(ab.analizar_bytes(b, sys.argv[2])))"
     )
     kw = {"input": data, "capture_output": True, "timeout": 30}
     if os.name == "nt":
