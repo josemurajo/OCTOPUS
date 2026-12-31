@@ -438,7 +438,9 @@ def listar_en_servidor(system, snapshot, path):
     """Explora una copia directamente en el servidor: funciona aunque el equipo este apagado o perdido."""
     copias, _ = copias_por_equipo()
     mias = copias.get(system["hostname"].lower(), [])
-    copia = next((c for c in mias if c["id"] == snapshot or (snapshot == "latest" and c is mias[0])), None)
+    # el id corto (22ce8640) o el largo: los dos valen (con el largo decía «no es de este equipo»; prueba del 31/12)
+    copia = next((c for c in mias if c["id"] == snapshot or (snapshot == "latest" and c is mias[0])
+                  or (len(str(snapshot)) >= 8 and str(snapshot).startswith(str(c["id"])))), None)
     if not copia:
         return {"status": "error", "message": "Esa copia no es de este equipo"}
     windows = (system["os_family"] or "").lower() == "windows"
