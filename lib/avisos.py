@@ -333,6 +333,24 @@ CATALOGO.update({
                   "En la ficha del equipo → «Copia imagen de disco» → «Hacer una imagen ahora» para repetirla.",
                   "Motivo que dio el equipo: {detalle}"],
         "accion": "imagen_equipo", "boton": "Repetir la imagen de disco"},
+    "OCT-IMG-02": {
+        "nivel": "problema", "titulo": "La recuperación a distancia de la imagen de {equipo} no terminó bien",
+        "por_que": "Si se paró antes de empezar, el equipo sigue como estaba. Si se paró a medias, puede que no "
+                   "arranque y haya que terminar delante de él.",
+        "pasos": ["Si el equipo arranca como siempre: no se tocó nada. Mira el motivo de abajo (cable de red, "
+                  "cargador, la imagen) y vuelve a intentarlo.",
+                  "Si no arranca: arráncalo con un USB de instalación de Windows → «Reparar el equipo» → "
+                  "«Recuperación de imagen del sistema» y elige la imagen (en la página «Imagen de disco» del "
+                  "equipo están la carpeta, el usuario y la contraseña).",
+                  "Motivo: {detalle}"]},
+    "OCT-IMG-03": {
+        "nivel": "problema", "titulo": "La imagen de disco de {equipo} no está bien",
+        "por_que": "Si el ordenador deja de arrancar, esa imagen podría no servir para levantarlo.",
+        "pasos": ["Pulsa el botón para hacer una imagen nueva (tarda una hora o más; se puede seguir usando el "
+                  "ordenador). Al terminar se comprueba sola.",
+                  "Si vuelve a salir mal, mira que el disco del servidor tenga sitio y no dé errores.",
+                  "Lo que se vio al comprobarla: {detalle}"],
+        "accion": "imagen_equipo", "boton": "Hacer una imagen nueva"},
     "OCT-REC-01": {
         "nivel": "problema", "titulo": "La recuperación de archivos en {equipo} no se terminó",
         "por_que": "Puede que solo se hayan recuperado algunos archivos. Lo que ya había en el equipo no se borra.",
@@ -563,6 +581,11 @@ CAUSAS = {
     "OCT-VM-02": ["Sin sitio libre en el equipo.", "La copia elegida está incompleta."],
     "OCT-VM-03": ["El equipo tiene máquinas virtuales y nadie ha elegido todavía si se copian.",
                   "Ha aparecido una máquina virtual nueva después de elegir."],
+    "OCT-IMG-02": ["El cable de red no estaba conectado o el menú de recuperación no cogió red.",
+                   "La imagen o la contraseña de la carpeta no eran las de ahora.",
+                   "Se cortó la luz o la red mientras se recuperaba."],
+    "OCT-IMG-03": ["La imagen se cortó a medias (se apagó el equipo o se llenó el disco).",
+                   "El disco del servidor tiene sectores dañados."],
     "OCT-IMG-01": ["El disco USB no estaba conectado o la carpeta de red no se veía.", "No había sitio en el destino.",
                    "Estabas usando el ordenador a fondo y se dejó para luego (es normal)."],
     "OCT-REC-01": ["El equipo se apagó o perdió la red a mitad.", "No había sitio libre.",
@@ -587,6 +610,7 @@ for _c, _l in CAUSAS.items():
 # Trabajo que ha fallado (tipo + lo que se estaba haciendo) -> aviso
 _TRABAJO_CODIGO = {"copia_bd": "OCT-BD-01", "recuperacion_bd": "OCT-BD-02", "copia_vms": "OCT-VM-01",
                    "recuperacion_vm": "OCT-VM-02", "imagen": "OCT-IMG-01", "completa": "OCT-COMP-01",
+                   "imagen_recuperar": "OCT-IMG-02", "imagen_prueba": "OCT-IMG-03",
                    "recuperacion": "OCT-REC-01", "pasar": "OCT-PASAR-01", "copia": "OCT-EQ-04"}
 
 

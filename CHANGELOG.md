@@ -5,6 +5,11 @@ instalan versiones con esa firma. Lo más nuevo, arriba.
 
 ## Próxima versión (sin publicar todavía)
 
+- **Recuperar el ordenador entero a distancia (en pruebas):** en la página «Imagen de disco», un botón con
+  riesgo (hay que escribir el nombre del equipo) hace que un Windows que todavía arranca se reinicie una sola vez en
+  su menú de recuperación, se conecte solo a la carpeta de la imagen y la ponga, sin nadie delante. Antes de borrar
+  nada comprueba que llega y ve la imagen; si no, vuelve solo a Windows intacto. El progreso sale en el panel y al
+  terminar se cambia la contraseña de la carpeta. Código de Antigravity (revisión 15).
 - **Imagen de disco comprobada de verdad, sin nadie delante:** si se guarda en el servidor OCTOPUS, al acabar se abre
   en solo lectura y se mira que Windows y unos archivos se leen bien (y hay un botón «Comprobar la imagen ahora»,
   que funciona con el equipo apagado). La fecha sale a la española y en hora de aquí (antes «12/31/2026-21:39»), y

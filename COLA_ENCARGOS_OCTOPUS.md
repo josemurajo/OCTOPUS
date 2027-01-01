@@ -87,7 +87,7 @@ más sencilla y segura de:
 Respuesta en REVISION_ANTIGRAVITY_14.md: qué se puede hacer de verdad (y qué no), pasos, riesgos, y parches para lo
 que sea sencillo ya (1 y 3). Sin commit ni push.
 
-## Encargo 15 — PENDIENTE
+## Encargo 15 — HECHO
 Resultado de mirar el WinRE del HP 650 (hecho por el Claude del portátil, en una copia de winre.wim montada en solo
 lectura, 01/01): Windows 10 Pro 19045, UEFI + Secure Boot, BitLocker APAGADO. WinRE activo (disco 0, partición 4,
 \Recovery\WindowsRE\Winre.wim, 420 MB). Dentro hay wbadmin.exe, wbengine.exe, wpeinit, wpeutil, net.exe y mrxsmb.sys.

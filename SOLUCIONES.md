@@ -247,6 +247,37 @@ En el panel, este aviso tiene el botón **«Solucionar»**.
 
 En el panel, este aviso tiene el botón **«Solucionar»**.
 
+### OCT-IMG-02 · La recuperación a distancia de la imagen de [equipo] no terminó bien
+
+**Qué pasa / por qué importa:** Si se paró antes de empezar, el equipo sigue como estaba. Si se paró a medias, puede que no arranque y haya que terminar delante de él.
+
+**Por qué suele pasar:**
+
+- El cable de red no estaba conectado o el menú de recuperación no cogió red.
+- La imagen o la contraseña de la carpeta no eran las de ahora.
+- Se cortó la luz o la red mientras se recuperaba.
+
+**Cómo se arregla:**
+
+1. Si el equipo arranca como siempre: no se tocó nada. Mira el motivo de abajo (cable de red, cargador, la imagen) y vuelve a intentarlo.
+2. Si no arranca: arráncalo con un USB de instalación de Windows → «Reparar el equipo» → «Recuperación de imagen del sistema» y elige la imagen (en la página «Imagen de disco» del equipo están la carpeta, el usuario y la contraseña).
+
+### OCT-IMG-03 · La imagen de disco de [equipo] no está bien
+
+**Qué pasa / por qué importa:** Si el ordenador deja de arrancar, esa imagen podría no servir para levantarlo.
+
+**Por qué suele pasar:**
+
+- La imagen se cortó a medias (se apagó el equipo o se llenó el disco).
+- El disco del servidor tiene sectores dañados.
+
+**Cómo se arregla:**
+
+1. Pulsa el botón para hacer una imagen nueva (tarda una hora o más; se puede seguir usando el ordenador). Al terminar se comprueba sola.
+2. Si vuelve a salir mal, mira que el disco del servidor tenga sitio y no dé errores.
+
+En el panel, este aviso tiene el botón **«Solucionar»**.
+
 ## Recuperar archivos
 
 ### OCT-REC-01 · La recuperación de archivos en [equipo] no se terminó

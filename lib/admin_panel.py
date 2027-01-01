@@ -1798,6 +1798,117 @@ def _activar_vms(row, on_done=None):
     return agentes.lanzar_copia(fila2 or row, on_done=on_done, vms=True)
 
 
+def _preparar_carpeta_imagenes(system_id, ip):
+    """Prepara (o vuelve a preparar, con contraseña NUEVA) la carpeta de imágenes de este servidor y guarda la
+    contraseña en todos los equipos que la usan. system_id=None: solo cambiar la contraseña."""
+    import carpeta_imagenes as _ci
+    r = _ci.preparar(Path(BASE_DIR), ip)
+    if not r.get('ok'):
+        return r
+    with get_db_connection() as c:
+        for otro in c.execute('SELECT id, hostname, notes FROM systems').fetchall():
+            n = agentes.notas_equipo(otro)
+            i = n.get('imagen') or {}
+            if otro['id'] != system_id and not i.get('en_servidor'):
+                continue
+            i.update({'destino': r['destino'], 'usuario': r['usuario'], 'en_servidor': True,
+                      'clave_cifrada': _dosfa.cifrar(DB_FILE, r['clave'])})
+            if otro['id'] == system_id:
+                i['activa'] = True
+                i.setdefault('dias', 7)
+            n['imagen'] = i
+            c.execute('UPDATE systems SET notes = ? WHERE id = ?', (json.dumps(n), otro['id']))
+            agentes.invalidar(otro['id'])
+    return r
+
+
+def _guardar_recuperacion(system_id, datos):
+    with get_db_connection() as c:
+        fila = c.execute('SELECT notes FROM systems WHERE id = ?', (system_id,)).fetchone()
+        if not fila:
+            return
+        n = json.loads(fila['notes'] or '{}')
+        im = n.get('imagen') or {}
+        im['recuperacion'] = {**(im.get('recuperacion') or {}), **datos}
+        n['imagen'] = im
+        c.execute('UPDATE systems SET notes = ? WHERE id = ?', (json.dumps(n), system_id))
+    agentes.invalidar(system_id)
+
+
+def _vigilar_recuperacion(row, run_id, version, espera_max=3 * 3600, cada=30):
+    """Después de mandar «recuperar la imagen»: el equipo se reinicia en su menú de recuperación y va dejando su
+    estado en la carpeta de la imagen. Se da por buena cuando dice OK y el equipo vuelve a hablar con el panel."""
+    import carpeta_imagenes as _ci
+    import ordenes as _ord
+    inicio = time.time()
+    visto = ''
+    while time.time() - inicio < espera_max:
+        time.sleep(cada)
+        log_r = _ci.leer_log_recuperacion(Path(BASE_DIR), row['hostname'], run_id) if _ci.disponible()[0] else {}
+        est = agentes.estado_equipo(_get_system(row['id']) or row)
+        vuelta = ((est.get('info') or {}).get('recuperacion_imagen') or {})
+        estado = (vuelta.get('estado') if vuelta.get('run_id') == run_id else '') or log_r.get('estado', '')
+        detalle = (vuelta.get('detalle') if vuelta.get('run_id') == run_id else '') or log_r.get('detalle', '')
+        if estado and estado != visto:
+            visto = estado
+            _guardar_recuperacion(row['id'], {'estado': estado.lower(), 'detalle': detalle})
+        if estado == 'ERROR':
+            return {'status': 'error', 'message': f'El equipo no pudo recuperar la imagen ({detalle}). '
+                                                  + ('Se paró antes de tocar el disco: sigue como estaba.'
+                                                     if visto != 'RESTAURANDO' and 'rc' not in detalle else
+                                                     'Puede que haya que terminar delante del equipo.')}
+        if estado == 'OK' and _ord.en_linea(row['hostname']):
+            try:                  # la contraseña de la carpeta fue en la copia de WinRE: se cambia por una nueva
+                import configuracion as _conf
+                if (agentes.notas_equipo(row).get('imagen') or {}).get('en_servidor'):
+                    _preparar_carpeta_imagenes(None, _conf.leer_env().get('OCTOPUS_IP') or '')
+            except Exception:
+                pass
+            _guardar_recuperacion(row['id'], {'estado': 'ok', 'fin': time.time()})
+            return {'status': 'success', 'message': f'Imagen del {version} recuperada: el equipo ha vuelto y '
+                                                    'funciona. Lo posterior, recupéralo desde «Recuperar archivos».'}
+    _guardar_recuperacion(row['id'], {'estado': 'error', 'detalle': 'no ha vuelto en 3 horas'})
+    return {'status': 'error', 'message': 'El equipo no ha vuelto en 3 horas después de recuperar la imagen: '
+                                          'hay que mirarlo delante.'}
+
+
+def _pedir_recuperar_imagen(row, im):
+    """Botón «Recuperar la imagen a distancia»: BORRA el disco del equipo y lo deja como el día de la imagen. Solo
+    administradores y escribiendo el nombre del equipo (revisión 15 de Antigravity)."""
+    sid = row['id']
+    if (request.form.get('confirmar') or '').strip().lower() != (row['hostname'] or '').lower():
+        flash('Para recuperar la imagen (borra el disco) escribe el nombre del equipo exactamente.', 'error')
+        return redirect(url_for('equipo_imagen', system_id=sid))
+    version = (request.form.get('version') or '').strip()
+    if not re.fullmatch(r'\d{1,2}/\d{1,2}/\d{4}-\d{1,2}:\d{2}', version):
+        flash('Elige qué imagen recuperar.', 'error')
+        return redirect(url_for('equipo_imagen', system_id=sid))
+    if not agentes.estado_equipo(row).get('online'):
+        flash('El equipo tiene que estar encendido y conectado (con Windows arrancado) para hacerlo a distancia.',
+              'error')
+        return redirect(url_for('equipo_imagen', system_id=sid))
+    run_id = datetime.now().strftime('%Y%m%d%H%M%S') + '_' + secrets.token_hex(3)
+    _guardar_recuperacion(sid, {'run_id': run_id, 'version': version, 'inicio': time.time(), 'estado': 'preparando',
+                                'detalle': ''})
+    log_audit(session['user_id'], 'IMAGE_RESTORE', f'{row["hostname"]}: recuperar la imagen {version} a distancia '
+                                                   f'(orden {run_id})', request.remote_addr)
+
+    def hacer():
+        p = _comprobar_imagen_servidor(row)
+        if p is not None and not p.get('ok'):       # la imagen no está bien: no se toca el equipo
+            return {'status': 'error', 'message': 'No se ha tocado el equipo: la imagen no está bien. ' + p.get('mensaje', '')}
+        r = _ord_pedir(row, '/webhook/imagen-recuperar', {'version': version, 'run_id': run_id}, 900)
+        if r.get('status') != 'success':
+            return {'status': 'error', 'message': 'No se ha tocado el equipo: ' + str(r.get('message', ''))}
+        _guardar_recuperacion(sid, {'estado': 'reiniciando'})
+        return _vigilar_recuperacion(row, run_id, version)
+    agentes._lanzar(row, 'imagen_recuperar', f'Recuperando la imagen de disco del {version} (el equipo se reinicia)',
+                    hacer, lambda r: r.get('message', ''))
+    flash(f'{row["hostname"]} se reiniciará en un minuto y recuperará la imagen él solo (una o dos horas). '
+          'El progreso sale en esta página.', 'info')
+    return redirect(url_for('equipo_imagen', system_id=sid))
+
+
 def _comprobar_imagen_servidor(row):
     """La imagen guardada en este servidor, comprobada de verdad (lib/carpeta_imagenes.py); None si no está aquí."""
     import carpeta_imagenes as _ci
@@ -3888,7 +3999,7 @@ def api_agente_ajustes():
 # Archivos del agente que se actualizan solos (los mismos que lleva el instalador). Vienen de la versión firmada del
 # servidor y viajan por la conexión cifrada y comprobada de cada agente (su certificado y su clave propios).
 ARCHIVOS_AGENTE = ("zerotouch_agent.py", "octopus_discreto.py", "octopus_monitor.py", "octopus_vms.py",
-                   "octopus_bd.py", "octopus_imagen.py", "octopus_reinstalar.py")
+                   "octopus_bd.py", "octopus_imagen.py", "octopus_reinstalar.py", "octopus_recuperar_imagen.py")
 _paquete_cache = {}
 
 
@@ -4888,30 +4999,15 @@ def equipo_imagen(system_id):
             flash('Comprobando la imagen (tarda un minuto; no se toca nada). El resultado sale abajo, en «Últimos '
                   'trabajos».', 'info')
             return redirect(url_for('equipo_imagen', system_id=system_id))
+        if request.form.get('accion') == 'recuperar':
+            return _pedir_recuperar_imagen(row, im)
         if request.form.get('accion') == 'servidor':
             # «Guardarla en el servidor OCTOPUS»: el servidor prepara su carpeta compartida (lib/carpeta_imagenes.py)
-            import carpeta_imagenes as _ci
             import configuracion as _conf
-            ip = _conf.leer_env().get('OCTOPUS_IP') or request.host.split(':')[0]
-            r = _ci.preparar(Path(BASE_DIR), ip)
+            r = _preparar_carpeta_imagenes(system_id, _conf.leer_env().get('OCTOPUS_IP') or request.host.split(':')[0])
             if not r.get('ok'):
                 flash('No se ha podido preparar la carpeta del servidor: ' + r.get('mensaje', ''), 'error')
                 return redirect(url_for('equipo_imagen', system_id=system_id))
-            # la contraseña es nueva: se guarda en TODOS los equipos que ya usaban esta carpeta
-            with get_db_connection() as c:
-                for otro in c.execute('SELECT id, hostname, notes FROM systems').fetchall():
-                    n = agentes.notas_equipo(otro)
-                    i = n.get('imagen') or {}
-                    if otro['id'] != system_id and not i.get('en_servidor'):
-                        continue
-                    i.update({'destino': r['destino'], 'usuario': r['usuario'], 'en_servidor': True,
-                              'clave_cifrada': _dosfa.cifrar(DB_FILE, r['clave'])})
-                    if otro['id'] == system_id:
-                        i['activa'] = True
-                        i.setdefault('dias', 7)
-                    n['imagen'] = i
-                    c.execute('UPDATE systems SET notes = ? WHERE id = ?', (json.dumps(n), otro['id']))
-                    agentes.invalidar(otro['id'])
             log_audit(session['user_id'], 'SYSTEM_SETTINGS',
                       f'{row["hostname"]}: imagen en la carpeta del servidor {r["destino"]}', request.remote_addr)
             flash(f'Listo: las imágenes de {row["hostname"]} se guardarán en este servidor ({r["carpeta"]}). '

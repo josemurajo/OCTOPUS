@@ -75,6 +75,8 @@ jobs:
         run: python tests/ci/prueba_monitor_panel.py
       - name: Imagen de disco (destinos y avisos; la de verdad va en el trabajo de Windows)
         run: python tests/ci/prueba_imagen.py
+      - name: Recuperar la imagen de disco a distancia (el guion de WinRE y el arranque de un solo uso, sin reiniciar)
+        run: python tests/ci/prueba_recuperar_imagen.py
       - name: Sala de análisis y pruebas para denunciar (cadena de custodia, en memoria, paquete para la policía)
         run: python tests/ci/prueba_sala_analisis.py
       - name: Pasar a un ordenador nuevo entre sistemas distintos (Windows, Linux y Mac), con restic de verdad

@@ -3209,6 +3209,20 @@ def despachar(cfg: dict, metodo: str, ruta: str, datos: dict | None = None) -> d
         return quitar_aviso()
     if ruta == "/webhook/restauracion":
         return restaurar_backup(cfg, datos.get("target", "/"), datos.get("snapshot", "latest"))
+    if ruta == "/webhook/imagen-recuperar":
+        # BORRA el disco y lo deja como el día de la imagen: el panel solo lo manda con permiso de una persona
+        # (hay que escribir el nombre del equipo). agentes/octopus_recuperar_imagen.py (revisión 15 de Antigravity)
+        try:
+            import octopus_recuperar_imagen as _rec
+        except ImportError:
+            return {"status": "error", "message": "Falta octopus_recuperar_imagen.py (actualiza el agente)"}
+        aj = ajustes_imagen()
+        log(f"Recuperar la imagen de disco a distancia: {datos.get('version')} (orden {datos.get('run_id')})")
+        rv = _rec.preparar_y_reiniciar(STATE_DIR, str(datos.get("version") or ""), str(aj.get("destino") or ""),
+                                       str(datos.get("run_id") or ""), str(aj.get("usuario") or ""),
+                                       str(aj.get("clave") or ""), bool(datos.get("recrear_discos")))
+        log(f"Recuperar la imagen: {rv.get('status')} {str(rv.get('message', ''))[:200]}")
+        return rv
     if ruta == "/webhook/imagen-disco":
         return imagen_disco(cfg)
     if ruta == "/webhook/cortafuegos-encender":
@@ -3252,9 +3266,29 @@ def _resumen_vms_info() -> list[dict]:
     return out
 
 
+_RESULTADO_REC_IMG: dict = {}
+
+
+def _limpiar_recuperacion_imagen() -> None:
+    """Al arrancar: si venimos de recuperar la imagen a distancia (o se abortó), se quitan la entrada de arranque y
+    la carpeta temporales, y el resultado se cuenta al panel."""
+    if SYSTEM != "windows":
+        return
+    try:
+        import octopus_recuperar_imagen as _rec
+        r = _rec.limpiar(STATE_DIR)
+    except Exception as exc:
+        log(f"Recuperar la imagen: no se pudo limpiar lo temporal ({exc})")
+        return
+    if r:
+        _RESULTADO_REC_IMG.update(r)
+        log(f"Recuperar la imagen: el equipo ha vuelto ({r.get('estado')} {r.get('detalle', '')})".strip())
+
+
 def info_equipo(cfg: dict) -> dict:
     return {"host": agent_host(cfg), "os": SYSTEM, "os_version": platform.platform(), "version": AGENT_VERSION,
-            "backup_paths": backup_paths(cfg), "aislado": esta_aislado(), "vms": _resumen_vms_info()}
+            "backup_paths": backup_paths(cfg), "aislado": esta_aislado(), "vms": _resumen_vms_info(),
+            **({"recuperacion_imagen": dict(_RESULTADO_REC_IMG)} if _RESULTADO_REC_IMG else {})}
 
 
 class ZeroTouchHandler(http.server.BaseHTTPRequestHandler):
@@ -3513,7 +3547,7 @@ def monitor_loop() -> None:
 
 # ---- ponerse al día solo: cuando el servidor tiene un agente más nuevo (Ajustes → «Los equipos se actualizan solos»)
 ARCHIVOS_AGENTE = ("zerotouch_agent.py", "octopus_discreto.py", "octopus_monitor.py", "octopus_vms.py",
-                   "octopus_bd.py", "octopus_imagen.py", "octopus_reinstalar.py")
+                   "octopus_bd.py", "octopus_imagen.py", "octopus_reinstalar.py", "octopus_recuperar_imagen.py")
 _ultimo_intento_actualizar = [0.0]
 
 
@@ -3602,6 +3636,7 @@ def main() -> None:
     except OSError:
         pass
     log(f"Directorio: {app_dir()}")
+    _limpiar_recuperacion_imagen()
     if _discreto_mod():
         _discreto_mod().bajar_prioridad_propia()   # el agente vigila en segundo plano: el usuario es lo primero
     signal.signal(signal.SIGINT, lambda *_: sys.exit(0))

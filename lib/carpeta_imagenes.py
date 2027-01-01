@@ -111,6 +111,23 @@ try {
 """
 
 
+def leer_log_recuperacion(base: Path, hostname: str, run_id: str) -> dict:
+    """Lo que va escribiendo el equipo desde su menú de recuperación (agentes/octopus_recuperar_imagen.py) en la
+    carpeta de las imágenes: «OCTOPUS_ESTADO=<orden> WINRE_INICIO / RESTAURANDO / OK / ERROR motivo»."""
+    import re as _re
+    f = carpeta(base) / f"octopus_recuperacion_{hostname}.log"
+    try:
+        texto = f.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return {}
+    estado, detalle = "", ""
+    for linea in texto.splitlines():
+        m = _re.match(rf"^OCTOPUS_ESTADO={_re.escape(run_id)}\s+(\S+)(?:\s+(.*))?$", linea.strip())
+        if m:
+            estado, detalle = m.group(1), (m.group(2) or "").strip()
+    return {"estado": estado, "detalle": detalle, "cola": "\n".join(texto.splitlines()[-15:])} if estado else {}
+
+
 def comprobar_imagen(base: Path, hostname: str) -> dict:
     """Comprueba en este servidor que la imagen de `hostname` sirve de verdad (no solo que «el archivo existe»): su
     estructura (catálogo, BackupSpecs.xml) y su disco montado en solo lectura, leyendo Windows y unos archivos

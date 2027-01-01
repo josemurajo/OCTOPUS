@@ -71,6 +71,28 @@
   <ul class="small">{% for t in trabajos %}<li>{{ {'ok': '✔', 'error': '✘', 'en_curso': '⏳'}.get(t.estado, '') }} {{ t.mensaje or t.tipo }}</li>{% endfor %}</ul>{% endif %}
 </div>
 
+{% if info and info.versiones and puede_actuar() %}
+<div class="card" style="border:2px solid var(--rojo, #c62828)">
+  <h2>Recuperar el ordenador entero a distancia</h2>
+  {% set rec = im.recuperacion or {} %}
+  {% if rec.estado and rec.estado not in ('ok', 'error') %}
+  <div class="notice atencion"><strong>En marcha: {{ {'preparando': 'preparándolo', 'reiniciando': 'reiniciando el equipo',
+    'winre_inicio': 'el equipo está en su menú de recuperación', 'restaurando': 'poniendo la imagen (una o dos horas)'}.get(rec.estado, rec.estado) }}</strong>
+    No apagues el equipo ni quites el cable de red.</div>
+  {% endif %}
+  <p><strong>Borra todo el disco C: del equipo</strong> y lo deja como estaba el día de la imagen. Lo posterior se
+    recupera después con OCTOPUS. Necesita que Windows arranque todavía, el cable de red puesto y, si es un portátil,
+    el cargador. Si algo falla antes de empezar, el equipo vuelve solo a como estaba.</p>
+  <form method="post" data-confirm="Se borrará todo el disco C: de {{ s.hostname }} y quedará como el día de la imagen. ¿Seguro?" data-si="Sí, recuperar">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="accion" value="recuperar">
+    <label>Imagen <select name="version">{% for v in info.versiones %}<option value="{{ v }}">{{ fecha_img(v) }}</option>{% endfor %}</select></label>
+    <label>Para confirmar, escribe el nombre del equipo: <strong>{{ s.hostname }}</strong>
+      <input name="confirmar" required autocomplete="off" placeholder="{{ s.hostname }}"></label>
+    <button class="btn btn-danger" type="submit">Recuperar la imagen a distancia (borra C:)</button>
+  </form>
+</div>
+{% endif %}
+
 <div class="card">
   <h2>Cómo recuperar el ordenador entero</h2>
   <p>No hace falta OCTOPUS (por eso sirve cuando todo ha fallado):</p>

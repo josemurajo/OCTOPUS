@@ -190,6 +190,7 @@ try {
     if (Test-Path (Join-Path $Aqui 'octopus_discreto.py')) { Copy-Item (Join-Path $Aqui 'octopus_discreto.py') (Join-Path $Prog 'octopus_discreto.py') -Force }
     if (Test-Path (Join-Path $Aqui 'octopus_reinstalar.py')) { Copy-Item (Join-Path $Aqui 'octopus_reinstalar.py') (Join-Path $Prog 'octopus_reinstalar.py') -Force }
     if (Test-Path (Join-Path $Aqui 'octopus_imagen.py')) { Copy-Item (Join-Path $Aqui 'octopus_imagen.py') (Join-Path $Prog 'octopus_imagen.py') -Force }
+    if (Test-Path (Join-Path $Aqui 'octopus_recuperar_imagen.py')) { Copy-Item (Join-Path $Aqui 'octopus_recuperar_imagen.py') (Join-Path $Prog 'octopus_recuperar_imagen.py') -Force }
     Copy-Item (Join-Path $Aqui 'config.json') (Join-Path $Datos 'config.json') -Force
     # solo SYSTEM y Administradores pueden leer la configuracion (contiene claves)
     # Permisos: se protege la CARPETA y los archivos de dentro heredan de ella. (Antes se aplicaba con /T a
