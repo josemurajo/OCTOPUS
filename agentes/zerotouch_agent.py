@@ -2090,15 +2090,24 @@ def copia_vms(cfg: dict, solo=None, esperar: float = 0) -> dict:
         err = asegurar_repo(cfg)
         if err:
             return err
-        fuera = set(ajustes_vms().get("excluir") or [])
+        aj = ajustes_vms()
+        # por nombre o por su identificador (así, si se le cambia el nombre, se sigue copiando: revisión 13)
+        fuera = set(aj.get("excluir") or []) | set(aj.get("excluir_ids") or [])
         # una máquina que aparece después no se copia sola: el panel avisa y la persona elige (si el panel manda
         # «conocidas»; los paneles antiguos no lo mandan y se copian todas menos las de «excluir», como antes)
-        conocidas = ajustes_vms().get("conocidas")
-        conocidas = set(conocidas) if isinstance(conocidas, list) else None
+        conocidas = aj.get("conocidas")
+        conocidas = (set(conocidas) | set(aj.get("conocidas_ids") or [])) if isinstance(conocidas, list) else None
         solo = set(solo or [])
-        vms = [v for v in mod.detectar() if v["nombre"] not in fuera and (not solo or v["nombre"] in solo)
-               and (conocidas is None or solo or v["nombre"] in conocidas)]
+        todas = mod.detectar()
+
+        def es(v, conjunto):
+            return v["nombre"] in conjunto or (v.get("id") and str(v.get("id")) in conjunto)
+        vms = [v for v in todas if not es(v, fuera) and (not solo or v["nombre"] in solo)
+               and (conocidas is None or solo or es(v, conocidas))]
         if not vms:
+            if todas and not solo:       # las hay, pero se eligió no copiar ninguna: no es un fallo
+                return {"status": "success", "vms": [], "pasos": pasos,
+                        "message": "No hay ninguna máquina virtual elegida para copiar"}
             return {"status": "error", "message": "No se ha encontrado ninguna máquina virtual que copiar en este equipo"}
         ctx = _ctx_vms(cfg)
         resultados = []
@@ -2116,6 +2125,11 @@ def copia_vms(cfg: dict, solo=None, esperar: float = 0) -> dict:
                 (STATE_DIR / "ultima_copia_vms.txt").write_text(datetime.now().isoformat(timespec="seconds"))
             except OSError:
                 pass
+            if aj.get("activa") and aj.get("solo"):
+                # con «solo la máquina virtual» esta ES la copia del equipo, también si se pide desde el panel: si
+                # no, a las 26 h se repetía cada 10 min y el reloj se ponía en rojo (revisiones 12 y 13)
+                _apuntar_copia()
+                estado_usuario(True, "")
         mal = [r for r in resultados if r.get("status") != "success"]
         res = {"status": "success" if not mal else "error", "vms": resultados, "pasos": pasos}
         if mal:
@@ -3131,7 +3145,9 @@ def despachar(cfg: dict, metodo: str, ruta: str, datos: dict | None = None) -> d
             mod = _vms_mod()
             if mod is None:
                 return {"status": "error", "message": "Falta octopus_vms.py junto al agente (reinstala el agente)"}
-            return {"status": "success", "vms": mod.detectar(), "copias": mod.copias(_ctx_vms(cfg))}
+            lista_v = mod.detectar()
+            _VMS_INFO_CACHE.update(t=time.time(), vms=_resumen_de(lista_v))    # lo que se ve ahora, al momento
+            return {"status": "success", "vms": lista_v, "copias": mod.copias(_ctx_vms(cfg))}
         return {"status": "error", "message": "Orden desconocida"}
     log(f"Orden {ruta}")
     if ruta == "/webhook/aislamiento":
@@ -3210,6 +3226,11 @@ def despachar(cfg: dict, metodo: str, ruta: str, datos: dict | None = None) -> d
 _VMS_INFO_CACHE: dict = {"t": 0.0, "vms": []}
 
 
+def _resumen_de(lista) -> list[dict]:
+    return [{"nombre": str(v["nombre"])[:200], "id": str(v.get("id") or "")[:80], "hipervisor": v["hipervisor"],
+             "estado": v.get("estado", ""), "tamano": int(v.get("tamano") or 0)} for v in list(lista)[:20]]
+
+
 def _resumen_vms_info() -> list[dict]:
     """Las máquinas virtuales que tiene el equipo, para que el panel avise aunque su copia no esté encendida
     («para tontos»: OCTOPUS las ve solo). Se miran cada 30 minutos como mucho (buscarlas lleva un rato)."""
@@ -3220,8 +3241,7 @@ def _resumen_vms_info() -> list[dict]:
     out = []
     if mod is not None:
         try:
-            out = [{"nombre": str(v["nombre"])[:200], "hipervisor": v["hipervisor"], "estado": v.get("estado", ""),
-                    "tamano": int(v.get("tamano") or 0)} for v in mod.detectar()[:20]]
+            out = _resumen_de(mod.detectar())
         except Exception:
             out = []
     _VMS_INFO_CACHE.update(t=ahora, vms=out)
@@ -3694,13 +3714,11 @@ def copia_programada() -> int:
         rv = copia_vms(cfg)
         log(f"Copia de máquinas virtuales programada: {rv.get('status')} {rv.get('message', '')}".strip())
         if solo_vms:
-            # con «solo la máquina virtual» esta ES la copia del equipo: si no se apunta, a las 26 h se repetía cada
-            # 10 minutos y el reloj se quedaba en rojo aunque todo fuera bien (revisión 12 de Antigravity)
+            # con «solo la máquina virtual» esta ES la copia del equipo (copia_vms ya la apunta si sale bien)
             res = rv
             ok_v = rv.get("status") == "success"
-            if ok_v:
-                _apuntar_copia()
-            estado_usuario(ok_v, "" if ok_v else "la copia de las máquinas virtuales falló; se repite sola")
+            if not ok_v:
+                estado_usuario(False, "la copia de las máquinas virtuales falló; se repite sola")
             if "Ya hay una copia en curso" not in str(rv.get("message", "")):
                 _apuntar_resultado_diaria(ok_v, rv.get("message", ""))
     if toca_imagen():

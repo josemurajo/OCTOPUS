@@ -524,8 +524,9 @@ def probar_equipo(env: dict, host: str, muestra: int = 5) -> dict:
         if n.get("type") == "file" and 0 < (n.get("size") or 0) <= 50 * 2**20 and not any(c in ruta for c in "*?[]\\"):
             candidatos.append((ruta, n["size"]))
     if not candidatos:
-        if solo_vm:        # no es un fallo: la máquina virtual se comprueba al recuperarla (revisión 12)
-            return fin(False, "Solo tiene copias de máquinas virtuales (se comprueban al recuperarlas)", guardar=False)
+        if solo_vm:        # no es un fallo: solo hay discos grandes de máquinas virtuales (revisiones 12 y 13)
+            return fin(True, f"Copia de las máquinas virtuales del {dia}: está en el almacén (sus discos son grandes "
+                             "y se comprueban al recuperarlas)")
         return fin(False, "La ultima copia no tiene archivos que se puedan probar")
     elegidos = random.sample(candidatos, min(muestra, len(candidatos)))
     # para medir la velocidad de verdad hace falta recuperar algo de tamaño: se añaden archivos hasta unos 64 MB
@@ -555,7 +556,10 @@ def probar_equipo(env: dict, host: str, muestra: int = 5) -> dict:
             motivo = (r.stderr or r.stdout or "").strip().splitlines()[-1:] or [""]
             return fin(False, f"Se recuperaron {bien} de {len(elegidos)} archivos. "
                               f"Fallaron: {', '.join(mal[:3]) or motivo[0][:200]}")
-        # cuánto tardaría recuperar el equipo entero: lo que ocupa esa copia / la velocidad medida
+        # cuánto tardaría recuperar el equipo entero: lo que ocupa esa copia / la velocidad medida (con unos pocos KB,
+        # p. ej. el .vbox de una máquina virtual, la medida sale disparatada: no se mide; revisión 13)
+        if solo_vm and sum(t for _, t in elegidos) < 5 * 2**20:
+            return fin(True, f"Recuperados y comprobados {bien} archivos de la copia del {dia}")
         res["velocidad"] = round(sum(t for _, t in elegidos) / segundos_restore)
         st = run([restic_bin(), "stats", "--json", "--no-lock", "--mode", "restore-size", ultima["id"]],
                  env=e, timeout=1800)

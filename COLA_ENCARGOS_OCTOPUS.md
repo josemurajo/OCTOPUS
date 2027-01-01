@@ -55,7 +55,7 @@ casilla «Este ordenador solo es para trabajar en la máquina virtual» y «OCTO
 Revisa (solo lectura) y propón el arreglo más sencillo «para tontos», con parches. Respuesta en
 REVISION_ANTIGRAVITY_12.md.
 
-## Encargo 13 — PENDIENTE
+## Encargo 13 — HECHO
 He programado tu revisión 12 (último commit de main): aviso OCT-VM-03 con «Copiar todas» (acción
 activar_vms_equipo, con permiso) y «Elegir cuáles» (enlace a la página de máquinas), `vms_sin_elegir` con la lista
 «conocidas» (una máquina nueva no se copia sola: el agente solo copia las conocidas si el panel manda la lista),

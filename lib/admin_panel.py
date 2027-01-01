@@ -1627,7 +1627,8 @@ def vms_sin_elegir(system, est):
     conocidas = conf.get('conocidas')
     if not isinstance(conocidas, list):        # de antes de esta versión: lo ya guardado cuenta como elegido
         conocidas = list(conf.get('excluir') or []) + ([v['nombre'] for v in vistas] if conf.get('activa') else [])
-    return [v for v in vistas if v['nombre'] not in conocidas]
+    ids = set(conf.get('conocidas_ids') or []) | set(conf.get('excluir_ids') or [])
+    return [v for v in vistas if v['nombre'] not in conocidas and not (v.get('id') and v['id'] in ids)]
 
 
 def _aviso_vms_sin_copia(system, est, sol):
@@ -1637,7 +1638,7 @@ def _aviso_vms_sin_copia(system, est, sol):
     det = ', '.join(f"{v['nombre']} ({round((v.get('tamano') or 0) / 1024 ** 3, 1)} GB)" if v.get('tamano')
                     else str(v['nombre']) for v in nuevas[:5])
     a = _aviso('OCT-VM-03', system['hostname'], system['id'], sol, detalle=det)
-    a['elegir'] = url_for('equipo_vms', system_id=system['id'])
+    a['elegir'] = url_for('equipo_vms', system_id=system['id'], elegir=1)
     return a
 
 
@@ -1781,14 +1782,16 @@ def _activar_vms(row, on_done=None):
     if not _fun.activa('copias_vm'):
         config_manager.set_config('copias_vm', True)
     est = agentes.estado_equipo(row)
-    vistas = [v['nombre'] for v in ((est.get('info') or {}).get('vms') or []) if isinstance(v, dict) and v.get('nombre')]
+    info_vms = [v for v in ((est.get('info') or {}).get('vms') or []) if isinstance(v, dict) and v.get('nombre')]
+    vistas = [v['nombre'] for v in info_vms]
     with get_db_connection() as c:
         fila = c.execute('SELECT notes FROM systems WHERE id = ?', (row['id'],)).fetchone()
         notas = json.loads(fila['notes'] or '{}') if fila else {}
         conf = notas.get('vms') or {}
         notas['vms'] = {**conf, 'activa': True, 'dias': conf.get('dias') or 1,
                         'excluir': list(conf.get('excluir') or []),
-                        'conocidas': sorted(set(conf.get('conocidas') or []) | set(vistas))}
+                        'conocidas': sorted(set(conf.get('conocidas') or []) | set(vistas)),
+                        'conocidas_ids': sorted(set(conf.get('conocidas_ids') or []) | {v['id'] for v in info_vms if v.get('id')})}
         c.execute('UPDATE systems SET notes = ? WHERE id = ?', (json.dumps(notas), row['id']))
     agentes.invalidar(row['id'])
     fila2 = _get_system(row['id'])
@@ -1856,7 +1859,7 @@ def _ejecutar_arreglo(codigo, accion, row, uid, usuario, al_terminar=None):
         nombre, lanzar = trabajos_equipo[accion]
 
         def _fin_t(s_id, ok, resp, _n=nombre):
-            if accion.startswith('copia'):
+            if accion.startswith('copia') or accion == 'activar_vms_equipo':
                 _copia_terminada(s_id, ok, resp)
             det = f'{_n}: hecho' if ok else f'{_n}: no se pudo ({str(resp.get("message", ""))[:200]})'
             _guardar_solucion(codigo, s_id, 'ok' if ok else 'error', det)
@@ -2639,6 +2642,17 @@ def equipo_vms(system_id):
             r = agentes.Agente(agentes.ip_de(row)).vms()
             if r.get('status') == 'success':
                 datos = r
+                # lo que se ve ahora en el equipo, al momento (si se borró una máquina, su aviso se va ya: revisión 13)
+                try:
+                    info_act = json.loads(row['agent_info'] or '{}') if 'agent_info' in row.keys() else {}
+                    info_act['vms'] = [{'nombre': str(v.get('nombre', ''))[:200], 'id': str(v.get('id') or '')[:80],
+                                        'hipervisor': v.get('hipervisor', ''), 'estado': v.get('estado', ''),
+                                        'tamano': int(v.get('tamano') or 0)} for v in (r.get('vms') or [])[:20]]
+                    with get_db_connection() as c:
+                        c.execute('UPDATE systems SET agent_info = ? WHERE id = ?', (json.dumps(info_act)[:20000], row['id']))
+                    agentes.invalidar(row['id'])
+                except (sqlite3.Error, ValueError, TypeError):
+                    pass
             else:
                 error = r.get('message') or 'El equipo no ha contestado.'
         else:
@@ -2669,21 +2683,32 @@ def equipo_vms_accion(system_id):
     if accion == 'guardar':
         activa = request.form.get('activa') == 'on'
         todas = [n[:200] for n in request.form.getlist('todas')]
+        todas_ids = [x[:80] for x in request.form.getlist('todas_id')]
         marcadas = set(request.form.getlist('incluir'))
-        dentro = {}
-        otros = {r['id'] for r in _todos_los_equipos() if r['id'] != system_id}
-        for i, n in enumerate(todas):
-            try:
-                sid = int(request.form.get(f'dentro_{i}') or 0)
-            except ValueError:
-                sid = 0
-            if sid in otros:
-                dentro[n] = sid
-        notas['vms'] = {'activa': activa, 'dias': 7 if request.form.get('dias') == '7' else 1,
-                        'excluir': sorted(n for n in todas if n not in marcadas),
-                        'solo': activa and request.form.get('solo') == 'on', 'dentro': dentro,
-                        # todas las que se ven ahora quedan «elegidas» (las desmarcadas o con todo apagado: no avisar)
-                        'conocidas': sorted(set(conf.get('conocidas') or []) | set(todas))}
+        nuevo = {k: conf[k] for k in ('excluir', 'dentro', 'conocidas', 'excluir_ids', 'conocidas_ids') if k in conf}
+        if todas:
+            if not marcadas:
+                activa = False       # ninguna marcada = no copiar ninguna (si no, fallaba cada noche: revisión 13)
+            dentro = {}
+            otros = {r['id'] for r in _todos_los_equipos() if r['id'] != system_id}
+            for i, n in enumerate(todas):
+                try:
+                    sid = int(request.form.get(f'dentro_{i}') or 0)
+                except ValueError:
+                    sid = 0
+                if sid in otros:
+                    dentro[n] = sid
+            excluir = sorted(n for n in todas if n not in marcadas)
+            id_de = {n: t for n, t in zip(todas, todas_ids) if t}
+            # todas las que se ven ahora quedan «elegidas» (las desmarcadas o con todo apagado: no avisar); por nombre
+            # y por su identificador, para que cambiarle el nombre no corte su copia
+            nuevo.update(excluir=excluir, dentro=dentro,
+                         conocidas=sorted(set(conf.get('conocidas') or []) | set(todas)),
+                         excluir_ids=sorted(id_de[n] for n in excluir if n in id_de),
+                         conocidas_ids=sorted(set(conf.get('conocidas_ids') or []) | set(id_de.values())))
+        # (equipo apagado: no se ven las máquinas y se conserva lo elegido antes; antes se borraba y dejaba de copiar)
+        notas['vms'] = {**nuevo, 'activa': activa, 'dias': 7 if request.form.get('dias') == '7' else 1,
+                        'solo': activa and request.form.get('solo') == 'on'}
         with get_db_connection() as c:
             c.execute('UPDATE systems SET notes = ? WHERE id = ?', (json.dumps(notas), system_id))
         agentes.invalidar(system_id)
@@ -2758,7 +2783,8 @@ def _ajustes_agente(row):
             'vms': {'activa': bool(vms.get('activa')) and _fun.activa('copias_vm'), 'dias': vms.get('dias') or 1,
                     'excluir': list(vms.get('excluir') or []), 'solo': bool(vms.get('solo')),
                     # las que ya se eligieron: una nueva no se copia sola, sale el aviso OCT-VM-03
-                    **({'conocidas': list(vms['conocidas'])} if isinstance(vms.get('conocidas'), list) else {})},
+                    **({'conocidas': list(vms['conocidas']), 'conocidas_ids': list(vms.get('conocidas_ids') or []),
+                        'excluir_ids': list(vms.get('excluir_ids') or [])} if isinstance(vms.get('conocidas'), list) else {})},
             'bd': {'activa': bool(bd.get('activa')) and _fun.activa('copias_bd'), 'horas': bd.get('horas') or 24,
                    'excluir': list(bd.get('excluir') or []), 'cred': _bd_credenciales(bd)},
             'imagen': _imagen_ajustes(row),

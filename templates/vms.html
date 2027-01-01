@@ -27,7 +27,7 @@
   <form method="post" action="{{ url_for('equipo_vms_accion', system_id=s.id) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label style="display:flex; gap:8px; align-items:center; font-weight:400">
-      <input type="checkbox" name="activa" {{ 'checked' if conf.activa }} style="width:auto"> Copiar las máquinas virtuales de este equipo</label>
+      <input type="checkbox" name="activa" {{ 'checked' if conf.activa or request.args.get('elegir') }} style="width:auto"> Copiar las máquinas virtuales de este equipo</label>
     <p style="margin:10px 0">
       <select name="dias" aria-label="Cada cuánto" style="max-width:260px">
         <option value="1" {{ 'selected' if (conf.dias or 1) == 1 }}>Cada día (con la copia diaria)</option>
@@ -45,7 +45,7 @@
       <tbody>
       {% for v in vms %}
         <tr>
-          <td><input type="hidden" name="todas" value="{{ v.nombre }}">
+          <td><input type="hidden" name="todas" value="{{ v.nombre }}"><input type="hidden" name="todas_id" value="{{ v.id or '' }}">
               <input type="checkbox" name="incluir" value="{{ v.nombre }}" aria-label="Copiar {{ v.nombre }}"
                      {{ '' if v.nombre in (conf.excluir or []) else 'checked' }} style="width:auto"></td>
           <td><strong>{{ v.nombre }}</strong></td>

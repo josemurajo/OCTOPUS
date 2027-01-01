@@ -250,8 +250,7 @@ z._apuntar_copia = lambda: apuntada.append("copia")
 z.estado_usuario = lambda ok, txt="": apuntada.append(("estado", ok))
 z._apuntar_resultado_diaria = lambda ok, msg="": apuntada.append(("diaria", ok))
 chk(z.copia_programada() == 0 and hechas == ["vms"], "solo la máquina virtual: copia la máquina y no las carpetas", hechas)
-chk(apuntada == ["copia", ("estado", True), ("diaria", True)],
-    "solo la máquina virtual: la copia de la máquina cuenta como la del día (si no, el reloj se quedaba en rojo)", apuntada)
+chk(apuntada == [("diaria", True)], "solo la máquina virtual: el resultado del día se apunta", apuntada)
 hechas.clear()
 z.toca_copia_vms = lambda *a: False
 chk(z.copia_programada() == 0 and hechas == [], "solo la máquina virtual: el resto de días no hace nada", hechas)
@@ -290,9 +289,31 @@ copiadas.clear()
 z2.AJUSTES_SERVIDOR["vms"] = {"activa": True, "excluir": ["Trabajo"]}      # panel antiguo: sin «conocidas»
 z2.copia_vms({})
 chk(copiadas == ["Nueva"], "con un panel antiguo, se copian todas menos las excluidas (como antes)", copiadas)
+copiadas.clear()
+_det_antes = _ModFalso.detectar
+_ModFalso.detectar = staticmethod(lambda: [{"nombre": "Trabajo 2027", "id": "uuid-1", "hipervisor": "virtualbox",
+                                            "estado": "apagada"}])
+z2.AJUSTES_SERVIDOR["vms"] = {"activa": True, "excluir": [], "conocidas": ["Trabajo"], "conocidas_ids": ["uuid-1"]}
+z2.copia_vms({})
+chk(copiadas == ["Trabajo 2027"], "si se le cambia el nombre a una máquina, se sigue copiando (por su identificador)",
+    copiadas)
+copiadas.clear()
+z2.AJUSTES_SERVIDOR["vms"] = {"activa": True, "excluir": ["Trabajo 2027"], "conocidas": ["Trabajo 2027"]}
+rv3 = z2.copia_vms({})
+chk(rv3["status"] == "success" and copiadas == [], "ninguna elegida para copiar: no es un fallo", rv3)
+apunta = []
+z2._apuntar_copia = lambda: apunta.append("copia")
+z2.estado_usuario = lambda ok, txt="": apunta.append(("estado", ok))
+z2.AJUSTES_SERVIDOR["vms"] = {"activa": True, "solo": True, "excluir": [], "conocidas": ["Trabajo 2027"]}
+z2.copia_vms({})
+chk(apunta == ["copia", ("estado", True)],
+    "solo la máquina virtual: su copia cuenta como la del día, también pedida desde el panel (si no, el reloj en rojo)",
+    apunta)
+_ModFalso.detectar = _det_antes
 z2._VMS_INFO_CACHE["t"] = 0
 res_i = z2._resumen_vms_info()
-chk([v["nombre"] for v in res_i] == ["Trabajo", "Nueva"], "el agente cuenta al panel qué máquinas virtuales tiene", res_i)
+chk([v["nombre"] for v in res_i] == ["Trabajo", "Nueva"] and all("id" in v for v in res_i),
+    "el agente cuenta al panel qué máquinas virtuales tiene", res_i)
 z2.AJUSTES_SERVIDOR["vms"] = {"activa": True}
 o = z2.opciones_backup({})
 flag = "--iexclude" if z2.SYSTEM == "windows" else "--exclude"

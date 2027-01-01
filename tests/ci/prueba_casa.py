@@ -305,9 +305,24 @@ def unidad():
     with a.app.test_request_context():
         av_vm = a._aviso_vms_sin_copia(fila, est_vm, {})
     chk(av_vm and av_vm["codigo"] == "OCT-VM-03" and "Nueva (5.0 GB)" in av_vm["detalle"]
-        and av_vm["elegir"].endswith(f"/equipos/{sid}/vms") and av_vm["accion"] == "activar_vms_equipo"
+        and f"/equipos/{sid}/vms?elegir=1" in av_vm["elegir"] and av_vm["accion"] == "activar_vms_equipo"
         and av_vm["riesgo"] and not av_vm["auto"],
         "aviso de máquinas virtuales sin copia: botón «Copiar todas» (con permiso) y «Elegir cuáles»", av_vm)
+    # guardar con el equipo apagado (no se ven las máquinas) no borra lo elegido; ninguna marcada = no copiar
+    post(f"/equipos/{sid}/vms", {"accion": "guardar", "activa": "on", "dias": "1"}, f"/equipos/{sid}/vms")
+    conf2 = a.agentes.notas_equipo(a._get_system(sid)).get("vms")
+    chk(conf2.get("excluir") == ["Pruebas"] and conf2.get("conocidas") == ["Pruebas", "Trabajo Ana"]
+        and conf2.get("dentro") == {"Trabajo Ana": invitado} and conf2.get("dias") == 1,
+        "guardar con el equipo apagado conserva qué máquinas se copian", conf2)
+    post(f"/equipos/{sid}/vms", {"accion": "guardar", "activa": "on", "dias": "1", "todas": ["Trabajo Ana", "Pruebas"],
+                                 "todas_id": ["u-1", "u-2"]}, f"/equipos/{sid}/vms")
+    conf3 = a.agentes.notas_equipo(a._get_system(sid)).get("vms")
+    chk(conf3.get("activa") is False and conf3.get("conocidas_ids") == ["u-1", "u-2"],
+        "desmarcar todas las máquinas = no copiar ninguna (y no fallar cada noche)", conf3)
+    post(f"/equipos/{sid}/vms", {"accion": "guardar", "activa": "on", "dias": "7", "solo": "on",     # como estaba
+                                 "todas": ["Trabajo Ana", "Pruebas"], "incluir": ["Trabajo Ana"],
+                                 "dentro_0": str(invitado)}, f"/equipos/{sid}/vms")
+    fila = a._get_system(sid)
     chk(a.agentes.solo_vms(fila) and a.agentes.horas_sin_copia(fila) >= 7 * 24,
         "si se copia cada semana, no avisa de «copia antigua» al día siguiente", a.agentes.horas_sin_copia(fila))
     llamado = {}

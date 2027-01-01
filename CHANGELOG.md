@@ -10,7 +10,9 @@ instalan versiones con esa firma. Lo más nuevo, arriba.
   a salir el aviso. La copia de máquinas virtuales ya no está «en pruebas» y viene encendida (probada con VirtualBox:
   30,6 GB en 6 minutos). Arreglos: un disco «DISCO.VDI» en mayúsculas se colaba en la copia normal en Windows; con
   «solo la máquina virtual», a las 26 h el reloj se ponía en rojo y la copia se repetía cada 10 minutos, tras un
-  ataque podía restaurar carpetas viejas, y la prueba semanal daba un falso fallo (revisión 12 de Antigravity).
+  ataque podía restaurar carpetas viejas, y la prueba semanal daba un falso fallo (revisiones 12 y 13 de
+  Antigravity). Cambiarle el nombre a una máquina ya no corta su copia, guardar con el equipo apagado ya no borra
+  lo elegido, y desmarcarlas todas es «no copiar ninguna» (no un fallo cada noche).
 - **Recuperar archivos desde el panel:** al pulsar «Recuperar» en la ventanita, el «¿Seguro?» salía debajo de
   ella, invisible, y no pasaba nada. Ya sale encima.
 
