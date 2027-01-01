@@ -180,3 +180,11 @@ compruebe la firma con gpgv y la clave oficial de Canonical, y escriba la huella
 actualizar; con su paso en la CI de Linux). Y en la ISO de Windows, si el servidor es Windows, comprobar la firma
 Authenticode de Microsoft (Get-AuthenticodeSignature) de setup.exe o bootmgr.efi con la ISO montada en solo lectura.
 ESCRIBE TÚ el código y sus pruebas; REVISION_ANTIGRAVITY_20.md con los archivos cambiados.
+
+### CAMBIO en el encargo 20 (José, 01/01 20:32): NO solo Ubuntu
+José quiere **todos los Linux compatibles con el código de OCTOPUS**, no solo Ubuntu. Compatibles = los que instala
+agentes/instaladores/instalar_linux.sh: los que usan **apt** (Ubuntu LTS, Debian, Linux Mint...) o **dnf** (Fedora,
+y los de la familia Red Hat como Rocky/AlmaLinux si encajan). Así que: mantén en el catálogo activo todos esos (los
+que ya pusiste y, si quieres, Rocky/Alma), cada uno con URL fija de una versión puntual + su SHA-256 dentro del JSON
+firmado; y el script de herramientas/ comprueba la firma GPG de cada uno con la clave oficial de su proyecto
+(Canonical, Debian, Fedora, Mint, Rocky/Alma) al actualizar el catálogo. Lo de Windows (Authenticode), igual.

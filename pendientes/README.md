@@ -193,8 +193,8 @@ Falta (comprobado que son de verdad o muy probables; por orden):
 >
 > **Orden consensuado Claude ↔ Antigravity (DEBATE_PLAN_FASES.md, 01/01):** 1) subir 16-19 y probar sin riesgo
 > «Buscar equipos» y «Pasar a un ordenador nuevo» entre dos equipos reales (Windows ↔ VM Ubuntu) → 2) probar la fase
-> 1 en el HP 650 (puerta de salida antes de ningún arranque nuevo) → 3) fase 3 mínima: Ubuntu 24.04 LTS con URL fija
-> y SHA-256 dentro del catálogo firmado (la firma GPG la comprobamos nosotros al actualizarlo) + ISO de Windows con
+> 1 en el HP 650 (puerta de salida antes de ningún arranque nuevo) → 3) fase 3: TODOS los Linux compatibles con
+> OCTOPUS (apt/dnf: Ubuntu, Debian, Mint, Fedora... — José, 01/01) con URL fija y SHA-256 dentro del catálogo firmado (la firma GPG la comprobamos nosotros al actualizarlo) + ISO de Windows con
 > firma Authenticode de Microsoft → 4) fase 5 Windows limpio (boot.wim de la ISO + unattend.xml + mismo truco) →
 > 5) fase 4 Windows ↔ Ubuntu → 6) fase 6 despliegues (agente en los ya protegidos, SSH en Linux/Mac, PXE/USB; «solo
 > en redes propias»).
