@@ -139,3 +139,12 @@ contraseña «Déjala vacía para entrar con la clave SSH del servidor»; revisa
 contraseña vacía en Windows si el servidor tiene clave SSH (avisando). Las contraseñas solo en memoria, una vez, nunca
 en SQLite ni en registros. Prepara (sin hacer aún nada) el selector «Solo instalar OCTOPUS» / «Instalar y desplegar».
 Pruebas en tests/ci/. Lista de archivos cambiados en REVISION_ANTIGRAVITY_17.md.
+
+## Encargo 18 — PENDIENTE (después del 17)
+Fase 3 del plan de pendientes/README.md §3: lib/catalogo_sistemas.py (catálogo JSON pequeño: nombre, URL oficial,
+huella SHA-256 oficial o la URL donde la publica el fabricante, tipo de instalación), caché en <instalación>/sistemas/
+protegida con lib/permisos.py, descarga bajo demanda con permiso y comprobando la huella, ISO oficial de Windows
+puesta por la persona (validar sources\install.wim/.esd), y en templates/reinstalar.html dos bloques de botones
+(«Instalar un sistema nuevo» y «Usar una copia tuya») mostrando solo lo compatible con ese equipo según
+octopus_reinstalar.py. Gestor de caché (qué hay, cuánto ocupa, borrar con permiso). SIN formatear nada todavía. ESCRIBE
+TÚ el código y sus pruebas en tests/ci/; lista de cambios en REVISION_ANTIGRAVITY_18.md.
