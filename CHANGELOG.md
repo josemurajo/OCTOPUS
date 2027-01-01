@@ -5,6 +5,11 @@ instalan versiones con esa firma. Lo más nuevo, arriba.
 
 ## Próxima versión (sin publicar todavía)
 
+- **Imagen de disco comprobada de verdad, sin nadie delante:** si se guarda en el servidor OCTOPUS, al acabar se abre
+  en solo lectura y se mira que Windows y unos archivos se leen bien (y hay un botón «Comprobar la imagen ahora»,
+  que funciona con el equipo apagado). La fecha sale a la española y en hora de aquí (antes «12/31/2026-21:39»), y
+  la página explica que sin pendrive basta Mayúsculas + Reiniciar. En una carpeta con varios equipos ya no se
+  mezclan sus imágenes (revisión 14 de Antigravity).
 - **Recuperar archivos:** la copia que se abría por defecto podía ser la de una máquina virtual (la más reciente);
   ahora solo salen las de archivos. Con el código largo de una copia, ya sale elegida y con su fecha.
 

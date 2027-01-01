@@ -192,6 +192,15 @@ Falta (comprobado que son de verdad o muy probables; por orden):
 > todo».** Hacer copias, imagen de disco y recuperar archivos ya va sin tocar el equipo (probado). Lo que todavía
 > pide manos: recuperar la imagen entera (pendrive de Windows), el USB de rescate y los formateos. Los pasos 1-5
 > de aquí abajo son justo para quitar eso: es la prioridad para dejar los cambios de sistema «solos».
+>
+> **Recuperar la imagen de disco a distancia** (revisión 14 de Antigravity, 01/01/2027): comprobarla sin nadie ya está
+> (en main). Recuperarla sola se puede si Windows aún arranca: copia temporal de WinRE con el controlador de red y un
+> guion (winpeshl.ini) que monta la carpeta y lanza «wbadmin start sysrecovery -quiet», arrancada UNA vez con
+> bcdedit /bootsequence (si falla, vuelve solo a Windows), BitLocker suspendido un reinicio, permiso «con riesgo».
+> ⬜ ANTES, prueba de 5 minutos en el HP 650 (José, delante): Mayúsculas+Reiniciar → Solucionar problemas → Opciones
+> avanzadas → Símbolo del sistema, y escribir `ipconfig`, `wbadmin start sysrecovery /?` y
+> `net use \\192.168.1.34\OCTOPUS_imagenes`. Si en WinRE de Windows 10 Home no hay «sysrecovery» o no hay red por
+> cable, el plan cambia. Si el equipo ni arranca: solo pendrive o arranque por red (PXE, servidor Linux).
 
 Idea (dos investigaciones, 28/12/2026): con el sistema viejo funcionando, el agente deja en el disco un rescate
 firmado y el sistema nuevo, programa un arranque «solo una vez» y reinicia; si el rescate no arranca, el equipo vuelve

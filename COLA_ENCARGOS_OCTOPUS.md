@@ -67,7 +67,7 @@ que la persona SÍ quería copiar se quede sin copiar (p. ej. al actualizar desd
 cambia de nombre)? ¿el aviso puede salir en bucle o para equipos sin máquinas? ¿algo MAL? Respuesta en
 REVISION_ANTIGRAVITY_13.md: lo MAL con parche, o "TODO BIEN".
 
-## Encargo 14 — PENDIENTE
+## Encargo 14 — HECHO
 José quiere que OCTOPUS se encargue de TODO, «para tontos», sin que nadie toque el equipo. Hoy (01/01) la imagen de
 disco del portátil se hizo sola (wbadmin a \\192.168.1.34\OCTOPUS_imagenes, 1 h 07 min), pero para comprobar que
 sirve, o para recuperarla, hace falta una persona delante: Mayúsculas+Reiniciar o pendrive → «Recuperación de imagen

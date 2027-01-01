@@ -41,9 +41,9 @@ def disponible() -> tuple[bool, str]:
     return True, ""
 
 
-def _run(cmd: list[str], ocultar: str = "", env: dict | None = None) -> tuple[int, str]:
+def _run(cmd: list[str], ocultar: str = "", env: dict | None = None, timeout: int = 120) -> tuple[int, str]:
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=120, creationflags=0x08000000,
+        r = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=timeout, creationflags=0x08000000,
                            stdin=subprocess.DEVNULL, env={**os.environ, **env} if env else None)
         salida = ((r.stdout or "") + "\n" + (r.stderr or "")).strip()
         return r.returncode, salida.replace(ocultar, "***") if ocultar else salida
@@ -60,6 +60,101 @@ def clave_nueva() -> str:
 
 def carpeta(base: Path) -> Path:
     return Path(base) / "imagenes"
+
+
+# Monta el disco de la imagen en SOLO LECTURA (sin letra, en una carpeta), lee de verdad el núcleo de Windows, su
+# registro y unos archivos de usuario (huella SHA-256) y lo desmonta siempre. Viene en Windows Home y Pro.
+_PS_COMPROBAR_VHDX = r"""
+$ErrorActionPreference = 'Stop'
+$vhdx = $env:OCTOPUS_VHDX
+$mnt  = $env:OCTOPUS_MNT
+$img  = $null
+try {
+    $img  = Mount-DiskImage -ImagePath $vhdx -Access ReadOnly -NoDriveLetter -PassThru
+    $disk = Get-DiskImage -ImagePath $vhdx | Get-Disk
+    $okWin = $false; $salud = ''; $items = @()
+    foreach ($p in @(Get-Partition -DiskNumber $disk.Number | Where-Object { $_.Size -gt 50MB })) {
+        $vol = $p | Get-Volume -ErrorAction SilentlyContinue
+        if (-not $vol -or $vol.FileSystem -ne 'NTFS') { continue }
+        New-Item -ItemType Directory -Path $mnt -Force | Out-Null
+        Add-PartitionAccessPath -DiskNumber $p.DiskNumber -PartitionNumber $p.PartitionNumber -AccessPath $mnt
+        try {
+            $k = Join-Path $mnt 'Windows\System32\ntoskrnl.exe'
+            $rs = Join-Path $mnt 'Windows\System32\config\SYSTEM'
+            $rw = Join-Path $mnt 'Windows\System32\config\SOFTWARE'
+            if ((Test-Path $k) -and (Test-Path $rs) -and (Test-Path $rw)) {
+                $okWin = $true; $salud = [string]$vol.HealthStatus
+                foreach ($f in @($k, $rs)) {
+                    $h = (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash.Substring(0, 12).ToLower()
+                    $items += "$((Split-Path $f -Leaf)) ($h)"
+                }
+                $usr = Join-Path $mnt 'Users'
+                if (Test-Path $usr) {
+                    foreach ($m in @(Get-ChildItem -LiteralPath $usr -File -Recurse -Depth 3 -ErrorAction SilentlyContinue |
+                            Where-Object { $_.Length -gt 0 -and $_.Length -lt 50MB -and $_.Name -notmatch '^(NTUSER|desktop\.ini)' } |
+                            Select-Object -First 3)) {
+                        $h = (Get-FileHash -LiteralPath $m.FullName -Algorithm SHA256).Hash.Substring(0, 12).ToLower()
+                        $items += "$($m.Name) ($h)"
+                    }
+                }
+            }
+        } finally {
+            Remove-PartitionAccessPath -DiskNumber $p.DiskNumber -PartitionNumber $p.PartitionNumber -AccessPath $mnt -ErrorAction SilentlyContinue
+        }
+        if ($okWin) { break }
+    }
+    @{ ok = $okWin; salud = $salud; comprobados = $items } | ConvertTo-Json -Compress
+} finally {
+    if ($img) { Dismount-DiskImage -ImagePath $vhdx -ErrorAction SilentlyContinue | Out-Null }
+    if (Test-Path $mnt) { Remove-Item -LiteralPath $mnt -Force -ErrorAction SilentlyContinue }
+}
+"""
+
+
+def comprobar_imagen(base: Path, hostname: str) -> dict:
+    """Comprueba en este servidor que la imagen de `hostname` sirve de verdad (no solo que «el archivo existe»): su
+    estructura (catálogo, BackupSpecs.xml) y su disco montado en solo lectura, leyendo Windows y unos archivos
+    (revisión 14 de Antigravity). Funciona con el equipo apagado. Nunca escribe en la imagen."""
+    ok, motivo = disponible()
+    if not ok:
+        return {"ok": False, "mensaje": motivo}
+    raiz = carpeta(base) / "WindowsImageBackup"
+    equipo = next((p for p in raiz.iterdir() if p.is_dir() and p.name.lower() == hostname.lower()), None) \
+        if raiz.is_dir() else None
+    if not equipo:
+        return {"ok": False, "mensaje": f"No hay ninguna imagen de {hostname} en la carpeta del servidor."}
+    if not (equipo / "Catalog" / "GlobalCatalog").is_file():
+        return {"ok": False, "mensaje": "Falta el catálogo de la imagen: Windows no la reconocería."}
+    backups = sorted((p for p in equipo.iterdir() if p.is_dir() and p.name.startswith("Backup ")),
+                     key=lambda p: p.name, reverse=True)
+    if not backups:
+        return {"ok": False, "mensaje": "No hay ninguna imagen completa dentro de la carpeta."}
+    ult = backups[0]
+    try:
+        import xml.etree.ElementTree as ET
+        ET.parse(ult / "BackupSpecs.xml")
+    except (OSError, ET.ParseError) as exc:
+        return {"ok": False, "mensaje": f"La descripción de la imagen (BackupSpecs.xml) falta o está dañada: {exc}"}
+    discos = sorted(ult.glob("*.vhd*"), key=lambda p: p.stat().st_size, reverse=True)
+    if not discos or discos[0].stat().st_size < 100 * 1024 ** 2:
+        return {"ok": False, "mensaje": "No está el disco de Windows dentro de la imagen."}
+    import json
+    import tempfile
+    mnt = Path(tempfile.gettempdir()) / f"octopus_vhdx_{os.getpid()}"
+    c, s = _run(["powershell", "-NoProfile", "-NonInteractive", "-Command", _PS_COMPROBAR_VHDX],
+                env={"OCTOPUS_VHDX": str(discos[0]), "OCTOPUS_MNT": str(mnt)}, timeout=900)
+    if c != 0:
+        return {"ok": False, "mensaje": "No se pudo abrir el disco de la imagen (en solo lectura): " + s[-300:]}
+    try:
+        d = json.loads(s.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return {"ok": False, "mensaje": "Respuesta rara al abrir el disco de la imagen: " + s[-200:]}
+    if not d.get("ok"):
+        return {"ok": False, "mensaje": "El disco de la imagen se abre, pero no tiene Windows dentro."}
+    gb = round(sum(p.stat().st_size for p in discos) / 1024 ** 3, 1)
+    comp = [str(x) for x in (d.get("comprobados") or [])]
+    return {"ok": True, "carpeta": ult.name, "tamano_gb": gb, "comprobados": comp,
+            "mensaje": f"Imagen sana ({gb} GB): Windows y los archivos se leen bien. Comprobados: {', '.join(comp[:5])}."}
 
 
 def espacio_libre_gb(base: Path) -> float:

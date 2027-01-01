@@ -1798,11 +1798,31 @@ def _activar_vms(row, on_done=None):
     return agentes.lanzar_copia(fila2 or row, on_done=on_done, vms=True)
 
 
+def _comprobar_imagen_servidor(row):
+    """La imagen guardada en este servidor, comprobada de verdad (lib/carpeta_imagenes.py); None si no está aquí."""
+    import carpeta_imagenes as _ci
+    if not (agentes.notas_equipo(row).get('imagen') or {}).get('en_servidor') or not _ci.disponible()[0]:
+        return None
+    try:
+        return _ci.comprobar_imagen(Path(BASE_DIR), row['hostname'])
+    except Exception as exc:                 # la imagen está hecha: que la comprobación no la dé por mala
+        return {'ok': False, 'mensaje': f'No se pudo comprobar: {exc}'}
+
+
 def _lanzar_imagen(row, on_done=None):
-    """Hace ya la imagen de disco del equipo (la usan la pantalla «Imagen de disco» y el botón «Solucionar»)."""
-    return agentes._lanzar(row, 'imagen', 'Haciendo la imagen de disco (puede tardar una hora o más)',
-                           lambda: _ord_pedir(row, '/webhook/imagen-disco', {}, 12 * 3600),
-                           lambda r: f'Imagen de disco hecha en {r.get("destino")}.', on_done)
+    """Hace ya la imagen de disco del equipo (la usan la pantalla «Imagen de disco» y el botón «Solucionar»).
+    Si se guarda en este servidor, al acabar se comprueba sola (revisión 14)."""
+    def hacer():
+        r = _ord_pedir(row, '/webhook/imagen-disco', {}, 12 * 3600)
+        if r.get('status') == 'success':
+            r['prueba'] = _comprobar_imagen_servidor(row)
+        return r
+
+    def mensaje(r):
+        p = r.get('prueba')
+        return f'Imagen de disco hecha en {r.get("destino")}.' + (f' {p.get("mensaje")}' if p else '')
+    return agentes._lanzar(row, 'imagen', 'Haciendo la imagen de disco (puede tardar una hora o más)', hacer,
+                           mensaje, on_done)
 
 
 def _ejecutar_arreglo(codigo, accion, row, uid, usuario, al_terminar=None):
@@ -4859,6 +4879,15 @@ def equipo_imagen(system_id):
             _lanzar_imagen(row)
             flash('Haciendo la imagen de disco. Puedes cerrar esta página: el progreso sale en la ficha del equipo.', 'info')
             return redirect(url_for('equipo', system_id=system_id))
+        if request.form.get('accion') == 'comprobar':
+            def comprobar():
+                p = _comprobar_imagen_servidor(row) or {'ok': False, 'mensaje': 'La imagen no está en este servidor.'}
+                return {'status': 'success' if p.get('ok') else 'error', 'message': p.get('mensaje', '')}
+            agentes._lanzar(row, 'imagen_prueba', 'Comprobando la imagen de disco (sin tocarla)', comprobar,
+                            lambda r: r.get('message', ''))
+            flash('Comprobando la imagen (tarda un minuto; no se toca nada). El resultado sale abajo, en «Últimos '
+                  'trabajos».', 'info')
+            return redirect(url_for('equipo_imagen', system_id=system_id))
         if request.form.get('accion') == 'servidor':
             # «Guardarla en el servidor OCTOPUS»: el servidor prepara su carpeta compartida (lib/carpeta_imagenes.py)
             import carpeta_imagenes as _ci
@@ -4924,7 +4953,7 @@ def equipo_imagen(system_id):
             info = {}
     import carpeta_imagenes as _ci
     en_servidor = _ci.disponible()[0]
-    return render_template('imagen.html', s=row, im=im, info=info, como=_imi.COMO_RECUPERAR,
+    return render_template('imagen.html', s=row, im=im, info=info, como=_imi.COMO_RECUPERAR, fecha_img=_imi.fecha_local,
                            trabajos=agentes.trabajos_de(row['id'], 5), en_servidor=en_servidor,
                            carpeta_servidor=_ci.estado(Path(BASE_DIR)) if en_servidor else {},
                            clave_red=_imagen_clave(im) if puede_actuar() else '')

@@ -57,8 +57,16 @@
 <div class="card">
   <h2>Imágenes guardadas</h2>
   {% if info and info.versiones %}
-  <ul>{% for v in info.versiones %}<li>{{ v }}{{ ' (la más nueva)' if loop.first }}</li>{% endfor %}</ul>
+  <ul>{% for v in info.versiones %}<li>{{ fecha_img(v) }}{{ ' (la más nueva)' if loop.first }}</li>{% endfor %}</ul>
   {% else %}<p class="muted">Ninguna todavía{{ ' (o el disco no está conectado)' if im.destino }}.</p>{% endif %}
+  {% if im.en_servidor and en_servidor %}
+  <form method="post" style="margin:8px 0">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="accion" value="comprobar">
+    <button class="btn" type="submit">Comprobar la imagen ahora</button>
+    <span class="hint">Abre la imagen en solo lectura y mira que Windows y los archivos se leen bien. Funciona con el
+      equipo apagado. Se hace sola al terminar cada imagen.</span>
+  </form>
+  {% endif %}
   {% if trabajos %}<h3>Últimos trabajos</h3>
   <ul class="small">{% for t in trabajos %}<li>{{ {'ok': '✔', 'error': '✘', 'en_curso': '⏳'}.get(t.estado, '') }} {{ t.mensaje or t.tipo }}</li>{% endfor %}</ul>{% endif %}
 </div>

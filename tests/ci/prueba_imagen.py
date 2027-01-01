@@ -38,6 +38,36 @@ def basica():
         chk(oi.hacer("E:")["status"] == "error" and oi.versiones("E:") == [], "fuera de Windows no hace nada")
     chk(len(oi.COMO_RECUPERAR) >= 4 and any("Recuperación de imagen" in p for p in oi.COMO_RECUPERAR),
         "pasos para recuperar el ordenador entero")
+    chk(any("Mayúsculas" in p for p in oi.COMO_RECUPERAR), "explica que sin pendrive basta Mayúsculas + Reiniciar")
+    import datetime as _dt
+    esperado = _dt.datetime(2026, 12, 31, 21, 39, tzinfo=_dt.timezone.utc).astimezone().strftime("%d/%m/%Y %H:%M")
+    chk(oi.fecha_local("12/31/2026-21:39") == esperado and oi.fecha_local("raro") == "raro",
+        "la fecha de la imagen sale a la española y en hora de aquí (wbadmin la da en UTC y a la americana)")
+    # la comprobación de la imagen en el servidor (lib/carpeta_imagenes.py)
+    sys.path.insert(0, str(RAIZ / "lib"))
+    import carpeta_imagenes as ci
+    base = Path(tempfile.mkdtemp(prefix="oct_img_"))
+    disp = ci.disponible
+    ci.disponible = lambda: (True, "")
+    try:
+        chk("No hay ninguna imagen" in ci.comprobar_imagen(base, "PC1")["mensaje"], "sin imagen: lo dice")
+        eq = base / "imagenes" / "WindowsImageBackup" / "pc1"
+        (eq / "Catalog").mkdir(parents=True)
+        chk("catálogo" in ci.comprobar_imagen(base, "PC1")["mensaje"], "sin catálogo: Windows no la reconocería")
+        (eq / "Catalog" / "GlobalCatalog").write_bytes(b"x")
+        (eq / "Backup 2026-12-31 213900").mkdir()
+        (eq / "Backup 2026-12-31 213900" / "BackupSpecs.xml").write_text("<roto", encoding="utf-8")
+        chk("dañada" in ci.comprobar_imagen(base, "PC1")["mensaje"], "descripción de la imagen rota: lo dice")
+        (eq / "Backup 2026-12-31 213900" / "BackupSpecs.xml").write_text("<a/>", encoding="utf-8")
+        chk("disco de Windows" in ci.comprobar_imagen(base, "PC1")["mensaje"], "sin el disco de Windows: lo dice")
+    finally:
+        ci.disponible = disp
+    if os.name == "nt":      # que el PowerShell que abre la imagen esté bien escrito (se comprueba sin ejecutarlo)
+        import subprocess
+        r = subprocess.run(["powershell", "-NoProfile", "-Command",
+                            "[void][ScriptBlock]::Create($env:OCT_PS); 'BIEN'"], capture_output=True, text=True,
+                           env={**os.environ, "OCT_PS": ci._PS_COMPROBAR_VHDX})
+        chk("BIEN" in (r.stdout or ""), "el PowerShell que abre la imagen en solo lectura está bien escrito", r.stderr)
 
 
 def real(destino):

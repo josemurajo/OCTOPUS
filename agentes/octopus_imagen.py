@@ -152,29 +152,49 @@ def hacer(destino: str, incluir: str | None = None, mirar_si_ocupado: bool = Tru
     return {"status": "success", "destino": dest, "versiones": lista[:5]}
 
 
+def fecha_local(version: str) -> str:
+    """wbadmin da la hora en UTC y a la americana (12/31/2026-21:39): para la persona, 31/12/2026 22:39."""
+    from datetime import datetime, timezone
+    try:
+        dt = datetime.strptime(str(version).strip(), "%m/%d/%Y-%H:%M").replace(tzinfo=timezone.utc)
+        return dt.astimezone().strftime("%d/%m/%Y %H:%M")
+    except ValueError:
+        return str(version)
+
+
+def _maquina() -> str:
+    import socket
+    return os.environ.get("COMPUTERNAME") or socket.gethostname()
+
+
 def versiones(destino: str, usuario: str | None = None, clave: str | None = None) -> list[str]:
-    """Las imágenes que hay en ese destino (la más nueva primero), tal como las enseña Windows (MM/DD/AAAA-HH:MM)."""
+    """Las imágenes de ESTE equipo en ese destino (la más nueva primero), como las da Windows (MM/DD/AAAA-HH:MM, UTC).
+    Con -machine: en una carpeta compartida por varios equipos, sin él se mezclan (revisión 14 de Antigravity)."""
     dest = destino_valido(destino)
     if not dest or not _wbadmin():
         return []
+    cmd = [_wbadmin(), "get", "versions", f"-backupTarget:{dest}", f"-machine:{_maquina()}"]
     if usuario:
         if conectar(dest, usuario, clave):
             return []
         try:
-            r = _run([_wbadmin(), "get", "versions", f"-backupTarget:{dest}"], timeout=300)
+            r = _run(cmd, timeout=300)
         finally:
             desconectar(dest, usuario)
     else:
-        r = _run([_wbadmin(), "get", "versions", f"-backupTarget:{dest}"], timeout=300)
+        r = _run(cmd, timeout=300)
     vistas = list(dict.fromkeys(_RE_VERSION.findall(r.stdout or "")))
     return list(reversed(vistas))
 
 
 COMO_RECUPERAR = [
-    "Consigue un USB de instalación de Windows (gratis: en otro PC, busca «Media Creation Tool» de Microsoft).",
-    "Conecta el disco donde está la imagen. Si está en el servidor OCTOPUS (carpeta de red), conecta el PC por cable "
-    "a la red de casa: Windows te pedirá la carpeta, el usuario y la contraseña que salen en esta página.",
-    "Arranca el ordenador desde el USB (al encender, F12, F8 o Esc según la marca) → Siguiente → «Reparar el equipo».",
-    "Solucionar problemas → «Recuperación de imagen del sistema» → elige la imagen más reciente → Siguiente.",
+    "Si Windows todavía arranca, no hace falta pendrive: mantén pulsada la tecla Mayúsculas mientras haces clic en "
+    "Inicio → Encendido → Reiniciar, y suéltala cuando salga la pantalla azul.",
+    "Si ni arranca (o el disco es nuevo): arranca desde un USB de instalación de Windows (gratis: en otro PC, busca "
+    "«Media Creation Tool» de Microsoft), pulsando F12, F9, F8 o Esc al encender → Siguiente → «Reparar el equipo».",
+    "Si la imagen está en un disco USB, conéctalo. Si está en el servidor OCTOPUS (carpeta de red), conecta el PC por "
+    "cable a la red de casa: Windows te pedirá la carpeta, el usuario y la contraseña que salen en esta página.",
+    "En la pantalla azul: Solucionar problemas → Opciones avanzadas → «Ver más opciones de recuperación» → "
+    "«Recuperación de imagen del sistema» → elige la imagen más reciente → Siguiente.",
     "Al terminar, el ordenador queda como estaba el día de la imagen. Lo posterior, recupéralo con OCTOPUS.",
 ]
