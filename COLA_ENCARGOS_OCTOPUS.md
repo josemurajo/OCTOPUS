@@ -129,3 +129,13 @@ Prueba: tests/ci/prueba_recuperar_imagen.py. Esta vez ESCRIBE TÚ el código (en
      a «Recuperar la imagen a distancia» cuando esté encendida.
   3. Añade a tests/ci lo que pruebe tus cambios.
 Deja en REVISION_ANTIGRAVITY_16.md la lista de archivos que has cambiado y por qué. Yo lo reviso, lo pruebo y lo subo.
+
+## Encargo 17 — PENDIENTE (después del 16)
+Fase 2 del plan de pendientes/README.md §3: «Buscar equipos en la red» (templates/buscar.html, lib/alta_grupo.py,
+lib/admin_panel.py, lib/instalacion_remota.py). ESCRIBE TÚ el código en tu carpeta: ocultar por defecto los que ya
+protege OCTOPUS (x.ya_tiene) con «Ver N ya protegidos»; «Seleccionar todos / Ninguno / Solo los que tienen SSH»;
+casilla «Mismo usuario y contraseña para todos» (un solo formulario; desmarcada, como ahora por grupos); junto a la
+contraseña «Déjala vacía para entrar con la clave SSH del servidor»; revisar que_falta() (L55) para aceptar
+contraseña vacía en Windows si el servidor tiene clave SSH (avisando). Las contraseñas solo en memoria, una vez, nunca
+en SQLite ni en registros. Prepara (sin hacer aún nada) el selector «Solo instalar OCTOPUS» / «Instalar y desplegar».
+Pruebas en tests/ci/. Lista de archivos cambiados en REVISION_ANTIGRAVITY_17.md.

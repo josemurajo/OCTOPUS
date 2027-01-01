@@ -188,6 +188,34 @@ Falta (comprobado que son de verdad o muy probables; por orden):
 
 ## 3. Reinstalar o cambiar de sistema a distancia
 
+> **Plan por fases acordado por José y Antigravity (01/01/2027).** Cada fase: código (lo escribe Antigravity en su
+> carpeta), pruebas en tests/ci/ que no toquen el arranque ni reinicien, revisión, y después prueba en el HP 650.
+>
+> - **Fase 1** ✅ (en main, falta versión y prueba real): recuperar la imagen de disco de Windows a distancia (WinRE
+>   temporal de un solo uso, revisión 15).
+> - **Fase 2** ⬜ «Buscar equipos en la red»: ocultar por defecto los que ya protege OCTOPUS («Ver N ya protegidos»),
+>   «Seleccionar todos / ninguno / solo los que tienen SSH», «Mismo usuario y contraseña para todos», «vacía = entrar
+>   con la clave SSH del servidor» (revisar que_falta() en Windows). Las contraseñas, solo en memoria y una vez.
+>   Preparar el selector «Solo instalar OCTOPUS» / «Instalar y desplegar un sistema o equipo modelo».
+> - **Fase 3** ⬜ Catálogo de sistemas (lib/catalogo_sistemas.py, JSON pequeño) + caché en <instalación>/sistemas/
+>   (solo SYSTEM/Administradores) + botones en reinstalar.html solo con lo compatible con ESE equipo (Windows 11 solo
+>   con TPM 2.0 y Secure Boot; macOS nunca fuera de un Mac). Linux oficiales (Ubuntu LTS, Debian, Fedora, Mint) con su
+>   enlace y su huella SHA-256 oficial, descargados bajo demanda y con permiso; Windows: la ISO oficial la pone la
+>   persona una vez (nunca en GitHub). Gestor de caché (qué hay, cuánto ocupa, borrar). Sin formatear todavía.
+> - **Fase 4** ⬜ Windows ↔ Linux volcando un equipo modelo Linux (rescate/octopus_rescate.py en arranque temporal de un
+>   solo uso) y devolver los archivos con «Pasar a un ordenador nuevo».
+> - **Fase 5** ⬜ Windows limpio y Linux → Windows con la ISO oficial + unattend.xml (+ winget opcional). Clonar un
+>   Windows modelo en otro hardware: solo con sysprep /generalize (avisarlo claro).
+> - **Fase 6** ⬜ Despliegues masivos sin tocar los PCs: desde «Buscar equipos» (una contraseña SSH para todos) o
+>   /despliegue (PXE / USB para discos vacíos); modo canario (primero 1, si sale bien los demás), tandas de 3 en 3,
+>   identidad única (nombre, machine-id, claves SSH, token del agente), progreso en vivo por equipo.
+>
+> Reglas en todas: solo administradores + doble aprobación si está + escribir el nombre del equipo + cuenta atrás
+> cancelable; antes, copia reciente (<48 h), cargador, sitio, red y la clave de BitLocker/LUKS/FileVault guardada
+> (BitLocker pausado un reinicio); arranque temporal de UN solo uso (bcdedit /bootsequence, efibootmgr --bootnext):
+> si falla antes de borrar, vuelve solo al sistema de antes; al acabar, agente con token de un solo uso, devolver
+> los archivos de la última copia limpia, cambiar las claves temporales y avisar (o aviso si no vuelve).
+
 > **José (31/12/2026): «sin que los usuarios tengan que tocar nada, para tontos: OCTOPUS se debe encargar de
 > todo».** Hacer copias, imagen de disco y recuperar archivos ya va sin tocar el equipo (probado). Lo que todavía
 > pide manos: recuperar la imagen entera (pendrive de Windows), el USB de rescate y los formateos. Los pasos 1-5
