@@ -3,7 +3,7 @@
 Cada versión publicada va firmada por José Murillo Rajo. Los servidores se actualizan solos (o desde el panel) y solo
 instalan versiones con esa firma. Lo más nuevo, arriba.
 
-## Próxima versión (sin publicar todavía)
+## 3.1.14 - 2027-01-01
 
 - **Buscar equipos en la red:** ya no salen por defecto los que protege OCTOPUS («Ver N ya protegidos»), botones
   «Seleccionar todos / Ninguno / Solo los que tienen SSH», «Mismo usuario y contraseña para todos» y, si el servidor
