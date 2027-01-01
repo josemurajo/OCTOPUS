@@ -3,7 +3,7 @@
 Cada versión publicada va firmada por José Murillo Rajo. Los servidores se actualizan solos (o desde el panel) y solo
 instalan versiones con esa firma. Lo más nuevo, arriba.
 
-## Próxima versión (sin publicar todavía)
+## 3.1.13 - 2027-01-01
 
 - **Máquinas virtuales «para tontos»:** OCTOPUS las encuentra solo (cada 30 minutos) y, si hay alguna que no se
   copia, sale un aviso con dos botones: «Copiar todas» o «Elegir cuáles». Una máquina nueva no se copia sola: vuelve
