@@ -501,6 +501,10 @@ def probar_equipo(env: dict, host: str, muestra: int = 5) -> dict:
         copias = []
     if not copias:
         return fin(False, "Este equipo todavia no tiene copias que probar", guardar=False)
+    # mejor una copia de carpetas que la de una máquina virtual (un disco de 30 GB no es «un archivo para probar»)
+    normales = [s for s in copias if not {"vm", "bd", "nube"} & set(s.get("tags") or [])]
+    solo_vm = not normales
+    copias = normales or copias
     ultima = max(copias, key=lambda s: s.get("time") or "")
     res["copia"] = ultima.get("short_id") or ultima.get("id", "")[:8]
     res["copia_fecha"] = ultima.get("time") or ""
@@ -520,6 +524,8 @@ def probar_equipo(env: dict, host: str, muestra: int = 5) -> dict:
         if n.get("type") == "file" and 0 < (n.get("size") or 0) <= 50 * 2**20 and not any(c in ruta for c in "*?[]\\"):
             candidatos.append((ruta, n["size"]))
     if not candidatos:
+        if solo_vm:        # no es un fallo: la máquina virtual se comprueba al recuperarla (revisión 12)
+            return fin(False, "Solo tiene copias de máquinas virtuales (se comprueban al recuperarlas)", guardar=False)
         return fin(False, "La ultima copia no tiene archivos que se puedan probar")
     elegidos = random.sample(candidatos, min(muestra, len(candidatos)))
     # para medir la velocidad de verdad hace falta recuperar algo de tamaño: se añaden archivos hasta unos 64 MB

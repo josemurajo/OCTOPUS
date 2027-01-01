@@ -245,7 +245,13 @@ z.toca_imagen = lambda *a: False
 z.esta_aislado = lambda: False
 z._discreto_mod = lambda: None
 z.toca_copia_vms = lambda *a: True
+apuntada = []
+z._apuntar_copia = lambda: apuntada.append("copia")
+z.estado_usuario = lambda ok, txt="": apuntada.append(("estado", ok))
+z._apuntar_resultado_diaria = lambda ok, msg="": apuntada.append(("diaria", ok))
 chk(z.copia_programada() == 0 and hechas == ["vms"], "solo la máquina virtual: copia la máquina y no las carpetas", hechas)
+chk(apuntada == ["copia", ("estado", True), ("diaria", True)],
+    "solo la máquina virtual: la copia de la máquina cuenta como la del día (si no, el reloj se quedaba en rojo)", apuntada)
 hechas.clear()
 z.toca_copia_vms = lambda *a: False
 chk(z.copia_programada() == 0 and hechas == [], "solo la máquina virtual: el resto de días no hace nada", hechas)
@@ -253,6 +259,46 @@ z._https = lambda *a, **k: {"ajustes": {"vms": {"activa": True, "solo": False}}}
 z.AJUSTES_SERVIDOR.clear()
 z.copia_programada()
 chk(hechas == ["carpetas", "completa"], "sin marcarlo, la copia de carpetas sigue igual", hechas)
+
+# Una máquina que aparece después no se copia sola (el panel avisa y la persona elige)
+class _ModFalso:
+    HIPERVISORES = vms.HIPERVISORES
+
+    @staticmethod
+    def detectar():
+        return [{"nombre": "Trabajo", "hipervisor": "virtualbox", "estado": "apagada"},
+                {"nombre": "Nueva", "hipervisor": "virtualbox", "estado": "apagada"}]
+
+    @staticmethod
+    def copiar(ctx, vm):
+        copiadas.append(vm["nombre"])
+        return {"status": "success", "nombre": vm["nombre"]}
+
+
+import importlib  # noqa: E402
+z2 = importlib.reload(z)
+copiadas = []
+z2._vms_mod = lambda: _ModFalso
+z2._restic_ready = lambda b: True
+z2.asegurar_repo = lambda cfg: None
+z2._ctx_vms = lambda cfg: {}
+z2.STATE_DIR = T / "estado_vms"
+z2.AJUSTES_SERVIDOR.update({"vms": {"activa": True, "excluir": [], "conocidas": ["Trabajo"]}})
+rv2 = z2.copia_vms({})
+chk(rv2["status"] == "success" and copiadas == ["Trabajo"], "una máquina nueva no se copia hasta que se elija", copiadas)
+copiadas.clear()
+z2.AJUSTES_SERVIDOR["vms"] = {"activa": True, "excluir": ["Trabajo"]}      # panel antiguo: sin «conocidas»
+z2.copia_vms({})
+chk(copiadas == ["Nueva"], "con un panel antiguo, se copian todas menos las excluidas (como antes)", copiadas)
+z2._VMS_INFO_CACHE["t"] = 0
+res_i = z2._resumen_vms_info()
+chk([v["nombre"] for v in res_i] == ["Trabajo", "Nueva"], "el agente cuenta al panel qué máquinas virtuales tiene", res_i)
+z2.AJUSTES_SERVIDOR["vms"] = {"activa": True}
+o = z2.opciones_backup({})
+flag = "--iexclude" if z2.SYSTEM == "windows" else "--exclude"
+chk(flag in o and "*.vdi" in o and "*.vdi" in z2._patrones_excluidos({}),
+    "los discos de las máquinas virtuales salen de la copia normal (en Windows, sin mirar mayúsculas)")
+z2.AJUSTES_SERVIDOR.clear()
 
 shutil.rmtree(T, ignore_errors=True)
 print("FALLOS:", F or "ninguno")

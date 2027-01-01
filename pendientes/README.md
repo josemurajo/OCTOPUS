@@ -116,7 +116,8 @@ Se hacen al acabar la prueba de copia y recuperación, cada uno con su prueba en
   copia de máquinas virtuales» y «No avisar»; copias_vm fuera de pruebas (probada: 30,6 GB en 6 min); excluir los
   discos de VM sin mayúsculas en Windows (--iexclude, y que la restauración tras un ataque lo sepa); arreglar
   «solo la máquina virtual» (reloj en rojo y copia cada 10 min a las 26 h, no restaurar carpetas viejas tras un
-  ataque, ficha, prueba semanal); textos con VirtualBox. Falta: VMware y VMs de VirtualBox sin registrar.
+  ataque, ficha, prueba semanal); textos con VirtualBox. ✅ Hecho en main (falta versión). ⬜ Falta: VMware y VMs
+  de VirtualBox sin registrar.
 - ✅ Pruebas más reales en GitHub: 3.000 archivos con tildes y registro del agente sin errores (3.1.8).
 - ✅ PowerShell 5.1 (Windows 10) con el panel: probado el 29/12 desde el portátil (Windows 10) y el PC, conecta bien. Si vuelve a pasar, anotar en qué equipo.
 

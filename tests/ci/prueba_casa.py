@@ -295,6 +295,19 @@ def unidad():
     chk(conf.get("solo") is True and conf.get("dentro") == {"Trabajo Ana": invitado} and conf.get("excluir") == ["Pruebas"],
         "guarda «solo la máquina virtual» y qué equipo es la máquina por dentro", conf)
     chk(a._ajustes_agente(fila)["vms"]["solo"] is True, "el agente recibe «solo la máquina virtual»")
+    # OCTOPUS ve solo las máquinas virtuales y avisa de las que nadie ha elegido (y de las nuevas)
+    est_vm = {"info": {"vms": [{"nombre": "Trabajo Ana", "tamano": 2 * 1024 ** 3}, {"nombre": "Pruebas"},
+                               {"nombre": "Nueva", "tamano": 5 * 1024 ** 3}]}}
+    chk(conf.get("conocidas") == ["Pruebas", "Trabajo Ana"]
+        and [v["nombre"] for v in a.vms_sin_elegir(fila, est_vm)] == ["Nueva"]
+        and a._ajustes_agente(fila)["vms"]["conocidas"] == ["Pruebas", "Trabajo Ana"],
+        "avisa solo de la máquina virtual nueva (las elegidas, marcadas o no, ya no)", conf)
+    with a.app.test_request_context():
+        av_vm = a._aviso_vms_sin_copia(fila, est_vm, {})
+    chk(av_vm and av_vm["codigo"] == "OCT-VM-03" and "Nueva (5.0 GB)" in av_vm["detalle"]
+        and av_vm["elegir"].endswith(f"/equipos/{sid}/vms") and av_vm["accion"] == "activar_vms_equipo"
+        and av_vm["riesgo"] and not av_vm["auto"],
+        "aviso de máquinas virtuales sin copia: botón «Copiar todas» (con permiso) y «Elegir cuáles»", av_vm)
     chk(a.agentes.solo_vms(fila) and a.agentes.horas_sin_copia(fila) >= 7 * 24,
         "si se copia cada semana, no avisa de «copia antigua» al día siguiente", a.agentes.horas_sin_copia(fila))
     llamado = {}

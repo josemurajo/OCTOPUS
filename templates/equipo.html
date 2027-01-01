@@ -71,7 +71,10 @@
 <div class="grid">
   <div class="card">
     <h2>Qué se protege</h2>
-    {% if est.info and est.info.backup_paths %}
+    {% if solo_vms %}
+    <p>Solo las máquinas virtuales de este equipo (<a href="{{ url_for('equipo_vms', system_id=s.id) }}">ver cuáles</a>):
+      se trabaja dentro de ellas.</p>
+    {% elif est.info and est.info.backup_paths %}
     <ul style="margin-left:18px">{% for p in est.info.backup_paths %}<li><code>{{ p }}</code></li>{% endfor %}</ul>
     {% else %}<p class="muted">Se mostrará cuando el equipo esté conectado.</p>{% endif %}
     <p class="hint">Las copias se hacen solas cada día a las 20:00 y van cifradas.</p>
@@ -232,7 +235,7 @@
     <li>
       <strong>Máquinas virtuales</strong>
       {% set okvm, motivovm = para_equipo('copias_vm', s.os_family) %}
-      <p class="hint">Si este equipo tiene máquinas virtuales (Hyper-V, KVM/libvirt o Proxmox), copiarlas enteras aunque
+      <p class="hint">Si este equipo tiene máquinas virtuales (VirtualBox, Hyper-V, KVM/libvirt o Proxmox), copiarlas enteras aunque
         estén encendidas, y recuperarlas aparte sin tocar la original.</p>
       {% if okvm %}<a class="btn" href="{{ url_for('equipo_vms', system_id=s.id) }}">Máquinas virtuales de este equipo</a>
       {% else %}<span title="{{ motivovm }}"><button class="btn" type="button" disabled>Máquinas virtuales de este equipo</button></span>

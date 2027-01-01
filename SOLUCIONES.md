@@ -210,6 +210,23 @@ En el panel, este aviso tiene el botón **«Solucionar»**.
 1. Mira que el equipo tenga sitio libre para la copia recuperada (ocupa lo mismo que la máquina).
 2. Vuelve a intentarlo; si falla, prueba con una copia anterior.
 
+### OCT-VM-03 · [equipo] tiene máquinas virtuales que no se están copiando
+
+**Qué pasa / por qué importa:** En la copia normal sus discos no entran (o quedan a medias si está encendida): si la máquina virtual se estropea, no habría cómo levantarla otra vez.
+
+**Por qué suele pasar:**
+
+- El equipo tiene máquinas virtuales y nadie ha elegido todavía si se copian.
+- Ha aparecido una máquina virtual nueva después de elegir.
+
+**Cómo se arregla:**
+
+1. Pulsa el botón para copiarlas todas, cada día y enteras (solo ocupa lo que cambia de un día a otro).
+2. Si solo quieres algunas, pulsa «Elegir cuáles» y marca las que sí.
+3. Si son de pruebas y no quieres copiarlas, en «Elegir cuáles» desmárcalas y guarda: no se vuelve a avisar de esas.
+
+En el panel, este aviso tiene el botón **«Solucionar»**.
+
 ## Imagen de disco de Windows
 
 ### OCT-IMG-01 · La imagen de disco de [equipo] no se pudo hacer

@@ -73,7 +73,8 @@
   <p class="hint" style="margin-top:12px">Las máquinas encendidas se copian sin apagarlas: en Hyper-V con una
     instantánea del disco (VSS); en KVM/libvirt pasan un momento a escribir en una capa temporal, se copian quietas y se
     vuelven a unir (si tienen <em>qemu-guest-agent</em>, además se «congela» su sistema de archivos); en Proxmox con
-    vzdump. Se guardan las 3 últimas, una por semana durante un mes y una al mes durante 3 meses.</p>
+    vzdump; en VirtualBox de Windows, como tras un apagón (arranca igual, pero mejor si está apagada a la hora de la
+    copia); en VirtualBox de Linux y Mac, solo apagada. Se guardan las 3 últimas, una por semana durante un mes y una al mes durante 3 meses.</p>
 </div>
 
 <div class="card">

@@ -279,6 +279,11 @@ def responder(inc_id, mantener_aislado=True, contacto="el departamento de seguri
         errores += 1
         _paso(inc_id, "No se restaura nada solo: sin la copia forense se perderían los cambios de hoy. "
                       "Revísalo y restaura a mano desde el panel si hace falta", False)
+    elif agentes.solo_vms(system):
+        # «solo la máquina virtual»: sus carpetas no se copian; restaurar una copia vieja de ellas deshacía meses
+        # (revisión 12 de Antigravity). La máquina virtual se recupera desde su ficha.
+        _paso(inc_id, "Este equipo solo copia sus máquinas virtuales: no se restauran carpetas. Recupera la máquina "
+                      "virtual desde la ficha del equipo → «Máquinas virtuales»", True)
     elif not sana:
         errores += 1
         _paso(inc_id, "No hay ninguna copia sana anterior al ataque: no se restaura nada", False)

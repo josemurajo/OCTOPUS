@@ -40,6 +40,7 @@
       <button class="btn btn-primary btn-small" type="submit">Solucionar: {{ a.boton }}</button>
     </form>
     {% endif %}
+    {% if a.elegir %}<a href="{{ a.elegir }}">Elegir cuáles →</a>{% endif %}
     {% if a.id %}<a href="{{ url_for('equipo', system_id=a.id) }}">Ver equipo →</a>
     {% elif a.enlace %}<a href="{{ a.enlace }}">Ir →</a>{% endif %}
   </div>

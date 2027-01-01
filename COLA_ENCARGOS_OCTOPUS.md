@@ -54,3 +54,15 @@ casilla «Este ordenador solo es para trabajar en la máquina virtual» y «OCTO
   4. Con «solo la máquina virtual», ¿qué pasa con las carpetas del ordenador de verdad y con los señuelos/detector?
 Revisa (solo lectura) y propón el arreglo más sencillo «para tontos», con parches. Respuesta en
 REVISION_ANTIGRAVITY_12.md.
+
+## Encargo 13 — PENDIENTE
+He programado tu revisión 12 (último commit de main): aviso OCT-VM-03 con «Copiar todas» (acción
+activar_vms_equipo, con permiso) y «Elegir cuáles» (enlace a la página de máquinas), `vms_sin_elegir` con la lista
+«conocidas» (una máquina nueva no se copia sola: el agente solo copia las conocidas si el panel manda la lista),
+`_resumen_vms_info` con caché de 30 min en `info_equipo`, `--iexclude` de los discos en Windows y
+`_patrones_excluidos` leyendo los dos, «solo la máquina virtual» (apunta la copia, límite de atraso por días, no
+restaurar carpetas tras un ataque, ficha), prueba semanal sin falso fallo, copias_vm fuera de pruebas y encendida
+de serie. Pruebas en tests/ci/prueba_vms.py y prueba_casa.py. Revisa (solo lectura): ¿algún caso en que una máquina
+que la persona SÍ quería copiar se quede sin copiar (p. ej. al actualizar desde una versión sin «conocidas», o si
+cambia de nombre)? ¿el aviso puede salir en bucle o para equipos sin máquinas? ¿algo MAL? Respuesta en
+REVISION_ANTIGRAVITY_13.md: lo MAL con parche, o "TODO BIEN".

@@ -54,6 +54,10 @@ POLITICA: dict[str, dict] = {
                         "como": "repetir la copia de las bases de datos"},
     "copia_vms_equipo": {"auto": True, "cada": 6 * 3600, "equipo_conectado": True,
                          "como": "repetir la copia de las máquinas virtuales"},
+    # una máquina virtual puede ocupar 100 GB: no se empieza a copiar sin que una persona lo diga
+    "activar_vms_equipo": {"auto": False, "equipo_conectado": True,
+                           "riesgo": "Las máquinas virtuales ocupan mucho: mira que el servidor tenga sitio.",
+                           "como": "copiar cada día todas las máquinas virtuales de este equipo"},
     "imagen_equipo": {"auto": True, "cada": 6 * 3600, "equipo_conectado": True,
                       "como": "repetir la imagen de disco"},
     "copia_nube_ahora": {"auto": True, "cada": 6 * 3600, "como": "repetir la copia de Microsoft 365 y Google"},

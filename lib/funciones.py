@@ -126,7 +126,8 @@ FUNCIONES: list[dict] = [
      "explica": "Copia el correo y los archivos de Microsoft 365 (Exchange y OneDrive) y de Google Workspace (Gmail y "
                 "Drive) al almacén del servidor. Se conecta una vez con un asistente (Ajustes → Copia de la nube). "
                 "Mucha gente cree que Microsoft y Google ya guardan copia, y no es así."},
-    {"clave": "copias_vm", "grupo": "copias", "nivel": "basico", "defecto": False, "en_pruebas": True,
+    # probada de verdad el 01/01/2027 (VirtualBox, 30,6 GB en 6 min): encendida de serie; cada equipo elige cuáles
+    {"clave": "copias_vm", "grupo": "copias", "nivel": "basico", "defecto": True,
      "nombre": "Copias de máquinas virtuales",
      "explica": "En los equipos con máquinas virtuales (Hyper-V, KVM/libvirt, Proxmox o VirtualBox) copia cada máquina "
                 "ENTERA para poder levantarla otra vez. Cada copia es completa, pero solo ocupa lo que ha cambiado. Se "

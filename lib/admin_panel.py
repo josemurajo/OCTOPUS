@@ -1618,6 +1618,29 @@ def _aviso(codigo, equipo=None, sid=None, soluciones=None, **datos):
     return a
 
 
+def vms_sin_elegir(system, est):
+    """Máquinas virtuales que el equipo tiene (las ve el agente solo) y que nadie ha elegido si se copian."""
+    if not _fun.para_equipo('copias_vm', system['os_family'] or '')[0]:
+        return []
+    vistas = [v for v in ((est.get('info') or {}).get('vms') or []) if isinstance(v, dict) and v.get('nombre')]
+    conf = agentes.notas_equipo(system).get('vms') or {}
+    conocidas = conf.get('conocidas')
+    if not isinstance(conocidas, list):        # de antes de esta versión: lo ya guardado cuenta como elegido
+        conocidas = list(conf.get('excluir') or []) + ([v['nombre'] for v in vistas] if conf.get('activa') else [])
+    return [v for v in vistas if v['nombre'] not in conocidas]
+
+
+def _aviso_vms_sin_copia(system, est, sol):
+    nuevas = vms_sin_elegir(system, est)
+    if not nuevas:
+        return None
+    det = ', '.join(f"{v['nombre']} ({round((v.get('tamano') or 0) / 1024 ** 3, 1)} GB)" if v.get('tamano')
+                    else str(v['nombre']) for v in nuevas[:5])
+    a = _aviso('OCT-VM-03', system['hostname'], system['id'], sol, detalle=det)
+    a['elegir'] = url_for('equipo_vms', system_id=system['id'])
+    return a
+
+
 def _avisos(lista):
     """Avisos en lenguaje claro, con código, qué pasa, por qué importa, qué hacer y botón «Solucionar»."""
     import mantenimiento as _mant
@@ -1657,6 +1680,9 @@ def _avisos(lista):
             avisos.append(_aviso('OCT-EQ-07', nombre, sid, sol, detalle=p['medida_error']))
         if est['copias'] and _inc.marcar_copias(sid, est['copias'][:1])[0]['sospechosa']:
             avisos.append(_aviso('OCT-EQ-06', nombre, sid, sol))
+        a_vm = _aviso_vms_sin_copia(e['sys'], est, sol)
+        if a_vm:
+            avisos.append(a_vm)
     try:   # monitorización (solo equipos con ella activada)
         for m in _mon.avisos():
             a_m = _aviso(m['codigo'], m['hostname'], m['system_id'], sol, detalle=m['detalle'])
@@ -1749,6 +1775,26 @@ def _ord_pedir(row, ruta, datos, segundos):
     return _ord.pedir(row['hostname'], 'POST', ruta, datos, segundos)
 
 
+def _activar_vms(row, on_done=None):
+    """Aviso OCT-VM-03 → «Copiar todas»: las máquinas que se ven ahora pasan a copiarse cada día (las que ya se
+    dejaron fuera siguen fuera) y se hace la primera copia ya."""
+    if not _fun.activa('copias_vm'):
+        config_manager.set_config('copias_vm', True)
+    est = agentes.estado_equipo(row)
+    vistas = [v['nombre'] for v in ((est.get('info') or {}).get('vms') or []) if isinstance(v, dict) and v.get('nombre')]
+    with get_db_connection() as c:
+        fila = c.execute('SELECT notes FROM systems WHERE id = ?', (row['id'],)).fetchone()
+        notas = json.loads(fila['notes'] or '{}') if fila else {}
+        conf = notas.get('vms') or {}
+        notas['vms'] = {**conf, 'activa': True, 'dias': conf.get('dias') or 1,
+                        'excluir': list(conf.get('excluir') or []),
+                        'conocidas': sorted(set(conf.get('conocidas') or []) | set(vistas))}
+        c.execute('UPDATE systems SET notes = ? WHERE id = ?', (json.dumps(notas), row['id']))
+    agentes.invalidar(row['id'])
+    fila2 = _get_system(row['id'])
+    return agentes.lanzar_copia(fila2 or row, on_done=on_done, vms=True)
+
+
 def _lanzar_imagen(row, on_done=None):
     """Hace ya la imagen de disco del equipo (la usan la pantalla «Imagen de disco» y el botón «Solucionar»)."""
     return agentes._lanzar(row, 'imagen', 'Haciendo la imagen de disco (puede tardar una hora o más)',
@@ -1794,6 +1840,7 @@ def _ejecutar_arreglo(codigo, accion, row, uid, usuario, al_terminar=None):
         'copia_completa_equipo': ('Copia completa', lambda r, f: agentes.lanzar_copia(r, on_done=f, completa=True)),
         'copia_bd_equipo': ('Copia de las bases de datos', lambda r, f: agentes.lanzar_copia(r, on_done=f, bd=True)),
         'copia_vms_equipo': ('Copia de las máquinas virtuales', lambda r, f: agentes.lanzar_copia(r, on_done=f, vms=True)),
+        'activar_vms_equipo': ('Copia de las máquinas virtuales', lambda r, f: _activar_vms(r, f)),
         'imagen_equipo': ('Imagen de disco', lambda r, f: _lanzar_imagen(r, f)),
         'cortafuegos_equipo': ('Encender el cortafuegos', lambda r, f: agentes._lanzar(
             r, 'ajuste', 'Encendiendo el cortafuegos...', lambda: _ord_pedir(r, '/webhook/cortafuegos-encender', {}, 60),
@@ -2634,7 +2681,9 @@ def equipo_vms_accion(system_id):
                 dentro[n] = sid
         notas['vms'] = {'activa': activa, 'dias': 7 if request.form.get('dias') == '7' else 1,
                         'excluir': sorted(n for n in todas if n not in marcadas),
-                        'solo': activa and request.form.get('solo') == 'on', 'dentro': dentro}
+                        'solo': activa and request.form.get('solo') == 'on', 'dentro': dentro,
+                        # todas las que se ven ahora quedan «elegidas» (las desmarcadas o con todo apagado: no avisar)
+                        'conocidas': sorted(set(conf.get('conocidas') or []) | set(todas))}
         with get_db_connection() as c:
             c.execute('UPDATE systems SET notes = ? WHERE id = ?', (json.dumps(notas), system_id))
         agentes.invalidar(system_id)
@@ -2707,7 +2756,9 @@ def _ajustes_agente(row):
             'discreto': {'activo': _fun.activa('discreto'), 'bateria': _fun.opcion('discreto', 'bateria') != 'no'},
             # siempre se manda (aunque esté apagada): si no, el agente se quedaría con lo último que recibió
             'vms': {'activa': bool(vms.get('activa')) and _fun.activa('copias_vm'), 'dias': vms.get('dias') or 1,
-                    'excluir': list(vms.get('excluir') or []), 'solo': bool(vms.get('solo'))},
+                    'excluir': list(vms.get('excluir') or []), 'solo': bool(vms.get('solo')),
+                    # las que ya se eligieron: una nueva no se copia sola, sale el aviso OCT-VM-03
+                    **({'conocidas': list(vms['conocidas'])} if isinstance(vms.get('conocidas'), list) else {})},
             'bd': {'activa': bool(bd.get('activa')) and _fun.activa('copias_bd'), 'horas': bd.get('horas') or 24,
                    'excluir': list(bd.get('excluir') or []), 'cred': _bd_credenciales(bd)},
             'imagen': _imagen_ajustes(row),

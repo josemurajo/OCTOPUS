@@ -1289,7 +1289,7 @@ def copia_forense(cfg: dict, incidente: str, evidencias: list | None = None, des
 
 def _patrones_excluidos(cfg: dict) -> list[str]:
     o = opciones_backup(cfg)
-    return [o[k + 1] for k in range(len(o) - 1) if o[k] == "--exclude"]
+    return [o[k + 1] for k in range(len(o) - 1) if o[k] in ("--exclude", "--iexclude")]
 
 
 def _excluida(ruta: str, patrones: list[str]) -> bool:
@@ -2091,8 +2091,13 @@ def copia_vms(cfg: dict, solo=None, esperar: float = 0) -> dict:
         if err:
             return err
         fuera = set(ajustes_vms().get("excluir") or [])
+        # una máquina que aparece después no se copia sola: el panel avisa y la persona elige (si el panel manda
+        # «conocidas»; los paneles antiguos no lo mandan y se copian todas menos las de «excluir», como antes)
+        conocidas = ajustes_vms().get("conocidas")
+        conocidas = set(conocidas) if isinstance(conocidas, list) else None
         solo = set(solo or [])
-        vms = [v for v in mod.detectar() if v["nombre"] not in fuera and (not solo or v["nombre"] in solo)]
+        vms = [v for v in mod.detectar() if v["nombre"] not in fuera and (not solo or v["nombre"] in solo)
+               and (conocidas is None or solo or v["nombre"] in conocidas)]
         if not vms:
             return {"status": "error", "message": "No se ha encontrado ninguna máquina virtual que copiar en este equipo"}
         ctx = _ctx_vms(cfg)
@@ -2408,8 +2413,10 @@ def opciones_backup(cfg: dict) -> list[str]:
     # (en el portátil de pruebas eran 30,6 GB de VirtualBox).
     vms = AJUSTES_SERVIDOR.get("vms")
     if isinstance(vms, dict) and vms.get("activa"):
+        # sin mayúsculas en Windows: «DISCO.VDI» se colaba entero en la copia normal (revisión 12 de Antigravity)
+        flag = "--iexclude" if SYSTEM == "windows" else "--exclude"
         for e in DISCOS_VM:
-            opts += ["--exclude", e]
+            opts += [flag, e]
     if SYSTEM == "windows" and cfg.get("vss", True):
         opts.append("--use-fs-snapshot")  # copia coherente aunque haya archivos abiertos
     return opts
@@ -2520,11 +2527,17 @@ def copia_atrasada_loop() -> None:
                 time.sleep(600)
                 continue
             h = horas_desde_ultima_copia()
+            limite_h = HORAS_COPIA_ATRASADA
+            if ajustes_vms().get("activa") and ajustes_vms().get("solo"):   # cada semana: no es «atrasada» a las 26 h
+                try:
+                    limite_h = max(limite_h, float(ajustes_vms().get("dias") or 1) * 24 + 2)
+                except (TypeError, ValueError):
+                    pass
             if h is None:
                 _apuntar_copia()          # recien instalado: se cuenta desde ahora (la primera copia la pide el panel)
-            elif h > HORAS_COPIA_ATRASADA * 2:
+            elif h > limite_h * 2:
                 estado_usuario(False, "hace días que no hay copia; se hará en cuanto se pueda")
-            if h is not None and h > HORAS_COPIA_ATRASADA and not esta_aislado():
+            if h is not None and h > limite_h and not esta_aislado():
                 log(f"La ultima copia es de hace {int(h)} h (el equipo estuvo apagado): copia atrasada ahora")
                 copia_programada()
         except Exception as exc:
@@ -3194,9 +3207,30 @@ def despachar(cfg: dict, metodo: str, ruta: str, datos: dict | None = None) -> d
     return {"status": "error", "message": "Orden desconocida"}
 
 
+_VMS_INFO_CACHE: dict = {"t": 0.0, "vms": []}
+
+
+def _resumen_vms_info() -> list[dict]:
+    """Las máquinas virtuales que tiene el equipo, para que el panel avise aunque su copia no esté encendida
+    («para tontos»: OCTOPUS las ve solo). Se miran cada 30 minutos como mucho (buscarlas lleva un rato)."""
+    ahora = time.time()
+    if ahora - _VMS_INFO_CACHE["t"] < 1800:
+        return _VMS_INFO_CACHE["vms"]
+    mod = _vms_mod()
+    out = []
+    if mod is not None:
+        try:
+            out = [{"nombre": str(v["nombre"])[:200], "hipervisor": v["hipervisor"], "estado": v.get("estado", ""),
+                    "tamano": int(v.get("tamano") or 0)} for v in mod.detectar()[:20]]
+        except Exception:
+            out = []
+    _VMS_INFO_CACHE.update(t=ahora, vms=out)
+    return out
+
+
 def info_equipo(cfg: dict) -> dict:
     return {"host": agent_host(cfg), "os": SYSTEM, "os_version": platform.platform(), "version": AGENT_VERSION,
-            "backup_paths": backup_paths(cfg), "aislado": esta_aislado()}
+            "backup_paths": backup_paths(cfg), "aislado": esta_aislado(), "vms": _resumen_vms_info()}
 
 
 class ZeroTouchHandler(http.server.BaseHTTPRequestHandler):
@@ -3660,7 +3694,15 @@ def copia_programada() -> int:
         rv = copia_vms(cfg)
         log(f"Copia de máquinas virtuales programada: {rv.get('status')} {rv.get('message', '')}".strip())
         if solo_vms:
+            # con «solo la máquina virtual» esta ES la copia del equipo: si no se apunta, a las 26 h se repetía cada
+            # 10 minutos y el reloj se quedaba en rojo aunque todo fuera bien (revisión 12 de Antigravity)
             res = rv
+            ok_v = rv.get("status") == "success"
+            if ok_v:
+                _apuntar_copia()
+            estado_usuario(ok_v, "" if ok_v else "la copia de las máquinas virtuales falló; se repite sola")
+            if "Ya hay una copia en curso" not in str(rv.get("message", "")):
+                _apuntar_resultado_diaria(ok_v, rv.get("message", ""))
     if toca_imagen():
         imagen_disco(cfg, programada=True)
     return 0 if res.get("status") == "success" else 1

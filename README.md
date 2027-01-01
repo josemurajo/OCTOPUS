@@ -63,9 +63,10 @@ red y tú eliges cuáles proteger, sin escribir nombres ni direcciones (si algun
 - **Copia completa del equipo** (opcional): todo el disco, para reconstruir un equipo entero.
 - **Bases de datos**: SQL Server, MySQL/MariaDB y PostgreSQL copiadas por su propio motor (siempre sirven), cada día,
   cada 4 horas o cada hora; se vuelve a la hora que quieras como una base nueva, sin tocar la original.
-- **Máquinas virtuales** (en pruebas): copia cada máquina **entera** aunque esté encendida (Hyper-V, KVM/libvirt,
-  Proxmox y VirtualBox) y la recupera aparte, sin tocar la original. Si alguien trabaja siempre dentro de una máquina
-  virtual, se puede copiar solo esa máquina.
+- **Máquinas virtuales**: OCTOPUS las encuentra solo y avisa de las que no se copian, con un botón para copiarlas
+  todas o elegir cuáles. Copia cada máquina **entera** aunque esté encendida (Hyper-V, KVM/libvirt, Proxmox y
+  VirtualBox) y la recupera aparte, sin tocar la original. Si alguien trabaja siempre dentro de una máquina virtual,
+  se puede copiar solo esa máquina.
 - **Imagen de disco de Windows** (en pruebas): para cuando el ordenador ni arranca. Se hace sola, sin molestar, en un
   disco USB o una carpeta de red, y se recupera con un USB de instalación de Windows.
 - **Kit de recuperación**: las claves para abrir las copias aunque se pierda el servidor.

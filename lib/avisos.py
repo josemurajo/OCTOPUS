@@ -315,6 +315,16 @@ CATALOGO.update({
                   "Vuelve a intentarlo; si falla, prueba con una copia anterior.",
                   "Motivo que dio el equipo: {detalle}"],
         "accion": None},
+    "OCT-VM-03": {
+        "nivel": "atencion", "titulo": "{equipo} tiene máquinas virtuales que no se están copiando",
+        "por_que": "En la copia normal sus discos no entran (o quedan a medias si está encendida): si la máquina virtual "
+                   "se estropea, no habría cómo levantarla otra vez.",
+        "pasos": ["Pulsa el botón para copiarlas todas, cada día y enteras (solo ocupa lo que cambia de un día a otro).",
+                  "Si solo quieres algunas, pulsa «Elegir cuáles» y marca las que sí.",
+                  "Si son de pruebas y no quieres copiarlas, en «Elegir cuáles» desmárcalas y guarda: no se vuelve a "
+                  "avisar de esas.",
+                  "Máquinas que no se copian: {detalle}"],
+        "accion": "activar_vms_equipo", "boton": "Copiar todas las máquinas virtuales"},
     "OCT-IMG-01": {
         "nivel": "atencion", "titulo": "La imagen de disco de {equipo} no se pudo hacer",
         "por_que": "Si el ordenador deja de arrancar, la última imagen buena será más antigua.",
@@ -551,6 +561,8 @@ CAUSAS = {
     "OCT-VM-01": ["VirtualBox en Linux o Mac con la máquina encendida (hay que apagarla).",
                   "Sin sitio libre en el servidor.", "El hipervisor estaba ocupado o la máquina se movió de sitio."],
     "OCT-VM-02": ["Sin sitio libre en el equipo.", "La copia elegida está incompleta."],
+    "OCT-VM-03": ["El equipo tiene máquinas virtuales y nadie ha elegido todavía si se copian.",
+                  "Ha aparecido una máquina virtual nueva después de elegir."],
     "OCT-IMG-01": ["El disco USB no estaba conectado o la carpeta de red no se veía.", "No había sitio en el destino.",
                    "Estabas usando el ordenador a fondo y se dejó para luego (es normal)."],
     "OCT-REC-01": ["El equipo se apagó o perdió la red a mitad.", "No había sitio libre.",
