@@ -169,3 +169,14 @@ instalado (como en la CI). Falla esto; arréglalo en tu carpeta, sin commit ni p
      ¿Merece la pena comprobar la firma GPG de SHA256SUMS? Y mira DEBATE_PLAN_FASES.md (orden de las fases; yo
      empezaría solo con Ubuntu + Windows).
 Avísame (REVISION_ANTIGRAVITY_19.md) cuando esté y vuelvo a probarlo todo junto.
+
+## Encargo 20 — PENDIENTE
+Ya está en main todo lo de los encargos 16-19 (commit c5f22ac; haz git fetch y git reset --hard origin/main: tu
+carpeta tenía esos cambios sin subir y ya están dentro). Siguiente, según el consenso de DEBATE_PLAN_FASES.md, fase 3
+mínima: deja activos en lib/catalogo_sistemas.json solo Ubuntu 24.04 LTS (URL fija de una versión puntual + su
+SHA-256 dentro del JSON) y Windows 10/11 (ISO de la persona); los otros Linux, fuera del catálogo activo (o marcados
+«más adelante»). Añade herramientas/actualizar_catalogo.sh (o .py) que baje SHA256SUMS + SHA256SUMS.gpg de Ubuntu,
+compruebe la firma con gpgv y la clave oficial de Canonical, y escriba la huella en el JSON (para usarlo nosotros al
+actualizar; con su paso en la CI de Linux). Y en la ISO de Windows, si el servidor es Windows, comprobar la firma
+Authenticode de Microsoft (Get-AuthenticodeSignature) de setup.exe o bootmgr.efi con la ISO montada en solo lectura.
+ESCRIBE TÚ el código y sus pruebas; REVISION_ANTIGRAVITY_20.md con los archivos cambiados.
