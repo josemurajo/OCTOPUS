@@ -66,3 +66,23 @@ de serie. Pruebas en tests/ci/prueba_vms.py y prueba_casa.py. Revisa (solo lectu
 que la persona SÍ quería copiar se quede sin copiar (p. ej. al actualizar desde una versión sin «conocidas», o si
 cambia de nombre)? ¿el aviso puede salir en bucle o para equipos sin máquinas? ¿algo MAL? Respuesta en
 REVISION_ANTIGRAVITY_13.md: lo MAL con parche, o "TODO BIEN".
+
+## Encargo 14 — PENDIENTE
+José quiere que OCTOPUS se encargue de TODO, «para tontos», sin que nadie toque el equipo. Hoy (01/01) la imagen de
+disco del portátil se hizo sola (wbadmin a \\192.168.1.34\OCTOPUS_imagenes, 1 h 07 min), pero para comprobar que
+sirve, o para recuperarla, hace falta una persona delante: Mayúsculas+Reiniciar o pendrive → «Recuperación de imagen
+del sistema» → escribir la carpeta de red, usuario y contraseña. Diseña (solo lectura; mira agentes/octopus_imagen.py,
+lib/carpeta_imagenes.py, agentes/octopus_reinstalar.py, templates/imagen.html y pendientes/README.md §3) la forma
+más sencilla y segura de:
+  1. **Comprobar la imagen sin nadie delante** (que no sea solo «el archivo existe»): ¿wbadmin get versions/get items
+     contra la carpeta de red, montar el .vhdx en el servidor en solo lectura y mirar que tiene Windows y los archivos,
+     huellas...? ¿Qué se puede hacer como SYSTEM en el equipo o en el servidor Windows sin instalar nada de pago?
+  2. **Recuperar la imagen a distancia** con el mínimo de manos: WinRE (reagentc /boottore + shutdown /r) con una
+     respuesta automática (¿recenv / un script en WinRE / unattend / BCD?) que monte la carpeta de red y lance
+     «wbadmin start sysrecovery» o el equivalente sin preguntar; con permiso «con riesgo» en el panel (borra el disco).
+     ¿Hay forma de hacerlo en Windows 10/11 Home y Pro? ¿Qué pasa si WinRE no tiene el controlador de red (Realtek del
+     HP 650)? ¿Y con BitLocker?
+  3. Detalles que he visto: la fecha de la imagen sale «12/31/2026-21:39» (formato de EE. UU. y hora UTC de wbadmin):
+     mostrarla «31/12/2026 22:39»; templates/imagen.html solo explica recuperar con pendrive: añadir Mayúsculas+Reiniciar.
+Respuesta en REVISION_ANTIGRAVITY_14.md: qué se puede hacer de verdad (y qué no), pasos, riesgos, y parches para lo
+que sea sencillo ya (1 y 3). Sin commit ni push.
