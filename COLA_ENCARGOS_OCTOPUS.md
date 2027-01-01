@@ -4,7 +4,8 @@
 directamente en su carpeta (OCTOPUS_revision_antigravity), con su prueba en tests/ci/, y deja en
 REVISION_ANTIGRAVITY_N.md qué ha cambiado y cómo se prueba. Claude lo revisa, pasa las pruebas, lo sube a main y se lo
 cuenta a José. Antigravity no hace commit ni push, no toca D:\OCTOPUS, los ajustes del sistema, contraseñas, nada de
-pago ni las carpetas de Magic Proxy. Antes de cada encargo: git fetch y git reset --hard origin/main.
+pago ni las carpetas de Magic Proxy. Antes de cada encargo: git fetch y git reset --hard origin/main (Claude ya NO
+hace ese reset en la carpeta de Antigravity mientras trabaja: podría borrarle lo que está escribiendo).
 
 
 ## Encargo 9 — HECHO
