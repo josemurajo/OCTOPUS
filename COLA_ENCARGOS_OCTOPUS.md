@@ -1,3 +1,11 @@
+# Cola de encargos para Antigravity
+
+**Cómo trabajamos (José, 01/01/2027: «es lo suyo que el código lo haga él»):** Antigravity escribe el código
+directamente en su carpeta (OCTOPUS_revision_antigravity), con su prueba en tests/ci/, y deja en
+REVISION_ANTIGRAVITY_N.md qué ha cambiado y cómo se prueba. Claude lo revisa, pasa las pruebas, lo sube a main y se lo
+cuenta a José. Antigravity no hace commit ni push, no toca D:\OCTOPUS, los ajustes del sistema, contraseñas, nada de
+pago ni las carpetas de Magic Proxy. Antes de cada encargo: git fetch y git reset --hard origin/main.
+
 
 ## Encargo 9 — HECHO
 Prueba de ataque del 31/12 con la 3.1.10: la copia forense tardó 33 s (bien), pero «restaurar-limpio» bajaba la copia
