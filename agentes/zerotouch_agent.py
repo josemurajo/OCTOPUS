@@ -3177,9 +3177,13 @@ def despachar(cfg: dict, metodo: str, ruta: str, datos: dict | None = None) -> d
         if mod is None:
             return {"status": "error", "message": "Falta octopus_vms.py junto al agente (reinstala el agente)"}
         # escribir discos enteros no es un ataque: el detector, apartado mientras dure
-        return detector_apartado(mod.restaurar)(_ctx_vms(cfg), str(datos.get("snapshot", "")),
-                                                str(datos.get("nombre", "vm")), str(datos.get("hipervisor", "")),
-                                                datos.get("destino") or None)
+        rv = detector_apartado(mod.restaurar)(_ctx_vms(cfg), str(datos.get("snapshot", "")),
+                                              str(datos.get("nombre", "vm")), str(datos.get("hipervisor", "")),
+                                              datos.get("destino") or None)
+        # que quede en el registro del equipo (en la prueba del 01/01 solo se veía en el panel)
+        log(f"Máquina virtual {datos.get('nombre', 'vm')} recuperada: " + (f"en {rv.get('carpeta')}" if
+            rv.get("status") == "success" else f"FALLÓ: {str(rv.get('message', ''))[:200]}"))
+        return rv
     if ruta == "/webhook/destino-probar":
         d = destino()
         if not d:
