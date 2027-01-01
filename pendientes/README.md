@@ -197,10 +197,12 @@ Falta (comprobado que son de verdad o muy probables; por orden):
 > (en main). Recuperarla sola se puede si Windows aún arranca: copia temporal de WinRE con el controlador de red y un
 > guion (winpeshl.ini) que monta la carpeta y lanza «wbadmin start sysrecovery -quiet», arrancada UNA vez con
 > bcdedit /bootsequence (si falla, vuelve solo a Windows), BitLocker suspendido un reinicio, permiso «con riesgo».
-> ⬜ ANTES, prueba de 5 minutos en el HP 650 (José, delante): Mayúsculas+Reiniciar → Solucionar problemas → Opciones
+> ✅ Mirado el WinRE del HP 650 (01/01, sin reiniciar): tiene wbadmin con «start sysrecovery», cliente de carpetas y el
+> mismo controlador de la tarjeta de cable que Windows; BitLocker apagado; sin wifi. Encargo 15 a Antigravity: el código.
+> (Lo que se iba a mirar a mano: Mayúsculas+Reiniciar → Solucionar problemas → Opciones
 > avanzadas → Símbolo del sistema, y escribir `ipconfig`, `wbadmin start sysrecovery /?` y
 > `net use \\192.168.1.34\OCTOPUS_imagenes`. Si en WinRE de Windows 10 Home no hay «sysrecovery» o no hay red por
-> cable, el plan cambia. Si el equipo ni arranca: solo pendrive o arranque por red (PXE, servidor Linux).
+> cable, el plan cambia.) Si el equipo ni arranca: solo pendrive o arranque por red (PXE, servidor Linux).
 
 Idea (dos investigaciones, 28/12/2026): con el sistema viejo funcionando, el agente deja en el disco un rescate
 firmado y el sistema nuevo, programa un arranque «solo una vez» y reinicia; si el rescate no arranca, el equipo vuelve

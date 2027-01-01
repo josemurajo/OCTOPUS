@@ -86,3 +86,23 @@ más sencilla y segura de:
      mostrarla «31/12/2026 22:39»; templates/imagen.html solo explica recuperar con pendrive: añadir Mayúsculas+Reiniciar.
 Respuesta en REVISION_ANTIGRAVITY_14.md: qué se puede hacer de verdad (y qué no), pasos, riesgos, y parches para lo
 que sea sencillo ya (1 y 3). Sin commit ni push.
+
+## Encargo 15 — PENDIENTE
+Resultado de mirar el WinRE del HP 650 (hecho por el Claude del portátil, en una copia de winre.wim montada en solo
+lectura, 01/01): Windows 10 Pro 19045, UEFI + Secure Boot, BitLocker APAGADO. WinRE activo (disco 0, partición 4,
+\Recovery\WindowsRE\Winre.wim, 420 MB). Dentro hay wbadmin.exe, wbengine.exe, wpeinit, wpeutil, net.exe y mrxsmb.sys.
+«wbadmin start sysrecovery» EXISTE (parámetros -version, -backupTarget \\servidor\carpeta, -machine,
+-restoreAllVolumes, -recreateDisks, -excludeDisks, -skipBadClusterCheck, -quiet). Red por cable: Realtek PCIe GbE
+(VEN_10EC&DEV_8168), driver rt640x64.inf 9.1.410.2015, el MISMO en Windows y en WinRE (rt640x64.sys no está en
+System32\drivers de WinRE; ¿se instala al detectarla?). Sin wifi en WinRE.
+Con esto, diseña el código concreto (solo lectura; parche completo) de «Recuperar la imagen a distancia» tal como lo
+propusiste en la revisión 14: módulo del agente (p. ej. agentes/octopus_recuperar_imagen.py) que, como SYSTEM y con
+Windows arrancado: comprueba la imagen (versión exacta), copia winre.wim a C:\Recovery\OctopusWinRE\, lo monta,
+añade winpeshl.ini + octopus_recuperar.cmd (wpeinit, wpeutil InitializeNetwork, net use con el usuario de la
+carpeta, comprobar que ve WindowsImageBackup\<PC> y la versión ANTES de tocar el disco, wbadmin start sysrecovery
+-version -backupTarget -machine -recreateDisks -quiet, log a un sitio que sobreviva, wpeutil reboot), lo desmonta,
+crea la entrada de arranque de un solo uso (bcdedit /copy + ramdisk + /bootsequence) y reinicia; y al volver,
+limpia. ¿Cómo se pasa la contraseña de la carpeta sin dejarla escrita en el disco después? ¿Cómo sabe el panel que
+terminó bien? ¿Qué pasa con Secure Boot? ¿Y si wbadmin falla a medias (disco ya borrado)? Lado del panel: botón
+con riesgo («escribe el nombre del equipo»), solo administradores, y el aviso. Prueba para tests/ci que no necesite
+reiniciar nada. Respuesta en REVISION_ANTIGRAVITY_15.md. Sin commit ni push.
