@@ -35,7 +35,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 PORT = int(os.environ.get("OCTOPUS_AGENT_PORT", "9999"))
-AGENT_VERSION = "3.3"
+AGENT_VERSION = "3.4"
 SYSTEM = platform.system().lower()
 
 
@@ -3551,11 +3551,11 @@ ARCHIVOS_AGENTE = ("zerotouch_agent.py", "octopus_discreto.py", "octopus_monitor
 _ultimo_intento_actualizar = [0.0]
 
 
-def huella_agente(carpeta: Path | None = None) -> str:
+def huella_agente(carpeta: Path | None = None, nombres=None) -> str:
     """La misma cuenta que hace el servidor (lib/admin_panel.py, _paquete_agente) con los archivos de esta carpeta."""
     base = carpeta or Path(__file__).resolve().parent
     h = hashlib.sha256()
-    for n in sorted(ARCHIVOS_AGENTE):
+    for n in sorted(nombres or ARCHIVOS_AGENTE):
         f = base / n
         if f.exists():
             h.update(n.encode() + b"\0" + f.read_bytes().replace(b"\r\n", b"\n") + b"\0")
@@ -3575,7 +3575,11 @@ def actualizar_agente(cfg: dict, huella_servidor: str, carpeta: Path | None = No
     _ultimo_intento_actualizar[0] = time.time()
     try:
         r = _https(cfg, "/api/agente/actualizacion", {}, timeout=120)
-        nuevos = {n: base64.b64decode(b) for n, b in (r.get("archivos") or {}).items() if n in ARCHIVOS_AGENTE}
+        # también los módulos nuevos que aún no conoce esta versión (octopus_*.py): si no, al añadir uno no se
+        # actualizaba nunca (la cuenta no coincidía)
+        nombres = set(ARCHIVOS_AGENTE) | {n for n in (r.get("archivos") or {})
+                                          if re.fullmatch(r"octopus_[a-z0-9_]{1,40}\.py", n)}
+        nuevos = {n: base64.b64decode(b) for n, b in (r.get("archivos") or {}).items() if n in nombres}
         if "zerotouch_agent.py" not in nuevos:
             return "el servidor no ha mandado el agente"
         for n, b in nuevos.items():             # que de verdad sea Python que se puede ejecutar
@@ -3585,7 +3589,7 @@ def actualizar_agente(cfg: dict, huella_servidor: str, carpeta: Path | None = No
         tmp.mkdir()
         for n, b in nuevos.items():
             (tmp / n).write_bytes(b)
-        if huella_agente(tmp) != r.get("huella"):
+        if huella_agente(tmp, nombres) != r.get("huella"):
             shutil.rmtree(tmp, ignore_errors=True)
             return "los archivos no han llegado bien (se reintentará)"
         for n in nuevos:                         # el de antes se guarda al lado por si hiciera falta volver

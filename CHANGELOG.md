@@ -3,6 +3,12 @@
 Cada versión publicada va firmada por José Murillo Rajo. Los servidores se actualizan solos (o desde el panel) y solo
 instalan versiones con esa firma. Lo más nuevo, arriba.
 
+## Próxima versión
+
+- **Los equipos vuelven a actualizarse solos:** la 3.1.14 añadió un archivo nuevo al agente y los agentes anteriores
+  no sabían guardarlo, así que se quedaban en «los archivos no han llegado bien». Ahora el servidor les manda primero
+  lo que conocen y, ya al día, piden el resto; y el agente acepta por sí solo los módulos nuevos que vengan después.
+
 ## 3.1.14 - 2027-01-01
 
 - **Buscar equipos en la red:** ya no salen por defecto los que protege OCTOPUS («Ver N ya protegidos»), botones

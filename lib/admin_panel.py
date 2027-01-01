@@ -4170,6 +4170,30 @@ def _paquete_agente():
     return _paquete_cache['huella'], _paquete_cache['archivos']
 
 
+# archivo del agente -> primera AGENT_VERSION (agentes/zerotouch_agent.py) que lo conoce: los agentes anteriores no
+# lo guardan ni lo cuentan. Al añadir un archivo al agente: súbele AGENT_VERSION y apúntalo aquí.
+ARCHIVOS_AGENTE_DESDE = {'octopus_recuperar_imagen.py': (3, 4)}
+
+
+def _version_tupla(v):
+    try:
+        return tuple(int(x) for x in str(v or '').strip().split('.')[:3])  # '3.3' -> (3, 3)
+    except ValueError:
+        return ()
+
+
+def _archivos_para_agente(archivos, huella, version_agente):
+    vt = _version_tupla(version_agente)
+    quitar = {n for n, desde in ARCHIVOS_AGENTE_DESDE.items() if vt and vt < desde}
+    if not quitar:
+        return archivos, huella
+    sub = {n: b for n, b in archivos.items() if n not in quitar}
+    h = hashlib.sha256()
+    for n in sorted(sub):
+        h.update(n.encode() + b'\0' + sub[n].replace(b'\r\n', b'\n') + b'\0')
+    return sub, h.hexdigest()[:16]
+
+
 @app.route('/api/agente/actualizacion', methods=['POST'])
 @limiter.exempt
 def api_agente_actualizacion():
@@ -4180,6 +4204,12 @@ def api_agente_actualizacion():
     if not _fun.activa('actualizar_agentes'):
         return jsonify({'error': 'apagado'}), 403
     huella, archivos = _paquete_agente()
+    # Un agente antiguo solo guarda (y cuenta en su huella) los archivos que él conoce: si se le manda uno nuevo, su
+    # cuenta no coincide y no se actualiza nunca (pasó con la 3.1.14 y octopus_recuperar_imagen.py). A esos se les
+    # manda lo que conocen; ya actualizados, piden el resto solos en la siguiente vuelta.
+    ua = request.headers.get('User-Agent', '')           # «octopus-agente/3.4»: la versión de quien pide, al momento
+    version = ua.split('/', 1)[1] if ua.startswith('octopus-agente/') else (row['agent_version'] if 'agent_version' in row.keys() else '')
+    archivos, huella = _archivos_para_agente(archivos, huella, version)
     log_audit(None, 'AGENTE_ACTUALIZA', f'{row["hostname"]} descarga el agente {huella}', request.remote_addr)
     return jsonify({'huella': huella, 'version': _av.version_local(),
                     'archivos': {n: base64.b64encode(b).decode() for n, b in archivos.items()}})

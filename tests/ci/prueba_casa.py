@@ -169,6 +169,35 @@ def unidad():
     chk(r.startswith("no se pudo") and b"def roto" not in (viejo / "zerotouch_agent.py").read_bytes(),
         "si llega un archivo roto, no se pone nada y sigue el de antes", r)
     _sh.rmtree(viejo, ignore_errors=True)
+    # un agente antiguo (no conoce un archivo nuevo del agente) también se pone al día: pasó con la 3.1.14, que
+    # añadió octopus_recuperar_imagen.py y el portátil se quedaba en «los archivos no han llegado bien» para siempre
+    nuevo_arch = next(iter(a.ARCHIVOS_AGENTE_DESDE))
+    sub, h_sub = a._archivos_para_agente(archivos, huella, "3.3")
+    chk(nuevo_arch not in sub and h_sub != huella and a._archivos_para_agente(archivos, huella, ag.AGENT_VERSION) == (archivos, huella),
+        "al agente antiguo se le manda solo lo que conoce; al nuevo, todo")
+    viejo = Path(_tf.mkdtemp())
+    conocidos = [n for n in ag.ARCHIVOS_AGENTE if n != nuevo_arch]
+    for n in conocidos:
+        if n in archivos:
+            (viejo / n).write_bytes(archivos[n].replace(b"AGENT_VERSION", b"AGENT_VERSION_VIEJA", 1) if n == "zerotouch_agent.py" else archivos[n])
+    guardado = ag.ARCHIVOS_AGENTE
+    ag.ARCHIVOS_AGENTE = conocidos
+    ag._https = lambda cfg, ruta, datos, timeout=0: {"huella": h_sub, "archivos": {n: _b64.b64encode(b).decode() for n, b in sub.items()}}
+    ag._ultimo_intento_actualizar[0] = 0
+    r = ag.actualizar_agente({}, h_sub, carpeta=viejo, reiniciar=False)
+    chk(r == "actualizado", "un agente antiguo se actualiza aunque el nuevo traiga un archivo más", r)
+    ag.ARCHIVOS_AGENTE = guardado
+    # y el agente nuevo acepta un módulo octopus_*.py que aún no conoce (para el próximo archivo que se añada)
+    extra = dict(archivos, **{"octopus_futuro.py": b"X = 1\n"})
+    import hashlib as _hl
+    hh = _hl.sha256()
+    for n in sorted(extra):
+        hh.update(n.encode() + b"\0" + extra[n] + b"\0")
+    ag._https = lambda cfg, ruta, datos, timeout=0: {"huella": hh.hexdigest()[:16], "archivos": {n: _b64.b64encode(b).decode() for n, b in extra.items()}}
+    ag._ultimo_intento_actualizar[0] = 0
+    r = ag.actualizar_agente({}, hh.hexdigest()[:16], carpeta=viejo, reiniciar=False)
+    chk(r == "actualizado" and (viejo / "octopus_futuro.py").exists(), "el agente acepta un módulo nuevo que aún no conoce", r)
+    _sh.rmtree(viejo, ignore_errors=True)
     chk(any(f["clave"] == "actualizar_agentes" and f["defecto"] for f in __import__("funciones").FUNCIONES),
         "«Los equipos se actualizan solos» viene encendida")
     # Ajustes → Funciones: un solo «Guardar cambios» para todo (antes, un botón por función)
