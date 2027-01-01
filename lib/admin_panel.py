@@ -3050,10 +3050,16 @@ def explorar(system_id):
     if not row:
         return redirect(url_for('restaurar'))
     est = dict(agentes.estado_equipo(row))
+    # las copias de máquinas virtuales se recuperan desde su página: aquí, solo las de archivos (si no, la más
+    # reciente —y la que se abría por defecto— podía ser la de una máquina virtual; prueba del 01/01/2027)
+    est['copias'] = [c for c in est['copias'] if 'vm' not in (c.get('tags') or [])]
     est['copias'] = _inc.marcar_copias(row['id'], est['copias'])
     limpia = _inc.ultima_limpia(est['copias'])
     # por defecto se abre la ultima copia LIMPIA (no una hecha durante un ataque)
     snapshot = request.args.get('copia') or (limpia['id'] if limpia else (est['copias'][0]['id'] if est['copias'] else None))
+    # el id largo de la copia también vale (sale la copia bien elegida y con su fecha)
+    snapshot = next((c['id'] for c in est['copias'] if snapshot and len(snapshot) >= 8
+                     and str(snapshot).startswith(c['id'])), snapshot)
     copia_sel = next((c for c in est['copias'] if c['id'] == snapshot), None)
     paths = (copia_sel or {}).get('paths') or (est.get('info') or {}).get('backup_paths') or []
     path = request.args.get('ruta') or ''

@@ -172,7 +172,9 @@ def marcar_copias(system_id, copias: list) -> list:
 
 def ultima_limpia(copias_marcadas: list):
     """La copia sana mas reciente. Mejor una copia normal de las carpetas (se restaura antes) que una completa."""
-    limpias = [c for c in copias_marcadas if not c.get("sospechosa") and "forense" not in (c.get("tags") or [])]
+    # ni la forense ni la de una máquina virtual, una base de datos o la nube (esas se recuperan en su sitio)
+    limpias = [c for c in copias_marcadas if not c.get("sospechosa")
+               and not ({"forense", "vm", "bd", "nube"} & set(c.get("tags") or []))]
     return next((c for c in limpias if "completa" not in (c.get("tags") or [])), None) or next(iter(limpias), None)
 
 
