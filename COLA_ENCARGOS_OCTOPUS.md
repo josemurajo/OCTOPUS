@@ -114,3 +114,18 @@ limpia. ¿Cómo se pasa la contraseña de la carpeta sin dejarla escrita en el d
 terminó bien? ¿Qué pasa con Secure Boot? ¿Y si wbadmin falla a medias (disco ya borrado)? Lado del panel: botón
 con riesgo («escribe el nombre del equipo»), solo administradores, y el aviso. Prueba para tests/ci que no necesite
 reiniciar nada. Respuesta en REVISION_ANTIGRAVITY_15.md. Sin commit ni push.
+
+## Encargo 16 — PENDIENTE
+He metido tu código de la revisión 15 (commit d894ad8): agentes/octopus_recuperar_imagen.py (con cambios pequeños:
+stdin a DEVNULL, «set OCT_OK_RED=1& goto» sin espacio, la copia de winre.wim dentro del try), la orden
+/webhook/imagen-recuperar y `_limpiar_recuperacion_imagen` al arrancar el agente, `recuperacion_imagen` en
+info_equipo, y en el panel `_pedir_recuperar_imagen`, `_vigilar_recuperacion`, `_preparar_carpeta_imagenes` (cambia
+la contraseña al acabar), `leer_log_recuperacion`, avisos OCT-IMG-02/03 y la tarjeta roja de templates/imagen.html.
+Prueba: tests/ci/prueba_recuperar_imagen.py. Esta vez ESCRIBE TÚ el código (en tu carpeta, sin commit ni push):
+  1. Revisa mi integración y arregla lo que esté MAL (sobre todo: ¿`_vigilar_recuperacion` puede dar por buena una
+     recuperación vieja o de otra orden? ¿qué pasa si el panel se reinicia a mitad (se pierde el hilo que vigila)?
+     ¿la carpeta se comparte con permiso de escritura para que WinRE deje el log?).
+  2. Conecta la doble aprobación (lib/seguridad.py, `_pedir_aprobacion` y cómo se ejecutan las acciones aprobadas)
+     a «Recuperar la imagen a distancia» cuando esté encendida.
+  3. Añade a tests/ci lo que pruebe tus cambios.
+Deja en REVISION_ANTIGRAVITY_16.md la lista de archivos que has cambiado y por qué. Yo lo reviso, lo pruebo y lo subo.
