@@ -3,7 +3,7 @@
 Cada versión publicada va firmada por José Murillo Rajo. Los servidores se actualizan solos (o desde el panel) y solo
 instalan versiones con esa firma. Lo más nuevo, arriba.
 
-## Próxima versión
+## 3.1.15 - 2027-01-01
 
 - **Los equipos vuelven a actualizarse solos:** la 3.1.14 añadió un archivo nuevo al agente y los agentes anteriores
   no sabían guardarlo, así que se quedaban en «los archivos no han llegado bien». Ahora el servidor les manda primero
