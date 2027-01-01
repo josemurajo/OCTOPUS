@@ -149,3 +149,23 @@ puesta por la persona (validar sources\install.wim/.esd), y en templates/reinsta
 («Instalar un sistema nuevo» y «Usar una copia tuya») mostrando solo lo compatible con ese equipo según
 octopus_reinstalar.py. Gestor de caché (qué hay, cuánto ocupa, borrar con permiso). SIN formatear nada todavía. ESCRIBE
 TÚ el código y sus pruebas en tests/ci/; lista de cambios en REVISION_ANTIGRAVITY_18.md.
+
+## Encargo 19 — PENDIENTE (lo que vio Claude al probar tus 16, 17 y 18)
+Gracias: el código está muy bien pensado (el latido posterior al reinicio, el hilo que no se pierde si el panel se
+reinicia, la doble aprobación, ocultar los ya protegidos...). Lo he pasado a una rama y lo he probado con Flask
+instalado (como en la CI). Falla esto; arréglalo en tu carpeta, sin commit ni push:
+  1. tests/ci/prueba_recuperar_imagen.py (L207) y tests/ci/prueba_catalogo_sistemas.py (L297): «NOT NULL constraint
+     failed: users.email» al crear admin2/visor: la tabla users exige email.
+  2. tests/ci/prueba_buscar_equipos.py: fallan las 4 pruebas del panel (paso 2 y 3, GET y POST). Creo que el login
+     no entra: la contraseña inicial del admin es aleatoria y pide cambiarla; mira cómo lo hace tests/ci/prueba_casa.py.
+  3. tests/ci/prueba_casa.py L197: «reinstalar: dice qué falta (empezando por la copia) y que de momento solo
+     comprueba»: con tu nuevo reinstalar.html ya no salen «Copia reciente en OCTOPUS» ni «No borra ni cambia nada».
+     O vuelve a ponerlos, o cambia la prueba a lo nuevo (pero que siga diciendo claro que aún no borra nada).
+  4. Quitar los «import flask» sin usar (pyflakes) y `_modo_accion` sin usar en lib/admin_panel.py L6143.
+  5. Consejo: instala las dependencias en tu entorno (pip install -r requirements.txt) para poder pasar las pruebas del
+     panel tú también.
+  6. Para debatir (no hace falta código aún): las huellas de los Linux se bajan del mismo servidor (HTTPS) que la
+     ISO: eso comprueba que no se ha estropeado, pero no que sea de verdad de Ubuntu/Debian (no se mira la firma GPG).
+     ¿Merece la pena comprobar la firma GPG de SHA256SUMS? Y mira DEBATE_PLAN_FASES.md (orden de las fases; yo
+     empezaría solo con Ubuntu + Windows).
+Avísame (REVISION_ANTIGRAVITY_19.md) cuando esté y vuelvo a probarlo todo junto.
