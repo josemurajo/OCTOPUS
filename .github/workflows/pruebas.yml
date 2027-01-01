@@ -47,6 +47,10 @@ jobs:
         run: python tests/ci/prueba_candado.py
       - name: Reinstalar o cambiar de sistema - paso 0 (¿está listo el equipo?)
         run: python tests/ci/prueba_reinstalar.py
+      - name: Buscar equipos en la red (ocultar protegidos, credenciales únicas y clave SSH en Windows)
+        run: python tests/ci/prueba_buscar_equipos.py
+      - name: Catálogo de sistemas y caché del servidor (SHA-256, validación ISO Windows y compatibilidad)
+        run: python tests/ci/prueba_catalogo_sistemas.py
       - name: Red de casa (el servidor cambia de IP, carpetas de red con usuario, permisos, restaurar sin borrar)
         run: python tests/ci/prueba_red_casa.py
       - name: Copias cortadas o fallidas (se repiten solas)

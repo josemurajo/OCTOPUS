@@ -150,5 +150,5 @@ def rutas_servidor(base: Path, datos: Path, bovedas) -> list:
     # Administradores: lo que se crea después lo hereda así (revisión de Antigravity, 29/12/2026: con «leer» para los
     # usuarios en la carpeta principal, el .env con las contraseñas quedaba a la vista). Solo los registros se leen.
     r = [(base, False), (base / "data", False), (datos, False), (datos / "logs", True),
-         (base / "version_anterior", False)]
+         (base / "version_anterior", False), (base / "sistemas", False)]
     return r + [(b, False) for b in bovedas]

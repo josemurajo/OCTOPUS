@@ -72,6 +72,8 @@ def generar_winpeshl() -> str:
 def _validar_texto_cmd(valor: str, nombre: str) -> str:
     if _RE_PROHIBIDO_CMD.search(valor):
         raise ValueError(f"{nombre} contiene caracteres que no se pueden usar en el guion de recuperación")
+    if not valor.isascii():
+        raise ValueError(f"{nombre} solo puede llevar caracteres ASCII en el guion de recuperación")
     return valor.replace("%", "%%")
 
 
@@ -106,12 +108,13 @@ def generar_cmd(version: str, destino: str, maquina: str, run_id: str,
         "wpeinit >> %OCT_LOCAL_LOG% 2>&1",
     ]
     if es_red:
+        net_cmd = (f'net use "{destino}" "{clv_e}" /user:"{usr_e}"' if usr_e else f'net use "{destino}"')
         lineas += [
             "wpeutil InitializeNetwork >> %OCT_LOCAL_LOG% 2>&1",
             f'set "OCT_DEST={destino}"',
             "set OCT_OK_RED=0",
             "for /L %%i in (1,1,15) do (",
-            f'  net use "{destino}" "{clv_e}" /user:"{usr_e}" >> %OCT_LOCAL_LOG% 2>&1 && (set OCT_OK_RED=1& goto :red_ok)',
+            f"  {net_cmd} >> %OCT_LOCAL_LOG% 2>&1 && (set OCT_OK_RED=1& goto :red_ok)",
             "  ping -n 4 127.0.0.1 >nul",
             ")",
             ":red_ok",
@@ -382,7 +385,7 @@ def preparar_y_reiniciar(state_dir: Path, version: str, destino: str, run_id: st
                    f"OCTOPUS: recuperando la imagen de disco en {seg} s. Guarda lo que tengas abierto."], timeout=30)
         if rs.returncode != 0:
             raise RuntimeError("No se pudo programar el reinicio: " + (rs.stdout + rs.stderr)[-200:])
-        return {"status": "success", "run_id": run_id, "version": version,
+        return {"status": "success", "run_id": run_id, "version": version, "maquina": maquina,
                 "message": f"Listo: el equipo se reinicia en {seg} s para recuperar la imagen {version}."}
     except Exception as exc:
         if montado:

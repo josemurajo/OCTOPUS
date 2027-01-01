@@ -109,11 +109,32 @@ def latido(row: sqlite3.Row, ip: str, version: str = "") -> None:
     conn.close()
 
 
+def ultimo_latido(equipo: str) -> float:
+    """Marca de tiempo (epoch) del último latido recibido del equipo (memoria o BD); 0.0 si nunca ha hablado."""
+    objetivo = (equipo or "").lower()
+    if not objetivo:
+        return 0.0
+    ts_mem = 0.0
+    with _lock:
+        for k, v in _ultimo_visto.items():
+            if k.lower() == objetivo and v > ts_mem:
+                ts_mem = float(v)
+    conn = _db()
+    row = conn.execute("SELECT last_seen_ts FROM systems WHERE lower(hostname) = lower(?)", (equipo,)).fetchone()
+    conn.close()
+    ts_db = float(row["last_seen_ts"] or 0.0) if row else 0.0
+    return max(ts_mem, ts_db)
+
+
 def en_linea(equipo: str) -> bool:
     ahora = time.time()
+    objetivo = (equipo or "").lower()
+    if not objetivo:
+        return False
     with _lock:
-        if ahora - _ultimo_visto.get(equipo, 0) < SEGUNDOS_EN_LINEA:
-            return True
+        for k, v in _ultimo_visto.items():
+            if k.lower() == objetivo and ahora - v < SEGUNDOS_EN_LINEA:
+                return True
     conn = _db()
     row = conn.execute("SELECT last_seen_ts FROM systems WHERE lower(hostname) = lower(?)", (equipo,)).fetchone()
     conn.close()

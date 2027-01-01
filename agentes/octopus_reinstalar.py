@@ -267,7 +267,19 @@ def evaluar(d: dict, so: str | None = None) -> dict:
             punto("ok", "Memoria", f"{ram:.1f} GB.")
         no = {"macos": "macOS solo se puede poner en un Mac (lo dice la licencia de Apple)."}
     listo = not any(p["estado"] == "falta" for p in puntos) and bool(destinos)
+    if so == "darwin":
+        capacidades = {"so": "macos", "uefi": True, "tpm2": False, "secure_boot": False,
+                       "ram_gb": round(ram, 1), "win11": False,
+                       "arquitectura": str(d.get("arquitectura") or "").lower(),
+                       "chip": str(d.get("chip") or "")}
+    else:
+        capacidades = {"so": "windows" if so == "windows" else "linux",
+                       "uefi": bool(d.get("uefi")), "tpm2": bool(tpm2),
+                       "secure_boot": bool(d.get("secure_boot")),
+                       "ram_gb": round(ram, 1), "win11": bool(win11),
+                       "arquitectura": str(d.get("arquitectura") or "").lower()}
     return {"listo": listo, "puntos": puntos, "destinos": destinos, "no_se_puede": no,
+            "capacidades": capacidades,
             "equipo": " ".join(x for x in (d.get("fabricante"), d.get("modelo")) if x) or "",
             "sistema": d.get("sistema", "")}
 

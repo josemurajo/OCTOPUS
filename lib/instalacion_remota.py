@@ -68,6 +68,11 @@ exit $RC
 '''
 
 
+def tiene_clave_servidor() -> bool:
+    """True si este servidor ya tiene creada su clave SSH propia (ed25519)."""
+    return CLAVE.is_file() and Path(str(CLAVE) + ".pub").is_file()
+
+
 def _clave_servidor() -> None:
     """Clave SSH propia del servidor (ed25519), para volver a entrar en los equipos sin contrasena."""
     if CLAVE.is_file():
@@ -255,16 +260,23 @@ def instalar(equipo: str, so: str, ip: str, usuario: str, password: str, paquete
 
 def instalar_windows(equipo: str, ip: str, usuario: str, password: str, paquete: bytes, paso, en_linea) -> tuple[bool, str]:
     """Windows 10/11 o Server con el «Servidor OpenSSH» activado: se copia el mismo instalador del panel y se ejecuta.
-    El usuario tiene que ser administrador del equipo (por SSH, Windows le da permisos completos)."""
-    if not password:
-        return False, "Hace falta la contrasena de un administrador del equipo Windows."
+    El usuario tiene que ser administrador del equipo (por SSH, Windows le da permisos completos).
+    Si la contraseña viene vacía, intenta entrar con la clave SSH propia del servidor (si ya existe y está autorizada)."""
+    usar_clave = not password
+    if usar_clave and not tiene_clave_servidor():
+        return False, ("Hace falta la contraseña de un administrador del equipo Windows "
+                       "(Windows bloquea las contraseñas en blanco por red y este servidor aún no tiene clave SSH propia).")
     carpeta_win = f"C:\\Windows\\Temp\\octopus_inst_{secrets.token_hex(6)}"
     carpeta_sftp = "/" + carpeta_win.replace("\\", "/")     # el SFTP de Windows usa /C:/Windows/...
     paso(f"Conectando con {ip} (Windows, SSH)...")
     try:
-        con = _Conexion(ip, usuario, password)
+        con = _Conexion(ip, usuario, password, usar_clave=usar_clave)
     except ErrorSSH as exc:
         if str(exc) == "auth":
+            if usar_clave:
+                return False, ("La clave SSH del servidor no ha sido aceptada en ese equipo Windows "
+                               "(Windows bloquea contraseñas en blanco por red). Escribe la contraseña o autoriza antes "
+                               "la clave pública del servidor.")
             return False, "Usuario o contrasena incorrectos (en Windows: usa EQUIPO\\usuario o el usuario de la cuenta local)."
         if str(exc).startswith("red"):
             return False, (f"No se puede llegar a {ip} por SSH. En Windows hay que activar el «Servidor OpenSSH» "
@@ -299,7 +311,8 @@ def instalar_windows(equipo: str, ip: str, usuario: str, password: str, paquete:
     paso("Instalado. Esperando a que el equipo se conecte...")
     for _ in range(60):
         if en_linea():
-            return True, f"{equipo} instalado y conectado."
+            como = " (se entró con la clave SSH del servidor)" if usar_clave else ""
+            return True, f"{equipo} instalado y conectado{como}."
         time.sleep(2)
     return False, "Se instalo, pero el equipo no se ha conectado al servidor. Revisa que llega a este servidor (puerto 8080)."
 

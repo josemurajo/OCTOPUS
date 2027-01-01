@@ -5,6 +5,14 @@ instalan versiones con esa firma. Lo más nuevo, arriba.
 
 ## Próxima versión (sin publicar todavía)
 
+- **Buscar equipos en la red:** ya no salen por defecto los que protege OCTOPUS («Ver N ya protegidos»), botones
+  «Seleccionar todos / Ninguno / Solo los que tienen SSH», «Mismo usuario y contraseña para todos» y, si el servidor
+  tiene su clave SSH, la contraseña puede ir vacía (también en Windows, avisando). Código de Antigravity (encargo 17).
+- **Reinstalar o cambiar de sistema (en pruebas, aún no borra nada):** catálogo de sistemas con su huella oficial,
+  descarga bajo demanda a una carpeta del servidor, la ISO oficial de Windows la pone la persona, y botones solo con
+  lo que vale para cada equipo. Código de Antigravity (encargo 18).
+- **Recuperar el ordenador entero a distancia:** doble aprobación, no se da por terminada antes de que el equipo
+  vuelva de verdad, y el progreso no se pierde si el panel se reinicia (encargo 16).
 - **Recuperar el ordenador entero a distancia (en pruebas):** en la página «Imagen de disco», un botón con
   riesgo (hay que escribir el nombre del equipo) hace que un Windows que todavía arranca se reinicie una sola vez en
   su menú de recuperación, se conecte solo a la carpeta de la imagen y la ponga, sin nadie delante. Antes de borrar

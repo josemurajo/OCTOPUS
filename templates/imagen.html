@@ -71,24 +71,45 @@
   <ul class="small">{% for t in trabajos %}<li>{{ {'ok': '✔', 'error': '✘', 'en_curso': '⏳'}.get(t.estado, '') }} {{ t.mensaje or t.tipo }}</li>{% endfor %}</ul>{% endif %}
 </div>
 
+{% set rec = im.recuperacion or {} %}
+{% if rec.estado %}
+<div class="card" style="border:2px solid {{ 'var(--verde, #2e7d32)' if rec.estado == 'ok' else ('var(--rojo, #c62828)' if rec.estado == 'error' else 'var(--amarillo, #ed6c02)') }}">
+  <h2>Estado de la recuperación a distancia</h2>
+  {% if rec.estado not in ('ok', 'error') %}
+  <div class="notice atencion"><strong>En marcha: {{ {'preparando': 'preparándolo', 'reiniciando': 'reiniciando el equipo',
+    'winre_inicio': 'el equipo está en su menú de recuperación', 'restaurando': 'poniendo la imagen (una o dos horas)',
+    'reiniciando_vuelta': 'imagen puesta, esperando a que arranque Windows'}.get(rec.estado, rec.estado) }}</strong>
+    No apagues el equipo ni quites el cable de red.</div>
+  {% elif rec.estado == 'ok' %}
+  <div class="notice ok"><strong>Recuperación terminada:</strong> {{ rec.detalle or ('Imagen del ' ~ fecha_img(rec.version or '') ~ ' recuperada.') }}</div>
+  {% else %}
+  <div class="notice problema"><strong>La recuperación a distancia no terminó bien:</strong> {{ rec.detalle or 'Error desconocido.' }}</div>
+  {% if puede_actuar() and not rec.visto_error %}
+  <form method="post" style="margin-top:8px">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="accion" value="quitar_aviso_rec">
+    <button class="btn" type="submit">Marcar como revisado (quitar aviso)</button>
+  </form>
+  {% endif %}
+  {% endif %}
+</div>
+{% endif %}
+
 {% if info and info.versiones and puede_actuar() %}
 <div class="card" style="border:2px solid var(--rojo, #c62828)">
   <h2>Recuperar el ordenador entero a distancia</h2>
-  {% set rec = im.recuperacion or {} %}
-  {% if rec.estado and rec.estado not in ('ok', 'error') %}
-  <div class="notice atencion"><strong>En marcha: {{ {'preparando': 'preparándolo', 'reiniciando': 'reiniciando el equipo',
-    'winre_inicio': 'el equipo está en su menú de recuperación', 'restaurando': 'poniendo la imagen (una o dos horas)'}.get(rec.estado, rec.estado) }}</strong>
-    No apagues el equipo ni quites el cable de red.</div>
-  {% endif %}
   <p><strong>Borra todo el disco C: del equipo</strong> y lo deja como estaba el día de la imagen. Lo posterior se
     recupera después con OCTOPUS. Necesita que Windows arranque todavía, el cable de red puesto y, si es un portátil,
     el cargador. Si algo falla antes de empezar, el equipo vuelve solo a como estaba.</p>
+  {% if necesita_doble_aprobacion %}
+  <p class="hint"><strong>Doble aprobación encendida:</strong> al pulsar, la orden quedará pendiente hasta que otro
+    administrador la apruebe en Ajustes → Pendiente de aprobar.</p>
+  {% endif %}
   <form method="post" data-confirm="Se borrará todo el disco C: de {{ s.hostname }} y quedará como el día de la imagen. ¿Seguro?" data-si="Sí, recuperar">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="accion" value="recuperar">
     <label>Imagen <select name="version">{% for v in info.versiones %}<option value="{{ v }}">{{ fecha_img(v) }}</option>{% endfor %}</select></label>
     <label>Para confirmar, escribe el nombre del equipo: <strong>{{ s.hostname }}</strong>
       <input name="confirmar" required autocomplete="off" placeholder="{{ s.hostname }}"></label>
-    <button class="btn btn-danger" type="submit">Recuperar la imagen a distancia (borra C:)</button>
+    <button class="btn btn-danger" type="submit" {{ 'disabled' if rec.estado and rec.estado not in ('ok', 'error') }}>Recuperar la imagen a distancia (borra C:)</button>
   </form>
 </div>
 {% endif %}

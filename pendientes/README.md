@@ -191,13 +191,21 @@ Falta (comprobado que son de verdad o muy probables; por orden):
 > **Plan por fases acordado por José y Antigravity (01/01/2027).** Cada fase: código (lo escribe Antigravity en su
 > carpeta), pruebas en tests/ci/ que no toquen el arranque ni reinicien, revisión, y después prueba en el HP 650.
 >
+> **Orden consensuado Claude ↔ Antigravity (DEBATE_PLAN_FASES.md, 01/01):** 1) subir 16-19 y probar sin riesgo
+> «Buscar equipos» y «Pasar a un ordenador nuevo» entre dos equipos reales (Windows ↔ VM Ubuntu) → 2) probar la fase
+> 1 en el HP 650 (puerta de salida antes de ningún arranque nuevo) → 3) fase 3 mínima: Ubuntu 24.04 LTS con URL fija
+> y SHA-256 dentro del catálogo firmado (la firma GPG la comprobamos nosotros al actualizarlo) + ISO de Windows con
+> firma Authenticode de Microsoft → 4) fase 5 Windows limpio (boot.wim de la ISO + unattend.xml + mismo truco) →
+> 5) fase 4 Windows ↔ Ubuntu → 6) fase 6 despliegues (agente en los ya protegidos, SSH en Linux/Mac, PXE/USB; «solo
+> en redes propias»).
+>
 > - **Fase 1** ✅ (en main, falta versión y prueba real): recuperar la imagen de disco de Windows a distancia (WinRE
 >   temporal de un solo uso, revisión 15).
-> - **Fase 2** ⬜ «Buscar equipos en la red»: ocultar por defecto los que ya protege OCTOPUS («Ver N ya protegidos»),
+> - **Fase 2** ✅ (en main, encargo 17) «Buscar equipos en la red»: ocultar por defecto los que ya protege OCTOPUS («Ver N ya protegidos»),
 >   «Seleccionar todos / ninguno / solo los que tienen SSH», «Mismo usuario y contraseña para todos», «vacía = entrar
 >   con la clave SSH del servidor» (revisar que_falta() en Windows). Las contraseñas, solo en memoria y una vez.
 >   Preparar el selector «Solo instalar OCTOPUS» / «Instalar y desplegar un sistema o equipo modelo».
-> - **Fase 3** ⬜ Catálogo de sistemas (lib/catalogo_sistemas.py, JSON pequeño) + caché en <instalación>/sistemas/
+> - **Fase 3** 🟡 (en main, encargo 18; falta dejarla mínima) Catálogo de sistemas (lib/catalogo_sistemas.py, JSON pequeño) + caché en <instalación>/sistemas/
 >   (solo SYSTEM/Administradores) + botones en reinstalar.html solo con lo compatible con ESE equipo (Windows 11 solo
 >   con TPM 2.0 y Secure Boot; macOS nunca fuera de un Mac). Linux oficiales (Ubuntu LTS, Debian, Fedora, Mint) con su
 >   enlace y su huella SHA-256 oficial, descargados bajo demanda y con permiso; Windows: la ISO oficial la pone la

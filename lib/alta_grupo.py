@@ -50,16 +50,43 @@ def alta(db_file: str, equipo: dict, grupo: str, quien: str = "", user_id=None) 
     return sid
 
 
-def que_falta(equipo: dict, usuario: str, password: str) -> str:
-    """Por que no se puede instalar a distancia ahora mismo ("" si se puede)."""
-    if not usuario or (not password and equipo["so"] == "windows"):
-        return ("Dado de alta. Falta instalarlo: no se escribió usuario/contraseña para su grupo. "
+def _servidor_tiene_clave_ssh() -> bool:
+    try:
+        import instalacion_remota
+        return instalacion_remota.tiene_clave_servidor()
+    except Exception:
+        return False
+
+
+def que_falta(equipo: dict, usuario: str, password: str, tiene_clave_ssh: bool | None = None) -> str:
+    """Por que no se puede instalar a distancia ahora mismo ("" si se puede).
+    En Windows, la contraseña vacía solo se acepta si el servidor ya tiene clave SSH propia (Windows bloquea
+    cuentas sin contraseña por red, así que solo funcionará si esa clave está autorizada en el equipo)."""
+    if not usuario:
+        return ("Dado de alta. Falta instalarlo: no se escribió usuario para su grupo. "
                 "Usa «Instalar» en su ficha.")
+    if not password and equipo["so"] == "windows":
+        con_clave = _servidor_tiene_clave_ssh() if tiene_clave_ssh is None else bool(tiene_clave_ssh)
+        if not con_clave:
+            return ("Dado de alta. Falta instalarlo: en Windows hace falta contraseña (Windows bloquea las "
+                    "contraseñas en blanco por red y este servidor aún no tiene clave SSH propia). "
+                    "Usa «Instalar» en su ficha.")
     if not equipo.get("ssh"):
         return ("No tiene SSH activado, así que no se puede instalar a distancia. "
                 + ("En Windows: activa el «Servidor OpenSSH» o usa el instalador de doble clic de su ficha."
                    if equipo["so"] == "windows" else "Activa SSH en el equipo o usa el instalador de su ficha."))
     return ""
+
+
+def aviso_windows_clave_vacia(equipos: list[dict], tiene_clave_ssh: bool) -> str:
+    """Aviso claro para la pantalla de credenciales cuando hay equipos Windows seleccionados."""
+    if not any(q.get("so") == "windows" for q in (equipos or [])):
+        return ""
+    if tiene_clave_ssh:
+        return ("Aviso en Windows: Windows bloquea las contraseñas en blanco por red. Dejarla vacía solo "
+                "funcionará en los Windows donde ya esté autorizada la clave SSH de este servidor.")
+    return ("Aviso en Windows: este servidor aún no tiene clave SSH propia y Windows bloquea las contraseñas "
+            "en blanco por red, así que para los equipos Windows hace falta escribir la contraseña.")
 
 
 def instalar(db_file: str, sid: int, equipo: dict, usuario: str, password: str, solo_clave: bool = False,

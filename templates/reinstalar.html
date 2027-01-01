@@ -1,18 +1,19 @@
 {% extends "base.html" %}
 {% block title %}Reinstalar o cambiar de sistema · {{ s.hostname }}{% endblock %}
 {% block content %}
-{# Paso 0 de «Reinstalar o cambiar de sistema» (lib/admin_panel.py: equipo_reinstalar; agentes/octopus_reinstalar.py) #}
+{# Fases 0 y 3 de «Reinstalar o cambiar de sistema» (lib/admin_panel.py: equipo_reinstalar; lib/catalogo_sistemas.py; agentes/octopus_reinstalar.py) #}
 <p class="small"><a href="{{ url_for('equipo', system_id=s.id) }}">← {{ s.hostname }}</a></p>
 <h1>Reinstalar o cambiar de sistema</h1>
 <p class="lead">Poner de nuevo el sistema de <strong>{{ s.hostname }}</strong>, o cambiarlo, sin ir al equipo, y que
   vuelvan solos sus archivos de la última copia.</p>
 
-<div class="notice atencion"><strong>En pruebas: de momento solo se comprueba</strong>
-  Esta pantalla mira si el equipo está listo y qué se le podría poner. No borra ni cambia nada. La reinstalación de
-  verdad llegará por partes, probada antes en un equipo de pruebas.</div>
+<div class="notice atencion"><strong>En pruebas: todavía no se formatea ni borra nada</strong>
+  Esta pantalla comprueba el equipo, te enseña qué sistemas son compatibles con <strong>{{ s.hostname }}</strong> y te
+  permite dejarlos descargados en la caché del servidor. No borra ni cambia nada todavía: el cambio de sistema real
+  llegará en la siguiente fase.</div>
 
 {% if error %}
-<div class="notice problema"><strong>No he podido mirar el equipo</strong>{{ error }}</div>
+<div class="notice problema"><strong>No he podido mirar el equipo</strong> {{ error }}</div>
 {% endif %}
 
 <div class="card hero {{ 'ok' if listo else 'atencion' }}">
@@ -31,21 +32,210 @@
   </ul>
 </div>
 
-{% if info.destinos or info.no_se_puede %}
+{# =================================================== BLOQUE 1: Instalar un sistema nuevo (solo compatibles) #}
 <div class="card">
-  <h2>Qué se le podría poner</h2>
-  <ul class="pasos-lista">
-    {% for k, t in (info.destinos or {}).items() %}
-    <li><span class="cuando"><span class="pill ok">Se puede</span></span><span>{{ t }}</span></li>
+  <h2>1. Instalar un sistema nuevo (oficial)</h2>
+  <p class="muted small">Solo aparecen los sistemas compatibles con el hardware de <strong>{{ s.hostname }}</strong>.
+    OCTOPUS no trae sistemas metidos dentro: se descargan del fabricante solo cuando tú das permiso y comprobando su huella SHA-256.</p>
+
+  {% if opciones.solo_macos %}
+  <div class="notice atencion"><strong>Este equipo es un Mac</strong> — {{ opciones.solo_macos }}</div>
+  {% elif opciones.nuevos %}
+  <div class="grid" style="grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap:12px; margin-top:12px">
+    {% for os_item in opciones.nuevos %}
+    {% set job = trabajos_sis.get(os_item.id) %}
+    <div class="card" style="margin:0; background:var(--bg)">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px">
+        <h3 style="margin:0">{{ os_item.nombre }}</h3>
+        {% if os_item.en_cache %}
+        <span class="pill ok">En caché ({{ os_item.cache.tamano_texto }})</span>
+        {% elif job and job.estado == 'en_curso' %}
+        <span class="pill atencion">{{ job.porcentaje }} %</span>
+        {% else %}
+        <span class="pill">~{{ (os_item.tamano_aprox_mb / 1024) | round(1) if os_item.tamano_aprox_mb >= 1024 else os_item.tamano_aprox_mb }} {{ 'GB' if os_item.tamano_aprox_mb >= 1024 else 'MB' }}</span>
+        {% endif %}
+      </div>
+      <p class="small muted" style="margin:6px 0 10px">{{ os_item.resumen }}</p>
+
+      {% if job and job.estado == 'en_curso' %}
+      <div style="background:var(--line); border-radius:6px; height:10px; overflow:hidden; margin:8px 0">
+        <div style="background:var(--accent); height:10px; width:{{ job.porcentaje }}%"></div></div>
+      <p class="small muted">{{ job.mensaje }}</p>
+      {% elif job and job.estado == 'error' %}
+      <p class="small" style="color:var(--bad)">{{ job.mensaje }}</p>
+      {% endif %}
+
+      {% if os_item.en_cache %}
+      <p class="small" style="margin:6px 0"><strong>Listo en la caché del servidor</strong>
+        <span class="muted">(SHA-256 <code class="mono">{{ os_item.cache.sha256_corto }}</code>).</span></p>
+      <button class="btn" type="button" disabled title="Disponible en las fases 4 y 5 (sin formatear nada todavía)">Cambiar a {{ os_item.nombre }} (próxima fase)</button>
+      {% elif puede_actuar() and os_item.descarga_auto %}
+      <form method="post" action="{{ url_for('sistemas_cache_descargar') }}" data-confirm="¿Descargar {{ os_item.nombre }} oficial al servidor (~{{ os_item.tamano_aprox_mb }} MB)? Se comprobará su huella SHA-256 oficial." data-si="Sí, descargar">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="sistema_id" value="{{ os_item.id }}">
+        <input type="hidden" name="volver" value="{{ url_for('equipo_reinstalar', system_id=s.id) }}">
+        <button class="btn btn-primary" type="submit" {{ 'disabled' if job and job.estado == 'en_curso' }}>Descargar al servidor</button>
+      </form>
+      {% elif puede_actuar() and os_item.familia == 'windows' %}
+      <p class="small" style="margin:0 0 8px"><a href="{{ os_item.pagina_oficial }}" target="_blank" rel="noopener">1. Descargar ISO oficial en Microsoft →</a></p>
+      <details>
+        <summary class="btn">2. Poner la ISO de {{ 'Windows 11' if os_item.id == 'windows-11' else 'Windows 10' }} en OCTOPUS</summary>
+        <div style="margin-top:10px">
+          <div class="field" style="margin-bottom:10px">
+            <label for="iso_file_{{ os_item.id }}">Subir el archivo <code>.iso</code> desde tu navegador</label>
+            <input type="file" id="iso_file_{{ os_item.id }}" accept=".iso" class="iso-file-input" data-sid="{{ os_item.id }}">
+            <button type="button" class="btn btn-primary btn-subir-iso" data-sid="{{ os_item.id }}" style="margin-top:6px">Subir y comprobar ISO</button>
+            <p class="small muted iso-progreso" id="iso_prog_{{ os_item.id }}" style="margin-top:6px"></p>
+          </div>
+          <form method="post" action="{{ url_for('sistemas_cache_windows_iso') }}" style="border-top:1px solid var(--line); padding-top:8px">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="sistema_id" value="{{ os_item.id }}">
+            <input type="hidden" name="volver" value="{{ url_for('equipo_reinstalar', system_id=s.id) }}">
+            <label class="small" for="ruta_{{ os_item.id }}">O escribe la ruta si la ISO ya está en el servidor:</label>
+            <input type="text" id="ruta_{{ os_item.id }}" name="ruta_iso" placeholder="D:\Descargas\Win11_Spanish_x64.iso" style="margin:4px 0 6px">
+            <button class="btn" type="submit">Comprobar y guardar desde esa ruta</button>
+          </form>
+        </div>
+      </details>
+      {% endif %}
+    </div>
     {% endfor %}
-    {% for k, t in (info.no_se_puede or {}).items() %}
-    <li><span class="cuando"><span class="pill problema">No</span></span><span>{{ t }}</span></li>
+  </div>
+  {% else %}
+  <p class="muted">{{ 'Enciende el equipo para ver qué sistemas nuevos admite.' if error else 'Este equipo no admite instalar un sistema nuevo a distancia (mira las comprobaciones de arriba).' }}</p>
+  {% endif %}
+
+  {% if opciones.no_compatibles %}
+  <details style="margin-top:12px">
+    <summary class="small muted">Por qué no aparecen otros sistemas ({{ opciones.no_compatibles | length }})</summary>
+    <ul class="pasos-lista" style="margin-top:8px">
+      {% for x in opciones.no_compatibles %}
+      <li><span class="cuando"><span class="pill problema">No</span></span>
+        <span><strong>{{ x.nombre }}</strong> — {{ x.motivo }}</span></li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</div>
+
+{# =================================================== BLOQUE 2: Usar una copia tuya ya hecha #}
+<div class="card">
+  <h2>2. Usar una copia tuya ya hecha</h2>
+  <p class="muted small">En lugar de un sistema limpio desde cero, puedes dejar <strong>{{ s.hostname }}</strong> como una copia que ya hiciste con OCTOPUS (con tus programas ya puestos).</p>
+  {% if opciones.copias_propias %}
+  <ul class="pasos-lista" style="margin-top:10px">
+    {% for cp in opciones.copias_propias %}
+    <li>
+      <span class="cuando"><span class="pill {{ 'ok' if cp.disponible else 'atencion' }}">{{ 'Listo' if cp.disponible else 'Falta copia' }}</span></span>
+      <span>
+        <strong>{{ cp.titulo }}</strong> — {{ cp.texto }}
+        {% if cp.tipo == 'imagen_windows' %}
+        <div style="margin-top:6px"><a class="btn" href="{{ url_for('equipo_imagen', system_id=s.id) }}">Ir a «Imagen de disco» →</a></div>
+        {% else %}
+        <div style="margin-top:6px"><button class="btn" type="button" disabled title="Disponible en la fase 4 (sin formatear nada todavía)">Usar este equipo modelo (próxima fase)</button></div>
+        {% endif %}
+      </span>
+    </li>
     {% endfor %}
   </ul>
-  <p class="hint" style="margin-top:10px">Cómo será: con el sistema actual funcionando, OCTOPUS deja preparado en el disco
-    el sistema nuevo y un rescate firmado, y reinicia una sola vez desde el rescate (si algo falla antes de borrar, el
-    equipo vuelve solo a su sistema de siempre). Al terminar se instala OCTOPUS solo y vuelven tus archivos.</p>
+  {% else %}
+  <p class="muted small">Todavía no hay ninguna copia completa compatible para este equipo. Para crear un equipo modelo Linux, activa la «Copia completa» en la ficha de cualquier equipo Linux.</p>
+  {% endif %}
 </div>
-{% endif %}
+
+{# =================================================== BLOQUE 3: Gestor de caché del servidor #}
+<div class="card">
+  <h2>Caché de sistemas en este servidor</h2>
+  <p class="muted small">Carpeta protegida (solo sistema y administradores): <code class="mono">{{ cache.carpeta }}</code> ·
+    Ocupado: <strong>{{ cache.total_texto }}</strong> · Libre en disco: <strong>{{ cache.libre_gb }} GB</strong>.</p>
+  {% if cache['items'] %}
+  <table>
+    <thead><tr><th>Sistema</th><th>Origen</th><th>Tamaño</th><th>Huella SHA-256</th><th></th></tr></thead>
+    {% for c_item in cache['items'] %}
+    <tr>
+      <td><strong>{{ c_item.nombre }}</strong><div class="muted small mono">{{ c_item.archivo }}</div></td>
+      <td class="small">{{ 'ISO oficial (administrador)' if c_item.origen == 'usuario' else 'Oficial (descargado)' }}</td>
+      <td class="small">{{ c_item.tamano_texto }}</td>
+      <td class="small mono">{{ c_item.sha256_corto }}…</td>
+      <td>
+        {% if puede_actuar() %}
+        <form method="post" action="{{ url_for('sistemas_cache_borrar') }}" data-confirm="¿Borrar {{ c_item.nombre }} ({{ c_item.tamano_texto }}) de la caché del servidor? Podrás volver a descargarla o subirla cuando la necesites." data-si="Sí, borrar">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="sistema_id" value="{{ c_item.id }}">
+          <input type="hidden" name="volver" value="{{ url_for('equipo_reinstalar', system_id=s.id) }}">
+          <button class="btn" type="submit">Borrar</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted small">La caché está vacía (0 B ocupados). Las imágenes solo se bajan cuando tú pulsas «Descargar al servidor» o subes una ISO oficial de Windows.</p>
+  {% endif %}
+</div>
+
 <p><a class="btn" href="{{ url_for('equipo_reinstalar', system_id=s.id) }}">Comprobar otra vez</a></p>
+{% endblock %}
+
+{% block scripts %}
+{% if hay_descarga %}<script>setTimeout(function(){ location.reload(); }, 4000);</script>{% endif %}
+<script>
+(function() {
+  var botones = document.querySelectorAll('.btn-subir-iso');
+  if (!botones.length) return;
+  var csrf = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+  var TAM_TROZO = 1024 * 1024; // 1 MB (siempre por debajo del límite de 2 MB por petición)
+
+  function idHex() {
+    var b = new Uint8Array(12);
+    if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(b);
+    else for (var i = 0; i < b.length; i++) b[i] = Math.floor(Math.random() * 256);
+    return Array.from(b, function(x){ return x.toString(16).padStart(2, '0'); }).join('');
+  }
+
+  botones.forEach(function(btn) {
+    btn.addEventListener('click', async function() {
+      var sid = btn.getAttribute('data-sid');
+      var inp = document.getElementById('iso_file_' + sid);
+      var prog = document.getElementById('iso_prog_' + sid);
+      var f = inp && inp.files && inp.files[0];
+      if (!f) { prog.textContent = 'Elige primero el archivo .iso oficial de Microsoft.'; return; }
+      btn.disabled = true;
+      var uid = idHex();
+      var offset = 0;
+      try {
+        while (offset < f.size) {
+          var fin = Math.min(offset + TAM_TROZO, f.size);
+          var esFinal = (fin >= f.size) ? '1' : '0';
+          var pct = Math.round(100 * fin / f.size);
+          prog.textContent = esFinal === '1'
+            ? 'Subido 100 %. Comprobando que contiene sources\\install.wim/.esd y calculando SHA-256…'
+            : ('Subiendo ISO… ' + pct + ' %');
+          var url = '/sistemas/cache/windows-iso/trozo?sistema_id=' + encodeURIComponent(sid)
+            + '&upload_id=' + encodeURIComponent(uid) + '&offset=' + offset
+            + '&total=' + f.size + '&final=' + esFinal;
+          var resp = await fetch(url, {
+            method: 'POST',
+            headers: { 'X-CSRF-Token': csrf, 'Content-Type': 'application/octet-stream' },
+            body: f.slice(offset, fin),
+          });
+          var data = await resp.json();
+          if (!resp.ok || !data.ok) {
+            prog.textContent = 'Error: ' + (data.mensaje || ('HTTP ' + resp.status));
+            btn.disabled = false;
+            return;
+          }
+          offset = fin;
+        }
+        prog.textContent = 'ISO válida y guardada en caché. Recargando…';
+        location.reload();
+      } catch (err) {
+        prog.textContent = 'Error de conexión al subir la ISO: ' + err;
+        btn.disabled = false;
+      }
+    });
+  });
+})();
+</script>
 {% endblock %}

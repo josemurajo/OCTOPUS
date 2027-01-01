@@ -5,14 +5,15 @@
 <h1>Buscar equipos en la red</h1>
 <p class="lead">
   <strong {% if paso == 1 %}style="color:var(--accent)"{% endif %}>1. Dónde buscar</strong> ·
-  <strong {% if paso == 2 %}style="color:var(--accent)"{% endif %}>2. Elegir y agrupar</strong> ·
-  <strong {% if paso == 3 %}style="color:var(--accent)"{% endif %}>3. Contraseñas por grupo</strong> ·
+  <strong {% if paso == 2 %}style="color:var(--accent)"{% endif %}>2. Elegir equipos</strong> ·
+  <strong {% if paso == 3 %}style="color:var(--accent)"{% endif %}>3. Acceso SSH y acción</strong> ·
   <strong {% if paso == 4 %}style="color:var(--accent)"{% endif %}>4. Instalando</strong></p>
 
 {% if paso == 1 %}
 <div class="card">
   <h2>¿En qué redes busco?</h2>
   <form method="post" action="{{ url_for('buscar_equipos') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     {% for r in propuestas %}
     <label style="font-weight:400; display:flex; gap:10px; margin-bottom:8px"><input type="checkbox" name="red" value="{{ r }}" checked style="width:auto">
       <span><strong class="mono">{{ r }}</strong> <span class="muted small">— la red de este servidor</span></span></label>
@@ -36,36 +37,65 @@
   <p class="muted">{{ e.hechos }} de {{ e.total }} direcciones revisadas en {{ e.redes | join(', ') }}. Encontrados de momento: <strong>{{ e.encontrados | length }}</strong>.</p>
 </div>
 {% else %}
+{% set nuevos = nuevos if nuevos is defined else (e.encontrados | rejectattr('ya_tiene') | list) %}
+{% set ya_protegidos = ya_protegidos if ya_protegidos is defined else (e.encontrados | selectattr('ya_tiene') | list) %}
 <div class="card">
-  <h2>He encontrado {{ e.encontrados | length }} equipo{{ 's' if e.encontrados | length != 1 }} <span class="muted small">(en {{ segundos }} s)</span></h2>
+  <h2>He encontrado {{ nuevos | length }} equipo{{ 's' if nuevos | length != 1 }} sin proteger
+    {% if ya_protegidos %}<span class="muted small">(y {{ ya_protegidos | length }} ya protegidos)</span>{% endif %}
+    <span class="muted small">(en {{ segundos }} s)</span></h2>
   {% if e.encontrados %}
-  <p class="muted small" style="margin-bottom:10px">Marca los que quieras proteger, revisa su nombre y su sistema, y ponlos en un grupo.
-    Los equipos del mismo grupo comparten usuario y contraseña en el paso siguiente (si cada uno tiene una distinta, ponle a cada uno su propio grupo).</p>
+  {% if nuevos %}
+  <p class="muted small" style="margin-bottom:10px">Marca los que quieras proteger, revisa su nombre y su sistema.
+    En el siguiente paso podrás poner <strong>un solo usuario y contraseña para todos</strong> o uno por grupo.</p>
+  {% else %}
+  <p class="muted" style="margin-bottom:10px">Todos los equipos encontrados en esta red ya están protegidos por OCTOPUS.</p>
+  {% endif %}
+  <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px">
+    {% if nuevos %}
+    <button class="btn" type="button" id="btn-sel-todos">Seleccionar todos</button>
+    <button class="btn" type="button" id="btn-sel-ninguno">Ninguno</button>
+    <button class="btn" type="button" id="btn-sel-ssh">Solo los que tienen SSH</button>
+    <span class="muted small" id="contador-sel"></span>
+    {% endif %}
+    {% if ya_protegidos %}
+    <button class="btn" type="button" id="btn-ver-protegidos" aria-expanded="false" data-n="{{ ya_protegidos | length }}" style="margin-left:auto">Ver {{ ya_protegidos | length }} ya protegidos</button>
+    {% endif %}
+  </div>
   <form method="post" action="{{ url_for('buscar_resultado', eid=e.id) }}" data-confirm="Sigues al último paso: allí escribes cómo entrar en esos equipos y nada se instala hasta que lo confirmes." data-si="Sí, seguir">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <datalist id="grupos">{% for g in grupos %}<option value="{{ g }}">{% endfor %}</datalist>
     <table>
       <thead><tr><th></th><th>Equipo</th><th>Sistema</th><th>Grupo</th><th>Estado</th></tr></thead>
-      {% for x in e.encontrados %}
+      {% for x in nuevos %}
       <tr>
-        <td style="width:30px">{% if not x.ya_tiene %}<input type="checkbox" name="usar_{{ x.ip }}" {{ 'checked' if x.so }} style="width:auto">{% endif %}</td>
-        <td>{% if x.ya_tiene %}<strong>{{ x.ya_tiene }}</strong>{% else %}<input type="text" name="nombre_{{ x.ip }}" value="{{ x.nombre }}" style="max-width:220px">{% endif %}
+        <td style="width:30px"><input type="checkbox" class="chk-equipo" data-ssh="{{ '1' if x.ssh else '0' }}" name="usar_{{ x.ip }}" {{ 'checked' if x.so }} style="width:auto"></td>
+        <td><input type="text" name="nombre_{{ x.ip }}" value="{{ x.nombre }}" style="max-width:220px">
           <div class="muted small mono">{{ x.ip }}</div></td>
-        <td>{% if x.ya_tiene %}{{ x.sistema }}{% else %}
+        <td>
           <select name="so_{{ x.ip }}" style="max-width:150px">
             <option value="" {{ 'selected' if not x.so }}>¿Cuál?</option>
             <option value="windows" {{ 'selected' if x.so == 'windows' }}>Windows</option>
             <option value="linux" {{ 'selected' if x.so == 'linux' }}>Linux</option>
             <option value="macos" {{ 'selected' if x.so == 'macos' }}>Mac</option></select>
-          <div class="muted small">{{ x.sistema }}</div>{% endif %}</td>
-        <td>{% if not x.ya_tiene %}<input type="text" name="grupo_{{ x.ip }}" list="grupos" value="{{ 'Servidores' if x.so == 'linux' else 'Oficina' }}" style="max-width:160px">{% endif %}</td>
-        <td class="small">{% if x.ya_tiene %}<span class="pill ok">Ya protegido</span>
-          {% elif x.ssh %}<span class="pill ok">Se puede instalar desde aquí</span>
+          <div class="muted small">{{ x.sistema }}</div></td>
+        <td><input type="text" name="grupo_{{ x.ip }}" list="grupos" value="{{ 'Servidores' if x.so == 'linux' else 'Oficina' }}" style="max-width:160px"></td>
+        <td class="small">{% if x.ssh %}<span class="pill ok">Se puede instalar desde aquí</span>
           {% else %}<span class="pill atencion">Sin SSH: instalador de doble clic</span>
             <div style="margin-top:4px"><a href="{{ url_for('equipo_nuevo', hostname=x.nombre, so=x.so, ip=x.ip) }}">Añadir solo este →</a></div>{% endif %}</td>
       </tr>
       {% endfor %}
+      {% for x in ya_protegidos %}
+      <tr class="fila-ya-protegido" style="display:none; opacity:0.75">
+        <td style="width:30px"></td>
+        <td><strong>{{ x.ya_tiene }}</strong><div class="muted small mono">{{ x.ip }}</div></td>
+        <td>{{ x.sistema }}</td>
+        <td class="muted small">—</td>
+        <td class="small"><span class="pill ok">Ya protegido</span></td>
+      </tr>
+      {% endfor %}
     </table>
-    <p style="margin-top:14px"><button class="btn btn-primary btn-big" type="submit">Seguir</button>
+    <p style="margin-top:14px">
+      {% if nuevos %}<button class="btn btn-primary btn-big" type="submit">Seguir</button>{% endif %}
       <a class="btn" href="{{ url_for('buscar_equipos') }}" style="margin-left:6px">Buscar otra vez</a></p>
   </form>
   {% else %}
@@ -78,10 +108,46 @@
 
 {% elif paso == 3 %}
 <div class="card">
-  <h2>Usuario y contraseña de cada grupo</h2>
-  <p class="muted small" style="margin-bottom:12px">Un usuario <strong>administrador</strong> de esos equipos. Se usa una sola vez para instalar y
-    <strong>no se guarda</strong> en ningún sitio. Si dejas un grupo vacío, sus equipos se dan de alta y los instalas después desde su ficha.</p>
+  <h2>Acceso SSH y qué hacer con los equipos</h2>
+  <p class="muted small" style="margin-bottom:12px">Un usuario <strong>administrador</strong> de esos equipos. Se usa <strong>una sola vez</strong> en memoria para entrar por SSH y
+    <strong>no se guarda</strong> nunca en la base de datos ni en los registros. Si dejas un grupo sin usuario, sus equipos se dan de alta y los instalas después desde su ficha.</p>
   <form method="post" action="{{ url_for('buscar_credenciales', eid=e.id) }}" autocomplete="off" data-confirm="¿Instalar OCTOPUS en estos equipos ahora?">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="card" style="margin:0 0 14px; background:var(--bg)">
+      <h3 style="margin-top:0">Qué hacer al entrar</h3>
+      <label style="font-weight:400; display:flex; gap:10px; margin-bottom:8px">
+        <input type="radio" name="modo_accion" value="instalar" checked style="width:auto">
+        <span><strong>Solo instalar OCTOPUS</strong> — instala el agente y empieza las copias diarias sin tocar el sistema.</span></label>
+      <label style="font-weight:400; display:flex; gap:10px; opacity:0.65">
+        <input type="radio" name="modo_accion" value="instalar_y_desplegar" disabled style="width:auto">
+        <span><strong>Instalar OCTOPUS y desplegar un sistema o equipo modelo</strong> <span class="pill">Próximamente</span>
+          <span class="muted small" style="display:block">Disponible en las siguientes fases (de momento solo instala OCTOPUS, sin formatear nada).</span></span></label>
+    </div>
+
+    <label style="font-weight:600; display:flex; gap:10px; align-items:center; margin:0 0 14px">
+      <input type="checkbox" id="mismo-para-todos" name="mismo_para_todos" style="width:20px; height:20px">
+      <span>Mismo usuario y contraseña para todos ({{ todos_equipos | length }} equipo{{ 's' if todos_equipos | length != 1 }})</span>
+    </label>
+
+    <div id="bloque-todos" class="card" style="display:none; margin:0 0 14px; background:var(--bg)">
+      <h3>Todos los equipos seleccionados <span class="muted small">({{ todos_equipos | length }})</span></h3>
+      <p class="small muted" style="margin:4px 0 10px">{% for q in todos_equipos %}{{ q.nombre }} <span class="mono">{{ q.ip }}</span> ({{ {'windows':'Windows','linux':'Linux','macos':'Mac'}[q.so] }}){{ ', ' if not loop.last }}{% endfor %}</p>
+      <div class="grid" style="grid-template-columns: repeat(auto-fill, minmax(220px, 1fr))">
+        <div class="field" style="margin:0"><label for="u_todos">Usuario</label>
+          <input type="text" id="u_todos" name="usuario_todos" autocomplete="off" placeholder="{{ 'Administrador' if todos_equipos and todos_equipos[0].so == 'windows' else 'admin' }}"></div>
+        <div class="field" style="margin:0"><label for="p_todos">Contraseña</label>
+          <input type="password" id="p_todos" name="password_todos" autocomplete="new-password">
+          <p class="hint" style="margin-top:4px">Déjala vacía para entrar con la clave SSH del servidor.</p></div>
+      </div>
+      {% if aviso_win_todos %}<p class="hint" style="margin-top:8px">{{ aviso_win_todos }}</p>{% endif %}
+      {% if hay_linux %}
+      <label style="font-weight:400; display:flex; gap:8px; margin-top:10px"><input type="checkbox" name="solo_clave_todos" style="width:auto">
+        <span class="small">En los Linux, después, entrar solo con la clave del servidor (desactiva la contraseña por SSH; recomendado en servidores).</span></label>
+      {% endif %}
+    </div>
+
+    <div id="bloques-grupos">
     {% for grupo, eqs in e.grupos.items() %}
     {% set i = loop.index0 %}
     <div class="card" style="margin:0 0 14px; background:var(--bg)">
@@ -91,14 +157,18 @@
         <div class="field" style="margin:0"><label for="u{{ i }}">Usuario</label>
           <input type="text" id="u{{ i }}" name="usuario_{{ i }}" autocomplete="off" placeholder="{{ 'Administrador' if eqs[0].so == 'windows' else 'admin' }}"></div>
         <div class="field" style="margin:0"><label for="p{{ i }}">Contraseña</label>
-          <input type="password" id="p{{ i }}" name="password_{{ i }}" autocomplete="new-password"></div>
+          <input type="password" id="p{{ i }}" name="password_{{ i }}" autocomplete="new-password">
+          <p class="hint" style="margin-top:4px">Déjala vacía para entrar con la clave SSH del servidor.</p></div>
       </div>
+      {% if avisos_win_grupo and avisos_win_grupo.get(grupo) %}<p class="hint" style="margin-top:8px">{{ avisos_win_grupo[grupo] }}</p>{% endif %}
       {% if eqs | selectattr('so', 'equalto', 'linux') | list %}
       <label style="font-weight:400; display:flex; gap:8px; margin-top:10px"><input type="checkbox" name="solo_clave_{{ i }}" style="width:auto">
         <span class="small">En los Linux, después, entrar solo con la clave del servidor (desactiva la contraseña por SSH; recomendado en servidores).</span></label>
       {% endif %}
     </div>
     {% endfor %}
+    </div>
+
     <button class="btn btn-primary btn-big" type="submit">Instalar en todos</button>
     <a class="btn" href="{{ url_for('buscar_resultado', eid=e.id) }}" style="margin-left:6px">Volver</a>
   </form>
@@ -128,4 +198,57 @@
 {% endblock %}
 {% block scripts %}
 {% if (paso == 2 and e.estado == 'en_curso') or (paso == 4 and en_curso) %}<script>setTimeout(function(){ location.reload(); }, 2500);</script>{% endif %}
+{% if paso == 2 and e.estado != 'en_curso' %}
+<script>
+(function() {
+  var checks = Array.prototype.slice.call(document.querySelectorAll('.chk-equipo'));
+  var cnt = document.getElementById('contador-sel');
+  function actualizar() {
+    if (!cnt) return;
+    var n = checks.filter(function(c){ return c.checked; }).length;
+    cnt.textContent = n + ' seleccionado' + (n === 1 ? '' : 's');
+  }
+  checks.forEach(function(c){ c.addEventListener('change', actualizar); });
+  actualizar();
+  var bTodos = document.getElementById('btn-sel-todos');
+  var bNinguno = document.getElementById('btn-sel-ninguno');
+  var bSsh = document.getElementById('btn-sel-ssh');
+  if (bTodos) bTodos.addEventListener('click', function(){ checks.forEach(function(c){ c.checked = true; }); actualizar(); });
+  if (bNinguno) bNinguno.addEventListener('click', function(){ checks.forEach(function(c){ c.checked = false; }); actualizar(); });
+  if (bSsh) bSsh.addEventListener('click', function(){ checks.forEach(function(c){ c.checked = (c.getAttribute('data-ssh') === '1'); }); actualizar(); });
+  var bProt = document.getElementById('btn-ver-protegidos');
+  if (bProt) {
+    var mostrando = false;
+    var nProt = bProt.getAttribute('data-n');
+    bProt.addEventListener('click', function() {
+      mostrando = !mostrando;
+      document.querySelectorAll('.fila-ya-protegido').forEach(function(tr){ tr.style.display = mostrando ? '' : 'none'; });
+      bProt.setAttribute('aria-expanded', mostrando ? 'true' : 'false');
+      bProt.textContent = (mostrando ? 'Ocultar ' : 'Ver ') + nProt + ' ya protegidos';
+    });
+  }
+})();
+</script>
+{% endif %}
+{% if paso == 3 %}
+<script>
+(function() {
+  var chk = document.getElementById('mismo-para-todos');
+  var bTodos = document.getElementById('bloque-todos');
+  var bGrupos = document.getElementById('bloques-grupos');
+  var pTodos = document.getElementById('p_todos');
+  if (!chk || !bTodos || !bGrupos) return;
+  function cambiar() {
+    var uno = chk.checked;
+    bTodos.style.display = uno ? '' : 'none';
+    bGrupos.style.display = uno ? 'none' : '';
+    bGrupos.querySelectorAll('input').forEach(function(i){ i.disabled = uno; });
+    bTodos.querySelectorAll('input').forEach(function(i){ i.disabled = !uno; });
+    if (!uno && pTodos) pTodos.value = '';
+  }
+  chk.addEventListener('change', cambiar);
+  cambiar();
+})();
+</script>
+{% endif %}
 {% endblock %}

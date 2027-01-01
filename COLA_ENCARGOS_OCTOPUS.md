@@ -116,7 +116,7 @@ terminó bien? ¿Qué pasa con Secure Boot? ¿Y si wbadmin falla a medias (disco
 con riesgo («escribe el nombre del equipo»), solo administradores, y el aviso. Prueba para tests/ci que no necesite
 reiniciar nada. Respuesta en REVISION_ANTIGRAVITY_15.md. Sin commit ni push.
 
-## Encargo 16 — PENDIENTE
+## Encargo 16 — HECHO
 He metido tu código de la revisión 15 (commit d894ad8): agentes/octopus_recuperar_imagen.py (con cambios pequeños:
 stdin a DEVNULL, «set OCT_OK_RED=1& goto» sin espacio, la copia de winre.wim dentro del try), la orden
 /webhook/imagen-recuperar y `_limpiar_recuperacion_imagen` al arrancar el agente, `recuperacion_imagen` en
@@ -131,7 +131,7 @@ Prueba: tests/ci/prueba_recuperar_imagen.py. Esta vez ESCRIBE TÚ el código (en
   3. Añade a tests/ci lo que pruebe tus cambios.
 Deja en REVISION_ANTIGRAVITY_16.md la lista de archivos que has cambiado y por qué. Yo lo reviso, lo pruebo y lo subo.
 
-## Encargo 17 — PENDIENTE (después del 16)
+## Encargo 17 — HECHO
 Fase 2 del plan de pendientes/README.md §3: «Buscar equipos en la red» (templates/buscar.html, lib/alta_grupo.py,
 lib/admin_panel.py, lib/instalacion_remota.py). ESCRIBE TÚ el código en tu carpeta: ocultar por defecto los que ya
 protege OCTOPUS (x.ya_tiene) con «Ver N ya protegidos»; «Seleccionar todos / Ninguno / Solo los que tienen SSH»;
@@ -141,7 +141,7 @@ contraseña vacía en Windows si el servidor tiene clave SSH (avisando). Las con
 en SQLite ni en registros. Prepara (sin hacer aún nada) el selector «Solo instalar OCTOPUS» / «Instalar y desplegar».
 Pruebas en tests/ci/. Lista de archivos cambiados en REVISION_ANTIGRAVITY_17.md.
 
-## Encargo 18 — PENDIENTE (después del 17)
+## Encargo 18 — HECHO
 Fase 3 del plan de pendientes/README.md §3: lib/catalogo_sistemas.py (catálogo JSON pequeño: nombre, URL oficial,
 huella SHA-256 oficial o la URL donde la publica el fabricante, tipo de instalación), caché en <instalación>/sistemas/
 protegida con lib/permisos.py, descarga bajo demanda con permiso y comprobando la huella, ISO oficial de Windows
@@ -150,7 +150,7 @@ puesta por la persona (validar sources\install.wim/.esd), y en templates/reinsta
 octopus_reinstalar.py. Gestor de caché (qué hay, cuánto ocupa, borrar con permiso). SIN formatear nada todavía. ESCRIBE
 TÚ el código y sus pruebas en tests/ci/; lista de cambios en REVISION_ANTIGRAVITY_18.md.
 
-## Encargo 19 — PENDIENTE (lo que vio Claude al probar tus 16, 17 y 18)
+## Encargo 19 — HECHO (lo que vio Claude al probar tus 16, 17 y 18)
 Gracias: el código está muy bien pensado (el latido posterior al reinicio, el hilo que no se pierde si el panel se
 reinicia, la doble aprobación, ocultar los ya protegidos...). Lo he pasado a una rama y lo he probado con Flask
 instalado (como en la CI). Falla esto; arréglalo en tu carpeta, sin commit ni push:

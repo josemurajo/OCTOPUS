@@ -1684,6 +1684,14 @@ def _avisos(lista):
         a_vm = _aviso_vms_sin_copia(e['sys'], est, sol)
         if a_vm:
             avisos.append(a_vm)
+        rec_img = (agentes.notas_equipo(e['sys']).get('imagen') or {}).get('recuperacion') or {}
+        if rec_img.get('estado') in _REC_IMG_ACTIVOS:
+            try:
+                rec_img = _sincronizar_recuperacion_imagen(e['sys']) or rec_img
+            except Exception:
+                pass
+        if rec_img.get('estado') == 'error' and not rec_img.get('visto_error') and 'OCT-IMG-02' not in vistos:
+            avisos.append(_aviso('OCT-IMG-02', nombre, sid, sol, detalle=str(rec_img.get('detalle', ''))[:300]))
     try:   # monitorización (solo equipos con ella activada)
         for m in _mon.avisos():
             a_m = _aviso(m['codigo'], m['hostname'], m['system_id'], sol, detalle=m['detalle'])
@@ -1822,59 +1830,206 @@ def _preparar_carpeta_imagenes(system_id, ip):
     return r
 
 
-def _guardar_recuperacion(system_id, datos):
+_REC_IMG_LOCK = threading.Lock()
+_REC_IMG_ACTIVOS = ('preparando', 'reiniciando', 'winre_inicio', 'restaurando', 'reiniciando_vuelta')
+
+
+def _guardar_recuperacion(system_id, datos, reemplazar=False):
     with get_db_connection() as c:
         fila = c.execute('SELECT notes FROM systems WHERE id = ?', (system_id,)).fetchone()
         if not fila:
             return
         n = json.loads(fila['notes'] or '{}')
         im = n.get('imagen') or {}
-        im['recuperacion'] = {**(im.get('recuperacion') or {}), **datos}
+        im['recuperacion'] = dict(datos) if reemplazar else {**(im.get('recuperacion') or {}), **datos}
         n['imagen'] = im
         c.execute('UPDATE systems SET notes = ? WHERE id = ?', (json.dumps(n), system_id))
     agentes.invalidar(system_id)
 
 
+def _ip_servidor_imagenes(im):
+    """IP del servidor para rotar la contraseña de OCTOPUS_imagenes (con respaldo en la ruta ya guardada)."""
+    import configuracion as _conf
+    ip_srv = (_conf.leer_env().get('OCTOPUS_IP') or '').strip()
+    if ip_srv:
+        return ip_srv
+    m = re.match(r'^\\\\([^\\]+)\\', str((im or {}).get('destino') or ''))
+    return m.group(1) if m else ''
+
+
+def _sincronizar_recuperacion_imagen(row, espera_max=3 * 3600):
+    """Comprueba el estado real de una recuperación de imagen en marcha leyendo el log de la carpeta de imágenes y
+    lo que reporta el agente al volver. Es idempotente y sobrevive a reinicios del panel (revisión 16)."""
+    import carpeta_imagenes as _ci
+    import ordenes as _ord
+    sid = row['id']
+    with _REC_IMG_LOCK:
+        actual = _get_system(sid) or row
+        im = (agentes.notas_equipo(actual).get('imagen') or {})
+        rec = dict(im.get('recuperacion') or {})
+        run_id = rec.get('run_id') or ''
+        if not run_id or rec.get('estado') in ('', 'ok', 'error'):
+            return rec
+        hostname = actual['hostname']
+        maquina = rec.get('maquina') or hostname
+        version = rec.get('version') or ''
+        inicio = float(rec.get('inicio') or 0)
+        log_r = (_ci.leer_log_recuperacion(Path(BASE_DIR), hostname, run_id, maquina=maquina)
+                 if _ci.disponible()[0] else {})
+        info_ag = {}
+        try:
+            info_ag = json.loads(actual['agent_info'] or '{}') if 'agent_info' in actual.keys() else {}
+        except (ValueError, TypeError):
+            info_ag = {}
+        vuelta_raw = info_ag.get('recuperacion_imagen') or {}
+        vuelta = vuelta_raw if isinstance(vuelta_raw, dict) and vuelta_raw.get('run_id') == run_id else {}
+        estado_bruto = str(vuelta.get('estado') or log_r.get('estado') or '').upper()
+        detalle = str(vuelta.get('detalle') or log_r.get('detalle') or '').strip()
+        empezo_restaurar = bool(rec.get('empezo_restaurar') or log_r.get('empezo_restaurar')
+                                or estado_bruto == 'RESTAURANDO')
+
+        if estado_bruto == 'ERROR':
+            toco_disco = empezo_restaurar or ('rc' in detalle.lower())
+            msg = (f'El equipo no pudo recuperar la imagen ({detalle or "error"}). ' +
+                   ('Puede que haya que terminar delante del equipo.' if toco_disco else
+                    'Se paró antes de tocar el disco: sigue como estaba.'))
+            rec.update({'estado': 'error', 'detalle': msg, 'empezo_restaurar': empezo_restaurar,
+                        'visto_error': False, 'fin': time.time()})
+            _guardar_recuperacion(sid, rec)
+            log_audit(None, 'IMAGE_RESTORE_ERROR', f'{hostname}: orden {run_id}: {msg}', '')
+            _notificar_incidente('backup', f'OCTOPUS: fallo al recuperar la imagen de {hostname}: {msg}')
+            return rec
+
+        if estado_bruto == 'OK':
+            ok_desde = float(rec.get('ok_desde') or 0)
+            if not ok_desde:
+                ok_desde = time.time()
+            # Confirmar que el equipo REALMENTE ha reiniciado tras WinRE: o bien el agente trajo el resultado con
+            # este run_id exacto (limpiar() al arrancar Windows), o bien llegó un latido posterior a ver el OK en el log.
+            confirmado_vuelta = str(vuelta.get('estado') or '').upper() == 'OK'
+            latido_ts = _ord.ultimo_latido(hostname)
+            volvio_tras_ok = _ord.en_linea(hostname) and latido_ts > ok_desde
+            if confirmado_vuelta or volvio_tras_ok:
+                if im.get('en_servidor'):
+                    ip_srv = _ip_servidor_imagenes(im)
+                    if ip_srv:
+                        try:
+                            _preparar_carpeta_imagenes(None, ip_srv)
+                        except Exception:
+                            pass
+                msg = (f'Imagen del {version} recuperada: el equipo ha vuelto y funciona. '
+                       'Lo posterior, recupéralo desde «Recuperar archivos».')
+                rec.update({'estado': 'ok', 'detalle': msg, 'empezo_restaurar': True,
+                            'ok_desde': ok_desde, 'fin': time.time()})
+                _guardar_recuperacion(sid, rec)
+                log_audit(None, 'IMAGE_RESTORE_OK', f'{hostname}: imagen {version} recuperada (orden {run_id})', '')
+                _notificar_incidente('backup', f'OCTOPUS: {hostname} ha recuperado la imagen del {version} y vuelve a funcionar.')
+                return rec
+            ahora = time.time()
+            if inicio and ahora - inicio >= espera_max:
+                msg = 'La imagen terminó de ponerse, pero el equipo no ha vuelto en 3 horas: hay que mirarlo delante.'
+                rec.update({'estado': 'error', 'detalle': msg, 'empezo_restaurar': True,
+                            'visto_error': False, 'fin': ahora})
+                _guardar_recuperacion(sid, rec)
+                log_audit(None, 'IMAGE_RESTORE_ERROR', f'{hostname}: orden {run_id}: {msg}', '')
+                _notificar_incidente('backup', f'OCTOPUS: {hostname} no ha vuelto tras recuperar la imagen (3 h).')
+                return rec
+            cambios = {'estado': 'reiniciando_vuelta', 'empezo_restaurar': True, 'ok_desde': ok_desde}
+            if rec.get('estado') != 'reiniciando_vuelta' or not rec.get('ok_desde'):
+                rec.update(cambios)
+                _guardar_recuperacion(sid, cambios)
+            return rec
+
+        if estado_bruto in ('WINRE_INICIO', 'RESTAURANDO'):
+            nuevo_est = estado_bruto.lower()
+            if rec.get('estado') != nuevo_est or rec.get('empezo_restaurar') != empezo_restaurar or rec.get('detalle') != detalle:
+                cambios = {'estado': nuevo_est, 'detalle': detalle, 'empezo_restaurar': empezo_restaurar}
+                rec.update(cambios)
+                _guardar_recuperacion(sid, cambios)
+
+        ahora = time.time()
+        # Si el panel se cayó antes de enviar la orden al equipo (> 20 min en 'preparando' sin trabajo vivo)
+        if rec.get('estado') == 'preparando' and inicio and ahora - inicio > 20 * 60:
+            en_curso = any(t.get('tipo') == 'imagen_recuperar' and t.get('estado') == 'en_curso'
+                           for t in agentes.trabajos_de(sid, 5))
+            if not en_curso:
+                msg = 'El servidor se reinició antes de preparar la recuperación: no se tocó el disco.'
+                rec.update({'estado': 'error', 'detalle': msg, 'visto_error': False, 'fin': ahora})
+                _guardar_recuperacion(sid, rec)
+                return rec
+
+        if inicio and ahora - inicio >= espera_max:
+            msg = 'El equipo no ha vuelto en 3 horas después de recuperar la imagen: hay que mirarlo delante.'
+            rec.update({'estado': 'error', 'detalle': msg, 'empezo_restaurar': empezo_restaurar,
+                        'visto_error': False, 'fin': ahora})
+            _guardar_recuperacion(sid, rec)
+            log_audit(None, 'IMAGE_RESTORE_ERROR', f'{hostname}: orden {run_id}: {msg}', '')
+            _notificar_incidente('backup', f'OCTOPUS: {hostname} no ha vuelto tras recuperar la imagen (3 h).')
+        return rec
+
+
 def _vigilar_recuperacion(row, run_id, version, espera_max=3 * 3600, cada=30):
     """Después de mandar «recuperar la imagen»: el equipo se reinicia en su menú de recuperación y va dejando su
     estado en la carpeta de la imagen. Se da por buena cuando dice OK y el equipo vuelve a hablar con el panel."""
-    import carpeta_imagenes as _ci
-    import ordenes as _ord
     inicio = time.time()
-    visto = ''
     while time.time() - inicio < espera_max:
         time.sleep(cada)
-        log_r = _ci.leer_log_recuperacion(Path(BASE_DIR), row['hostname'], run_id) if _ci.disponible()[0] else {}
-        est = agentes.estado_equipo(_get_system(row['id']) or row)
-        vuelta = ((est.get('info') or {}).get('recuperacion_imagen') or {})
-        estado = (vuelta.get('estado') if vuelta.get('run_id') == run_id else '') or log_r.get('estado', '')
-        detalle = (vuelta.get('detalle') if vuelta.get('run_id') == run_id else '') or log_r.get('detalle', '')
-        if estado and estado != visto:
-            visto = estado
-            _guardar_recuperacion(row['id'], {'estado': estado.lower(), 'detalle': detalle})
-        if estado == 'ERROR':
-            return {'status': 'error', 'message': f'El equipo no pudo recuperar la imagen ({detalle}). '
-                                                  + ('Se paró antes de tocar el disco: sigue como estaba.'
-                                                     if visto != 'RESTAURANDO' and 'rc' not in detalle else
-                                                     'Puede que haya que terminar delante del equipo.')}
-        if estado == 'OK' and _ord.en_linea(row['hostname']):
-            try:                  # la contraseña de la carpeta fue en la copia de WinRE: se cambia por una nueva
-                import configuracion as _conf
-                if (agentes.notas_equipo(row).get('imagen') or {}).get('en_servidor'):
-                    _preparar_carpeta_imagenes(None, _conf.leer_env().get('OCTOPUS_IP') or '')
-            except Exception:
-                pass
-            _guardar_recuperacion(row['id'], {'estado': 'ok', 'fin': time.time()})
-            return {'status': 'success', 'message': f'Imagen del {version} recuperada: el equipo ha vuelto y '
-                                                    'funciona. Lo posterior, recupéralo desde «Recuperar archivos».'}
-    _guardar_recuperacion(row['id'], {'estado': 'error', 'detalle': 'no ha vuelto en 3 horas'})
-    return {'status': 'error', 'message': 'El equipo no ha vuelto en 3 horas después de recuperar la imagen: '
-                                          'hay que mirarlo delante.'}
+        rec = _sincronizar_recuperacion_imagen(row, espera_max=espera_max)
+        if rec.get('run_id') != run_id:
+            return {'status': 'error', 'message': 'Se sustituyó por otra orden de recuperación.'}
+        if rec.get('estado') == 'ok':
+            return {'status': 'success', 'message': rec.get('detalle') or f'Imagen del {version} recuperada.'}
+        if rec.get('estado') == 'error':
+            return {'status': 'error', 'message': rec.get('detalle') or 'La recuperación de la imagen falló.'}
+    rec = _sincronizar_recuperacion_imagen(row, espera_max=0)
+    return {'status': 'error', 'message': rec.get('detalle') or
+            'El equipo no ha vuelto en 3 horas después de recuperar la imagen: hay que mirarlo delante.'}
+
+
+def _lanzar_recuperacion_imagen(row, version, uid, ip=''):
+    """Ejecuta de verdad la recuperación de imagen a distancia (ya validada y, si tocaba, aprobada por otro admin).
+    Devuelve (ok, mensaje)."""
+    sid = row['id']
+    im = (agentes.notas_equipo(row).get('imagen') or {})
+    rec_actual = im.get('recuperacion') or {}
+    if rec_actual.get('estado') in _REC_IMG_ACTIVOS and time.time() - float(rec_actual.get('inicio') or 0) < 3 * 3600:
+        return False, 'Ya hay una recuperación de imagen en marcha para este equipo.'
+    if any(t.get('tipo') == 'imagen_recuperar' and t.get('estado') == 'en_curso' for t in agentes.trabajos_de(sid, 5)):
+        return False, 'Ya hay una recuperación de imagen en marcha para este equipo.'
+    if not agentes.estado_equipo(row).get('online'):
+        return False, 'El equipo tiene que estar encendido y conectado (con Windows arrancado) para hacerlo a distancia.'
+    run_id = datetime.now().strftime('%Y%m%d%H%M%S') + '_' + secrets.token_hex(3)
+    _guardar_recuperacion(sid, {
+        'run_id': run_id, 'version': version, 'inicio': time.time(), 'estado': 'preparando',
+        'detalle': '', 'empezo_restaurar': False, 'maquina': row['hostname'], 'ok_desde': 0.0,
+        'visto_error': False, 'fin': 0.0,
+    }, reemplazar=True)
+    log_audit(uid, 'IMAGE_RESTORE', f'{row["hostname"]}: recuperar la imagen {version} a distancia (orden {run_id})', ip)
+
+    def hacer():
+        p = _comprobar_imagen_servidor(row)
+        if p is not None and not p.get('ok'):       # la imagen no está bien: no se toca el equipo
+            msg = 'No se ha tocado el equipo: la imagen no está bien. ' + p.get('mensaje', '')
+            _guardar_recuperacion(sid, {'estado': 'error', 'detalle': msg, 'visto_error': False, 'fin': time.time()})
+            return {'status': 'error', 'message': msg}
+        r = _ord_pedir(row, '/webhook/imagen-recuperar', {'version': version, 'run_id': run_id}, 900)
+        if r.get('status') != 'success':
+            msg = 'No se ha tocado el equipo: ' + str(r.get('message', ''))
+            _guardar_recuperacion(sid, {'estado': 'error', 'detalle': msg, 'visto_error': False, 'fin': time.time()})
+            return {'status': 'error', 'message': msg}
+        _guardar_recuperacion(sid, {'estado': 'reiniciando', 'reinicio_ts': time.time(),
+                                    'maquina': r.get('maquina') or row['hostname']})
+        return _vigilar_recuperacion(row, run_id, version)
+
+    agentes._lanzar(row, 'imagen_recuperar', f'Recuperando la imagen de disco del {version} (el equipo se reinicia)',
+                    hacer, lambda r: r.get('message', ''))
+    return True, (f'{row["hostname"]} se reiniciará en un minuto y recuperará la imagen él solo (una o dos horas). '
+                  'El progreso sale en esta página.')
 
 
 def _pedir_recuperar_imagen(row, im):
     """Botón «Recuperar la imagen a distancia»: BORRA el disco del equipo y lo deja como el día de la imagen. Solo
-    administradores y escribiendo el nombre del equipo (revisión 15 de Antigravity)."""
+    administradores, escribiendo el nombre del equipo y con doble aprobación si está encendida (revisiones 15-16)."""
     sid = row['id']
     if (request.form.get('confirmar') or '').strip().lower() != (row['hostname'] or '').lower():
         flash('Para recuperar la imagen (borra el disco) escribe el nombre del equipo exactamente.', 'error')
@@ -1883,29 +2038,19 @@ def _pedir_recuperar_imagen(row, im):
     if not re.fullmatch(r'\d{1,2}/\d{1,2}/\d{4}-\d{1,2}:\d{2}', version):
         flash('Elige qué imagen recuperar.', 'error')
         return redirect(url_for('equipo_imagen', system_id=sid))
+    rec_actual = (im or {}).get('recuperacion') or {}
+    if rec_actual.get('estado') in _REC_IMG_ACTIVOS and time.time() - float(rec_actual.get('inicio') or 0) < 3 * 3600:
+        flash('Ya hay una recuperación de imagen en marcha para este equipo.', 'error')
+        return redirect(url_for('equipo_imagen', system_id=sid))
     if not agentes.estado_equipo(row).get('online'):
         flash('El equipo tiene que estar encendido y conectado (con Windows arrancado) para hacerlo a distancia.',
               'error')
         return redirect(url_for('equipo_imagen', system_id=sid))
-    run_id = datetime.now().strftime('%Y%m%d%H%M%S') + '_' + secrets.token_hex(3)
-    _guardar_recuperacion(sid, {'run_id': run_id, 'version': version, 'inicio': time.time(), 'estado': 'preparando',
-                                'detalle': ''})
-    log_audit(session['user_id'], 'IMAGE_RESTORE', f'{row["hostname"]}: recuperar la imagen {version} a distancia '
-                                                   f'(orden {run_id})', request.remote_addr)
-
-    def hacer():
-        p = _comprobar_imagen_servidor(row)
-        if p is not None and not p.get('ok'):       # la imagen no está bien: no se toca el equipo
-            return {'status': 'error', 'message': 'No se ha tocado el equipo: la imagen no está bien. ' + p.get('mensaje', '')}
-        r = _ord_pedir(row, '/webhook/imagen-recuperar', {'version': version, 'run_id': run_id}, 900)
-        if r.get('status') != 'success':
-            return {'status': 'error', 'message': 'No se ha tocado el equipo: ' + str(r.get('message', ''))}
-        _guardar_recuperacion(sid, {'estado': 'reiniciando'})
-        return _vigilar_recuperacion(row, run_id, version)
-    agentes._lanzar(row, 'imagen_recuperar', f'Recuperando la imagen de disco del {version} (el equipo se reinicia)',
-                    hacer, lambda r: r.get('message', ''))
-    flash(f'{row["hostname"]} se reiniciará en un minuto y recuperará la imagen él solo (una o dos horas). '
-          'El progreso sale en esta página.', 'info')
+    if _pedir_aprobacion('recuperar_imagen', {'id': sid, 'hostname': row['hostname'], 'version': version},
+                         f'Recuperar la imagen de disco ({version}) de {row["hostname"]} (borra C:)'):
+        return redirect(url_for('equipo_imagen', system_id=sid))
+    ok, msg = _lanzar_recuperacion_imagen(row, version, session['user_id'], request.remote_addr)
+    flash(msg, 'info' if ok else 'error')
     return redirect(url_for('equipo_imagen', system_id=sid))
 
 
@@ -3975,8 +4120,16 @@ def api_agente_ordenes():
         try:
             with get_db_connection() as c:
                 c.execute('UPDATE systems SET agent_info = ? WHERE id = ?', (json.dumps(info['info'])[:20000], row['id']))
+            if isinstance(info['info'], dict) and info['info'].get('recuperacion_imagen'):
+                agentes.invalidar(row['id'])
         except sqlite3.Error:
             pass
+    try:
+        rec_en_marcha = (agentes.notas_equipo(row).get('imagen') or {}).get('recuperacion') or {}
+        if rec_en_marcha.get('estado') in _REC_IMG_ACTIVOS:
+            _sincronizar_recuperacion_imagen(row)
+    except Exception:
+        pass
     mon_activa = _fun.activa('monitorizacion') and _mon.activa(row['id'])
     return jsonify({'ordenes': _ordenes.pendientes(row['hostname']), 'espera': _ordenes.INTERVALO_AGENTE,
                     'ajustes': _ajustes_agente(row),
@@ -5001,6 +5154,10 @@ def equipo_imagen(system_id):
             return redirect(url_for('equipo_imagen', system_id=system_id))
         if request.form.get('accion') == 'recuperar':
             return _pedir_recuperar_imagen(row, im)
+        if request.form.get('accion') == 'quitar_aviso_rec':
+            _guardar_recuperacion(system_id, {'visto_error': True})
+            flash('Aviso marcado como revisado.', 'info')
+            return redirect(url_for('equipo_imagen', system_id=system_id))
         if request.form.get('accion') == 'servidor':
             # «Guardarla en el servidor OCTOPUS»: el servidor prepara su carpeta compartida (lib/carpeta_imagenes.py)
             import configuracion as _conf
@@ -5040,6 +5197,14 @@ def equipo_imagen(system_id):
                   f'usuario={nuevo.get("usuario", "")} cada {dias} días', request.remote_addr)
         flash('Guardado.', 'success')
         return redirect(url_for('equipo_imagen', system_id=system_id))
+    if (im.get('recuperacion') or {}).get('estado') in _REC_IMG_ACTIVOS:
+        try:
+            _sincronizar_recuperacion_imagen(row)
+            row = _get_system(system_id) or row
+            notas = agentes.notas_equipo(row)
+            im = notas.get('imagen') or {}
+        except Exception:
+            pass
     info = {}
     if agentes.estado_equipo(row).get('online'):
         try:
@@ -5052,14 +5217,210 @@ def equipo_imagen(system_id):
     return render_template('imagen.html', s=row, im=im, info=info, como=_imi.COMO_RECUPERAR, fecha_img=_imi.fecha_local,
                            trabajos=agentes.trabajos_de(row['id'], 5), en_servidor=en_servidor,
                            carpeta_servidor=_ci.estado(Path(BASE_DIR)) if en_servidor else {},
-                           clave_red=_imagen_clave(im) if puede_actuar() else '')
+                           clave_red=_imagen_clave(im) if puede_actuar() else '',
+                           necesita_doble_aprobacion=_hay_doble_aprobacion())
+
+
+_SIS_JOBS = {}
+_SIS_LOCK = threading.Lock()
+
+
+def _destino_sistemas_seguro(volver):
+    v = (volver or '').strip()
+    if v.startswith('/') and not v.startswith('//') and '\\' not in v:
+        return v
+    return url_for('equipos')
+
+
+@app.route('/sistemas/cache/descargar', methods=['POST'])
+@login_required
+@role_required('admin', 'supremo')
+def sistemas_cache_descargar():
+    """Descarga bajo demanda una imagen oficial del catálogo a <BASE_DIR>/sistemas/ comprobando su SHA-256."""
+    import catalogo_sistemas as _cs
+    sid_os = (request.form.get('sistema_id') or '').strip()
+    volver = _destino_sistemas_seguro(request.form.get('volver'))
+    item = _cs.buscar_sistema(sid_os)
+    if not item or not item.get('descarga_auto'):
+        flash('Ese sistema no se puede descargar automáticamente.', 'error')
+        return redirect(volver)
+    with _SIS_LOCK:
+        if _SIS_JOBS.get(sid_os, {}).get('estado') == 'en_curso':
+            flash(f'{item["nombre"]} ya se está descargando.', 'info')
+            return redirect(volver)
+        _SIS_JOBS[sid_os] = {'estado': 'en_curso', 'porcentaje': 0, 'mensaje': f'Preparando descarga de {item["nombre"]}…'}
+    uid = session['user_id']
+    ip_req = request.remote_addr
+    log_audit(uid, 'SISTEMA_CACHE_DESCARGA', f'iniciada {sid_os} ({item["nombre"]})', ip_req)
+
+    def _run():
+        def prog(hechos, total, msg):
+            pct = int(round(100 * hechos / total)) if total > 0 else 0
+            with _SIS_LOCK:
+                _SIS_JOBS[sid_os] = {'estado': 'en_curso', 'porcentaje': min(100, max(0, pct)), 'mensaje': msg}
+        res = _cs.descargar(Path(BASE_DIR), sid_os, progreso_cb=prog)
+        with _SIS_LOCK:
+            _SIS_JOBS[sid_os] = {'estado': 'ok' if res.get('ok') else 'error',
+                                 'porcentaje': 100 if res.get('ok') else 0,
+                                 'mensaje': res.get('mensaje', '')}
+        log_audit(uid, 'SISTEMA_CACHE_OK' if res.get('ok') else 'SISTEMA_CACHE_ERROR',
+                  f'{sid_os}: {res.get("mensaje", "")}'[:300], ip_req)
+
+    threading.Thread(target=_run, daemon=True).start()
+    flash(f'Descargando {item["nombre"]} al servidor (comprobando su huella SHA-256 oficial). '
+          'Esta página se actualizará sola.', 'info')
+    return redirect(volver)
+
+
+@app.route('/sistemas/cache/windows-iso', methods=['POST'])
+@login_required
+@role_required('admin', 'supremo')
+def sistemas_cache_windows_iso():
+    """Importa una ISO oficial de Windows desde una ruta local del servidor (valida sources\\install.wim o .esd)."""
+    import catalogo_sistemas as _cs
+    sid_os = (request.form.get('sistema_id') or '').strip()
+    ruta_iso = (request.form.get('ruta_iso') or '').strip().strip('"')
+    volver = _destino_sistemas_seguro(request.form.get('volver'))
+    item = _cs.buscar_sistema(sid_os)
+    if not item or item.get('familia') != 'windows':
+        flash('Elige Windows 10 o Windows 11.', 'error')
+        return redirect(volver)
+    if not ruta_iso:
+        flash('Indica la ruta del archivo .iso en este servidor o súbelo desde tu navegador.', 'error')
+        return redirect(volver)
+    ok_val, msg_val = _cs.validar_iso_windows(Path(ruta_iso))
+    if not ok_val:
+        flash(msg_val, 'error')
+        return redirect(volver)
+    with _SIS_LOCK:
+        if _SIS_JOBS.get(sid_os, {}).get('estado') == 'en_curso':
+            flash(f'{item["nombre"]} ya se está guardando en la caché.', 'info')
+            return redirect(volver)
+        _SIS_JOBS[sid_os] = {'estado': 'en_curso', 'porcentaje': 0, 'mensaje': f'Copiando {item["nombre"]} a la caché…'}
+    uid = session['user_id']
+    ip_req = request.remote_addr
+
+    def _run():
+        def prog(hechos, total, msg):
+            pct = int(round(100 * hechos / total)) if total > 0 else 0
+            with _SIS_LOCK:
+                _SIS_JOBS[sid_os] = {'estado': 'en_curso', 'porcentaje': min(100, max(0, pct)), 'mensaje': msg}
+        res = _cs.importar_iso_windows(Path(BASE_DIR), sid_os, Path(ruta_iso), mover=False, progreso_cb=prog)
+        with _SIS_LOCK:
+            _SIS_JOBS[sid_os] = {'estado': 'ok' if res.get('ok') else 'error',
+                                 'porcentaje': 100 if res.get('ok') else 0,
+                                 'mensaje': res.get('mensaje', '')}
+        log_audit(uid, 'SISTEMA_CACHE_ISO' if res.get('ok') else 'SISTEMA_CACHE_ERROR',
+                  f'{sid_os}: {res.get("mensaje", "")}'[:300], ip_req)
+
+    threading.Thread(target=_run, daemon=True).start()
+    flash(f'ISO válida ({msg_val}). Copiando {item["nombre"]} a la caché del servidor…', 'info')
+    return redirect(volver)
+
+
+@app.route('/sistemas/cache/windows-iso/trozo', methods=['POST'])
+@limiter.exempt
+@login_required
+@role_required('admin', 'supremo')
+def sistemas_cache_windows_iso_trozo():
+    """Subida por trozos (<= 1,5 MB cada petición) de una ISO oficial de Windows desde el navegador sin subir
+    MAX_CONTENT_LENGTH. Al recibir el último trozo, valida sources\\install.wim/.esd y la guarda en caché."""
+    import catalogo_sistemas as _cs
+    sid_os = (request.args.get('sistema_id') or '').strip()
+    upload_id = (request.args.get('upload_id') or '').strip()
+    item = _cs.buscar_sistema(sid_os)
+    if not item or item.get('familia') != 'windows':
+        return jsonify({'ok': False, 'mensaje': 'Sistema Windows no válido.'}), 400
+    if not re.fullmatch(r'[a-f0-9]{16,32}', upload_id):
+        return jsonify({'ok': False, 'mensaje': 'Identificador de subida no válido.'}), 400
+    try:
+        offset = int(request.args.get('offset') or 0)
+        total = int(request.args.get('total') or 0)
+    except ValueError:
+        return jsonify({'ok': False, 'mensaje': 'Tamaño u offset no válidos.'}), 400
+    final = request.args.get('final') == '1'
+    if offset < 0 or total < 36 * 1024 or total > _cs.MAX_ISO_BYTES or offset > total:
+        return jsonify({'ok': False, 'mensaje': 'Tamaño de archivo fuera de rango permitido (36 KB – 12 GB).'}), 400
+    datos = request.get_data() or b''
+    if offset + len(datos) > total:
+        return jsonify({'ok': False, 'mensaje': 'El trozo excede el tamaño total indicado.'}), 400
+
+    _cs.proteger_cache(Path(BASE_DIR))
+    dir_sis = _cs._dir_sistema(Path(BASE_DIR), sid_os)
+    dir_sis.mkdir(parents=True, exist_ok=True)
+    tmp_f = dir_sis / f'.subida_{upload_id}.tmp'
+    if offset == 0:
+        libre_gb = _cs.espacio_libre_gb(Path(BASE_DIR))
+        necesario_gb = (total / (1024 ** 3)) + 0.5
+        if libre_gb and libre_gb < necesario_gb:
+            return jsonify({'ok': False, 'mensaje': f'No hay espacio libre suficiente ({libre_gb:.1f} GB libres).'}), 400
+        with open(tmp_f, 'wb') as fh:
+            fh.write(datos)
+    else:
+        if not tmp_f.is_file() or tmp_f.stat().st_size != offset:
+            return jsonify({'ok': False, 'mensaje': 'Secuencia de subida rota: vuelve a empezar.'}), 400
+        with open(tmp_f, 'ab') as fh:
+            fh.write(datos)
+
+    if not final:
+        return jsonify({'ok': True, 'recibidos': offset + len(datos), 'total': total})
+
+    if tmp_f.stat().st_size != total:
+        try:
+            tmp_f.unlink()
+        except OSError:
+            pass
+        return jsonify({'ok': False, 'mensaje': 'La ISO no llegó completa.'}), 400
+
+    res = _cs.importar_iso_windows(Path(BASE_DIR), sid_os, tmp_f, mover=True)
+    if not res.get('ok'):
+        try:
+            if tmp_f.exists():
+                tmp_f.unlink()
+        except OSError:
+            pass
+        log_audit(session['user_id'], 'SISTEMA_CACHE_ERROR', f'{sid_os} (subida): {res.get("mensaje", "")}'[:300],
+                  request.remote_addr)
+        return jsonify(res), 400
+    log_audit(session['user_id'], 'SISTEMA_CACHE_ISO', f'{sid_os} (subida): {res.get("mensaje", "")}'[:300],
+              request.remote_addr)
+    return jsonify(res)
+
+
+@app.route('/sistemas/cache/borrar', methods=['POST'])
+@login_required
+@role_required('admin', 'supremo')
+def sistemas_cache_borrar():
+    """Borra una imagen de la caché `<BASE_DIR>/sistemas/` con permiso del administrador."""
+    import catalogo_sistemas as _cs
+    sid_os = (request.form.get('sistema_id') or '').strip()
+    volver = _destino_sistemas_seguro(request.form.get('volver'))
+    with _SIS_LOCK:
+        if _SIS_JOBS.get(sid_os, {}).get('estado') == 'en_curso':
+            flash('No se puede borrar mientras se está descargando o copiando.', 'error')
+            return redirect(volver)
+    ok_b, msg_b = _cs.borrar_de_cache(Path(BASE_DIR), sid_os)
+    if ok_b:
+        log_audit(session['user_id'], 'SISTEMA_CACHE_BORRAR', sid_os, request.remote_addr)
+    flash(msg_b, 'success' if ok_b else 'error')
+    return redirect(volver)
+
+
+@app.route('/sistemas/cache/estado')
+@login_required
+def sistemas_cache_estado():
+    import catalogo_sistemas as _cs
+    with _SIS_LOCK:
+        trabajos = {k: dict(v) for k, v in _SIS_JOBS.items()}
+    return jsonify({'cache': _cs.estado_cache(Path(BASE_DIR)), 'trabajos': trabajos})
 
 
 @app.route('/equipos/<int:system_id>/reinstalar')
 @login_required
 def equipo_reinstalar(system_id):
-    """Reinstalar o cambiar de sistema a distancia, paso 0: ¿está listo el equipo? (agentes/octopus_reinstalar.py).
-    Solo se mira: ni el agente ni el servidor cambian nada todavía."""
+    """Reinstalar o cambiar de sistema a distancia (fases 0 y 3): comprueba hardware y enseña los sistemas
+    oficiales compatibles con ESTE equipo, sus copias propias y la caché del servidor. Sin formatear nada aún."""
+    import catalogo_sistemas as _cs
     row = _get_system(system_id)
     if not row:
         return redirect(url_for('equipos'))
@@ -5089,7 +5450,26 @@ def equipo_reinstalar(system_id):
                         else 'Este equipo aún no tiene ninguna copia: hay que hacer una antes de reinstalar.'))}
     puntos = [copia] + list(info.get('puntos') or [])
     listo = bool(info.get('listo')) and copia['estado'] == 'ok'
-    return render_template('reinstalar.html', s=row, info=info, puntos=puntos, listo=listo, error=error)
+
+    modelos_linux = []
+    with get_db_connection() as c:
+        for otro in c.execute("SELECT * FROM systems WHERE os_family = 'linux' ORDER BY hostname").fetchall():
+            comp = _copia_completa_mas_nueva(otro)
+            if comp:
+                modelos_linux.append({
+                    'id': otro['id'], 'hostname': otro['hostname'],
+                    'fecha': comp['time'].strftime('%d/%m/%Y %H:%M') if comp.get('time') else '',
+                })
+    im_eq = (agentes.notas_equipo(row).get('imagen') or {})
+    tiene_imagen_win = bool((row['os_family'] or '') == 'windows' and im_eq.get('destino'))
+    cache = _cs.estado_cache(Path(BASE_DIR))
+    opciones = _cs.compatibles_para_equipo(info, row['os_family'] or '', cache,
+                                           modelos_linux=modelos_linux, tiene_imagen_win=tiene_imagen_win)
+    with _SIS_LOCK:
+        trabajos_sis = {k: dict(v) for k, v in _SIS_JOBS.items()}
+    hay_descarga = any(v.get('estado') == 'en_curso' for v in trabajos_sis.values())
+    return render_template('reinstalar.html', s=row, info=info, puntos=puntos, listo=listo, error=error,
+                           opciones=opciones, cache=cache, trabajos_sis=trabajos_sis, hay_descarga=hay_descarga)
 
 
 def _funciones_vista():
@@ -5131,14 +5511,18 @@ _NOMBRES_PROTEGIDOS = {'email_notifications': 'Avisos por correo', 'telegram_ena
                        **{f['clave']: f['nombre'] for f in _fun.FUNCIONES}}
 
 
-def _pedir_aprobacion(accion, datos, resumen):
-    """Si hace falta doble aprobación, deja la petición pendiente, avisa y devuelve True (no hacer nada aún)."""
-    if not _fun.activa('doble_aprobacion'):
+def _hay_doble_aprobacion():
+    """True si la doble aprobación está encendida y hay al menos otro administrador que pueda aprobar."""
+    if not _fun.activa('doble_aprobacion') or 'user_id' not in session:
         return False
     with get_db_connection() as c:
-        otros = c.execute("SELECT COUNT(*) FROM users WHERE role IN ('admin','supremo') AND id != ?",
-                          (session['user_id'],)).fetchone()[0]
-    if not otros:   # no hay nadie más que pueda aprobar: no se bloquea al único administrador
+        return c.execute("SELECT COUNT(*) FROM users WHERE role IN ('admin','supremo') AND id != ?",
+                         (session['user_id'],)).fetchone()[0] > 0
+
+
+def _pedir_aprobacion(accion, datos, resumen):
+    """Si hace falta doble aprobación, deja la petición pendiente, avisa y devuelve True (no hacer nada aún)."""
+    if not _hay_doble_aprobacion():
         return False
     aid = _seg.pedir(DB_FILE, accion, datos, resumen, session['user_id'], session.get('username', '?'),
                      int(_fun.opcion('doble_aprobacion', 'horas')))
@@ -5205,6 +5589,14 @@ def _ejecutar_aprobada(p, uid):
         with get_db_connection() as c:
             c.execute('DELETE FROM systems WHERE id = ?', (p['datos']['id'],))
         return 'equipo quitado del panel (sus copias siguen guardadas)'
+    if p['accion'] == 'recuperar_imagen':
+        row = _get_system(p['datos']['id'])
+        if not row:
+            return 'ese equipo ya no existe'
+        from flask import has_request_context
+        ip = request.remote_addr if has_request_context() else ''
+        _, msg = _lanzar_recuperacion_imagen(row, p['datos'].get('version', ''), uid, ip)
+        return msg
     return 'acción desconocida: no se ha hecho nada'
 
 
@@ -5699,7 +6091,7 @@ def buscar_resultado(eid):
         grupos, errores, vistos = {}, [], set()
         for x in e['encontrados']:
             ip = x['ip']
-            if request.form.get(f'usar_{ip}') != 'on':
+            if x.get('ya_tiene') or request.form.get(f'usar_{ip}') != 'on':
                 continue
             nombre = (request.form.get(f'nombre_{ip}') or x['nombre']).strip()
             so = request.form.get(f'so_{ip}') or x['so']
@@ -5722,7 +6114,10 @@ def buscar_resultado(eid):
         descubrir.guardar(eid, grupos=grupos)
         return redirect(url_for('buscar_credenciales', eid=eid))
     _, grupos_existentes, _ = _conocidos()
-    return render_template('buscar.html', paso=2, e=e, grupos=list(dict.fromkeys(grupos_existentes + GRUPOS_SUGERIDOS)),
+    nuevos = [x for x in e['encontrados'] if not x.get('ya_tiene')]
+    ya_protegidos = [x for x in e['encontrados'] if x.get('ya_tiene')]
+    return render_template('buscar.html', paso=2, e=e, nuevos=nuevos, ya_protegidos=ya_protegidos,
+                           grupos=list(dict.fromkeys(grupos_existentes + GRUPOS_SUGERIDOS)),
                            segundos=int((e['fin'] or time.time()) - e['inicio']))
 
 
@@ -5730,37 +6125,59 @@ def buscar_resultado(eid):
 @login_required
 @role_required('admin', 'supremo')
 def buscar_credenciales(eid):
-    """Paso 3: usuario y contraseña por grupo (se usan una vez y se olvidan) y se instala en todos."""
+    """Paso 3: usuario y contraseña (uno para todos o por grupo; solo en memoria y una vez) y se instala en todos."""
     import descubrir
-    import alta_equipos
+    import alta_grupo
+    import instalacion_remota as _ir
     e = descubrir.ver(eid)
     if not e or not e['grupos']:
         return redirect(url_for('buscar_equipos'))
+    tiene_clave_ssh = _ir.tiene_clave_servidor()
     if request.method == 'POST':
-        import alta_grupo
+        mismo = request.form.get('mismo_para_todos') == 'on'
+        usuario_todos = (request.form.get('usuario_todos') or '').strip() if mismo else ''
+        password_todos = (request.form.get('password_todos') or '') if mismo else ''
+        solo_clave_todos = (request.form.get('solo_clave_todos') == 'on') if mismo else False
+        # Selector «Solo instalar OCTOPUS» / «Instalar y desplegar» preparado en interfaz (Fase 2):
+        # todavía no despliega ni borra nada; solo instala OCTOPUS.
         trabajos = []
-        for i, (grupo, equipos_g) in enumerate(e['grupos'].items()):
-            usuario = (request.form.get(f'usuario_{i}') or '').strip()
-            password = request.form.get(f'password_{i}') or ''
-            solo_clave = request.form.get(f'solo_clave_{i}') == 'on'
-            for q in equipos_g:
-                sid = alta_grupo.alta(DB_FILE, q, grupo, f'panel, {session.get("username", "?")}', session['user_id'])
-                if sid is None:
-                    trabajos.append({'nombre': q['nombre'], 'ip': q['ip'], 'grupo': grupo, 'job': None,
-                                     'mensaje': 'Ya existía un equipo con ese nombre: no se ha tocado.'})
-                    continue
-                falta = alta_grupo.que_falta(q, usuario, password)
-                if falta:
-                    trabajos.append({'nombre': q['nombre'], 'ip': q['ip'], 'grupo': grupo, 'job': None, 'sid': sid,
-                                     'mensaje': falta})
-                    continue
-                jid = _lanzar_instalacion_remota(_get_system(sid), q['ip'], usuario, password, solo_clave and q['so'] == 'linux')
-                trabajos.append({'nombre': q['nombre'], 'ip': q['ip'], 'grupo': grupo, 'job': jid, 'sid': sid})
-            password = None
+        try:
+            for i, (grupo, equipos_g) in enumerate(e['grupos'].items()):
+                if mismo:
+                    usuario, password, solo_clave = usuario_todos, password_todos, solo_clave_todos
+                else:
+                    usuario = (request.form.get(f'usuario_{i}') or '').strip()
+                    password = request.form.get(f'password_{i}') or ''
+                    solo_clave = request.form.get(f'solo_clave_{i}') == 'on'
+                try:
+                    for q in equipos_g:
+                        sid = alta_grupo.alta(DB_FILE, q, grupo, f'panel, {session.get("username", "?")}', session['user_id'])
+                        if sid is None:
+                            trabajos.append({'nombre': q['nombre'], 'ip': q['ip'], 'grupo': grupo, 'job': None,
+                                             'mensaje': 'Ya existía un equipo con ese nombre: no se ha tocado.'})
+                            continue
+                        falta = alta_grupo.que_falta(q, usuario, password, tiene_clave_ssh=tiene_clave_ssh)
+                        if falta:
+                            trabajos.append({'nombre': q['nombre'], 'ip': q['ip'], 'grupo': grupo, 'job': None, 'sid': sid,
+                                             'mensaje': falta})
+                            continue
+                        jid = _lanzar_instalacion_remota(_get_system(sid), q['ip'], usuario, password,
+                                                         solo_clave and q['so'] == 'linux')
+                        trabajos.append({'nombre': q['nombre'], 'ip': q['ip'], 'grupo': grupo, 'job': jid, 'sid': sid})
+                finally:
+                    password = None
+        finally:
+            password_todos = None
         descubrir.guardar(eid, trabajos=trabajos, grupos={})
         _ban.marcar('descubrir', f'Alta en grupo: {len(trabajos)} equipos, {sum(1 for t in trabajos if t["job"])} instalándose')
         return redirect(url_for('buscar_progreso', eid=eid))
-    return render_template('buscar.html', paso=3, e=e)
+    todos_eq = [q for eqs in e['grupos'].values() for q in eqs]
+    return render_template('buscar.html', paso=3, e=e, tiene_clave_ssh=tiene_clave_ssh,
+                           todos_equipos=todos_eq,
+                           hay_linux=any(q.get('so') == 'linux' for q in todos_eq),
+                           aviso_win_todos=alta_grupo.aviso_windows_clave_vacia(todos_eq, tiene_clave_ssh),
+                           avisos_win_grupo={g: alta_grupo.aviso_windows_clave_vacia(eqs, tiene_clave_ssh)
+                                             for g, eqs in e['grupos'].items()})
 
 
 @app.route('/equipos/buscar/<eid>/progreso')

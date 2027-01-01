@@ -111,21 +111,40 @@ try {
 """
 
 
-def leer_log_recuperacion(base: Path, hostname: str, run_id: str) -> dict:
+def leer_log_recuperacion(base: Path, hostname: str, run_id: str, maquina: str = "") -> dict:
     """Lo que va escribiendo el equipo desde su menú de recuperación (agentes/octopus_recuperar_imagen.py) en la
     carpeta de las imágenes: «OCTOPUS_ESTADO=<orden> WINRE_INICIO / RESTAURANDO / OK / ERROR motivo»."""
     import re as _re
-    f = carpeta(base) / f"octopus_recuperacion_{hostname}.log"
+    dir_img = carpeta(base)
+    candidatos = []
+    for nombre in (maquina, hostname):
+        n = (nombre or "").strip()
+        if n and n.lower() not in [c.lower() for c in candidatos]:
+            candidatos.append(n)
+    f = None
+    for nombre in candidatos:
+        p = dir_img / f"octopus_recuperacion_{nombre}.log"
+        if p.is_file():
+            f = p
+            break
+    if f is None and dir_img.is_dir():
+        objetivos = {f"octopus_recuperacion_{c.lower()}.log" for c in candidatos}
+        f = next((p for p in dir_img.iterdir() if p.is_file() and p.name.lower() in objetivos), None)
+    if f is None:
+        return {}
     try:
         texto = f.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return {}
-    estado, detalle = "", ""
+    estado, detalle, empezo_restaurar = "", "", False
     for linea in texto.splitlines():
         m = _re.match(rf"^OCTOPUS_ESTADO={_re.escape(run_id)}\s+(\S+)(?:\s+(.*))?$", linea.strip())
         if m:
             estado, detalle = m.group(1), (m.group(2) or "").strip()
-    return {"estado": estado, "detalle": detalle, "cola": "\n".join(texto.splitlines()[-15:])} if estado else {}
+            if estado.upper() == "RESTAURANDO":
+                empezo_restaurar = True
+    return {"estado": estado, "detalle": detalle, "empezo_restaurar": empezo_restaurar,
+            "cola": "\n".join(texto.splitlines()[-15:])} if estado else {}
 
 
 def comprobar_imagen(base: Path, hostname: str) -> dict:
