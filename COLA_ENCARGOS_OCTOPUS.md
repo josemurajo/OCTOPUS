@@ -188,3 +188,29 @@ y los de la familia Red Hat como Rocky/AlmaLinux si encajan). Así que: mantén 
 que ya pusiste y, si quieres, Rocky/Alma), cada uno con URL fija de una versión puntual + su SHA-256 dentro del JSON
 firmado; y el script de herramientas/ comprueba la firma GPG de cada uno con la clave oficial de su proyecto
 (Canonical, Debian, Fedora, Mint, Rocky/Alma) al actualizar el catálogo. Lo de Windows (Authenticode), igual.
+
+## Encargo 21 — PENDIENTE (José, 02/01 10:43: «que lo arregle él y que busque errores para prevenir»)
+Primero `git fetch` y `git reset --hard origin/main` (todo lo tuyo ya está dentro). Después, ANTES del encargo 20:
+
+**A. Lo que pasó en la prueba real (02/01):** la imagen nueva del portátil (wbadmin «success», 01:39) y la comprobación
+automática (lib/carpeta_imagenes.py, `comprobar_imagen`) dijo: «La descripción de la imagen (BackupSpecs.xml) falta o
+está dañada: not well-formed (invalid token): line 1, column 762». Por eso no se llegó a montar el .vhdx ni a leer
+Windows. No hemos podido ver el archivo real (D:\OCTOPUS\imagenes es solo de administrador/SYSTEM).
+Claude ya subió un parche provisional (commit 7a6d8db, `leer_specs`: prueba UTF-16 / cp1252 / latin-1 y, si falla,
+dice los bytes de cerca del error). José quiere que **lo revises tú y lo dejes bien**: ¿es la causa probable? (col 762
+de la línea 1: ¿«ñ»/tildes en la codificación de Windows, un byte nulo, UTF-16 sin BOM, un «&» sin escapar…?).
+¿Debería la comprobación seguir al montaje del .vhdx aunque el XML no se lea (el XML es nuestra comprobación extra,
+la de verdad es montar y leer Windows)? Decide y escríbelo con su prueba. Si quieres ver el archivo real, di qué
+comando lanzar y José lo ejecuta como administrador.
+
+**B. Tu opinión:** ¿recuperamos ya el portátil (Windows vuelve a mirar la imagen con `wbadmin get versions` antes de
+borrar; si no la reconoce, no borra) o esperamos a una 3.1.16 con tu arreglo y la comprobación completa pasada?
+
+**C. Busca errores para prevenir** en todo el camino de la recuperación a distancia antes de que borre el disco:
+agentes/octopus_imagen.py, agentes/octopus_recuperar_imagen.py (el .cmd de WinRE, BCD, winpeshl, limpiar),
+lib/carpeta_imagenes.py, y en el panel `_pedir_recuperar_imagen`, `_vigilar_recuperacion`,
+`_sincronizar_recuperacion_imagen`, `_preparar_carpeta_imagenes`. Piensa en: codificaciones (ñ, tildes, espacios en
+nombres y rutas), la contraseña de la carpeta que rota (¿la que lleva el .cmd sigue valiendo?), el portátil con
+Wi-Fi además del cable, la hora UTC/local en `-version:`, varias imágenes en la carpeta, y qué pasa si se corta la luz
+o la red a mitad. Arregla lo que encuentres, con pruebas en tests/ci/, y apúntalo en REVISION_ANTIGRAVITY_21.md
+(qué has visto, qué has cambiado, qué no has podido arreglar). Después sigue con el 20.
