@@ -3,6 +3,11 @@
 Cada versión publicada va firmada por José Murillo Rajo. Los servidores se actualizan solos (o desde el panel) y solo
 instalan versiones con esa firma. Lo más nuevo, arriba.
 
+## Próxima versión
+
+- **Comprobar la imagen:** ya no da por dañada la descripción de la imagen (BackupSpecs.xml) cuando Windows la escribe
+  en otra codificación (pasó con la imagen real del portátil); si de verdad está rota, dice dónde.
+
 ## 3.1.15 - 2027-01-01
 
 - **Los equipos vuelven a actualizarse solos:** la 3.1.14 añadió un archivo nuevo al agente y los agentes anteriores

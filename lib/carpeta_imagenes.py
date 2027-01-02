@@ -147,6 +147,40 @@ def leer_log_recuperacion(base: Path, hostname: str, run_id: str, maquina: str =
             "cola": "\n".join(texto.splitlines()[-15:])} if estado else {}
 
 
+def leer_specs(ruta):
+    """True si BackupSpecs.xml se lee; si no, el motivo. Windows no siempre lo escribe como dice su cabecera (UTF-16,
+    o letras como «ñ» en la codificación de Windows): se prueban esas antes de darlo por dañado. Pasó con la imagen
+    real del portátil el 02/01/2027 («not well-formed (invalid token)»), que Windows sí daba por buena."""
+    import re
+    import xml.etree.ElementTree as ET
+    try:
+        datos = Path(ruta).read_bytes()
+    except OSError as exc:
+        return str(exc)
+    if not datos.strip(b"\x00 \r\n\t"):
+        return "está vacío"
+    try:
+        ET.fromstring(datos)
+        return True
+    except ET.ParseError as exc:
+        primero = exc
+    for cod in ("utf-16", "utf-8-sig", "cp1252", "latin-1"):
+        try:
+            texto = datos.decode(cod)
+        except (UnicodeDecodeError, LookupError):
+            continue
+        texto = re.sub(r"^\ufeff?\s*<\?xml[^>]*\?>", "", texto.lstrip("\ufeff")).replace("\x00", "")
+        try:
+            ET.fromstring(texto)
+            return True
+        except ET.ParseError:
+            continue
+    pos = getattr(primero, "position", (1, 0))
+    linea = datos.split(b"\n")[pos[0] - 1] if pos[0] - 1 < len(datos.split(b"\n")) else b""
+    trozo = linea[max(0, pos[1] - 20):pos[1] + 20]
+    return f"{primero} (cerca de: {trozo!r})"
+
+
 def comprobar_imagen(base: Path, hostname: str) -> dict:
     """Comprueba en este servidor que la imagen de `hostname` sirve de verdad (no solo que «el archivo existe»): su
     estructura (catálogo, BackupSpecs.xml) y su disco montado en solo lectura, leyendo Windows y unos archivos
@@ -166,11 +200,9 @@ def comprobar_imagen(base: Path, hostname: str) -> dict:
     if not backups:
         return {"ok": False, "mensaje": "No hay ninguna imagen completa dentro de la carpeta."}
     ult = backups[0]
-    try:
-        import xml.etree.ElementTree as ET
-        ET.parse(ult / "BackupSpecs.xml")
-    except (OSError, ET.ParseError) as exc:
-        return {"ok": False, "mensaje": f"La descripción de la imagen (BackupSpecs.xml) falta o está dañada: {exc}"}
+    specs = leer_specs(ult / "BackupSpecs.xml")
+    if specs is not True:
+        return {"ok": False, "mensaje": f"La descripción de la imagen (BackupSpecs.xml) falta o está dañada: {specs}"}
     discos = sorted(ult.glob("*.vhd*"), key=lambda p: p.stat().st_size, reverse=True)
     if not discos or discos[0].stat().st_size < 100 * 1024 ** 2:
         return {"ok": False, "mensaje": "No está el disco de Windows dentro de la imagen."}

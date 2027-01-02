@@ -58,6 +58,12 @@ def basica():
         (eq / "Backup 2026-12-31 213900").mkdir()
         (eq / "Backup 2026-12-31 213900" / "BackupSpecs.xml").write_text("<roto", encoding="utf-8")
         chk("dañada" in ci.comprobar_imagen(base, "PC1")["mensaje"], "descripción de la imagen rota: lo dice")
+        # como lo escribe Windows de verdad: cabecera UTF-8 pero letras en la codificación de Windows, o UTF-16
+        specs = eq / "Backup 2026-12-31 213900" / "BackupSpecs.xml"
+        for cod in ("cp1252", "utf-16"):
+            specs.write_bytes('<?xml version="1.0" encoding="utf-8"?><Backup Label="Año nuevo"/>'.encode(cod))
+            chk(ci.leer_specs(specs) is True and "disco de Windows" in ci.comprobar_imagen(base, "PC1")["mensaje"],
+                f"descripción escrita por Windows en {cod}: no la da por dañada")
         (eq / "Backup 2026-12-31 213900" / "BackupSpecs.xml").write_text("<a/>", encoding="utf-8")
         chk("disco de Windows" in ci.comprobar_imagen(base, "PC1")["mensaje"], "sin el disco de Windows: lo dice")
     finally:
